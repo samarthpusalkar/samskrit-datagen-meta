@@ -1,0 +1,314 @@
+# Canonical Dimension Axes Registry (v1.0)
+# Single source of truth for ALL enum values across Dhatu (D1..D12), Pratipadika (P1..P11),
+# Vakya (V1..V10), Samasa (S1..S6), and Amarakosha Ontology (O1..O14).
+
+version: "1.0.0"
+
+ontology_classes:
+  O1_HUMAN_DEVA: "Sentient human, sage, deity, or personified agent"
+  O2_ANIMAL_PRANI: "Non-human animate creature"
+  O3_PLANT_NATURAL: "Flora, trees, natural landscape objects"
+  O4_BODY_PART: "Anatomical part (crucial for Angavikara 2.3.20)"
+  O5_TOOL_WEAPON_ARTIFACT: "Instrument, weapon, vessel, man-made artifact (Karana bias)"
+  O6_PLACE_SPACE: "Geographical location, container, dwelling (Adhikarana bias)"
+  O7_TIME_KALA: "Temporal unit, season, occasion (2.3.5 / 2.3.6 / 2.3.37)"
+  O8_PATH_ADHVA: "Road, distance, spatial extent (2.3.5)"
+  O9_SUBSTANCE_DRAVYA: "Concrete inanimate substance, food, liquid, material"
+  O10_QUALITY_GUNA: "Color, virtue, physical/mental attribute (Visheshana bias)"
+  O11_ACTION_BHAVA: "Abstract action, event, state, ritual"
+  O12_KNOWLEDGE_SPEECH: "Text, Veda, speech, mental object, domain (Vaishayika Adhikarana)"
+  O13_ABSTRACT_VALUE_GOAL: "Dharma, wealth, fruit, purpose, emotion (Tadarthya/Hetu bias)"
+  O14_NUMBER_MEASURE: "Numeral, quantifier, measure (Dvigu / Sankhya)"
+
+dhatu_dimensions:
+  D1_upasarga_chain:
+    - NONE
+    - SINGLE_UPASARGA
+    - DOUBLE_UPASARGA
+    - TRIPLE_UPASARGA
+  D2_sanadi_atidesha:
+    - NONE_AUPADESHIKA
+    - NIC
+    - SAN
+    - YAN
+    - YANLUK
+    - NAMADHATU
+    - COMPOUND_SANADI
+  D3_voice_abhihita:
+    - KARTARI
+    - KARMANI
+    - BHAVE
+  D4_lakara_tense_mood:
+    - LAT
+    - LAN
+    - LRT
+    - LOT
+    - VIDHILIN
+    - LIT
+    - LUN
+    - LUT
+    - ASHIRLIN
+    - LRN
+    - NON_FINITE_KRIDANTA
+  D5_padi_kartrabhipraya:
+    - PARASMAIPADA
+    - ATMANEPADA_SELF
+    - ATMANEPADA_PASSIVE_1_3_13
+    - ATMANEPADA_INHERENT
+    - NA_KRIDANTA
+  D6_purusha_vacana:
+    - 1_SG
+    - 1_DU
+    - 1_PL
+    - 2_SG
+    - 2_DU
+    - 2_PL
+    - 3_SG
+    - 3_DU
+    - 3_PL
+    - NA_KRIDANTA
+  D7_kridanta_class:
+    - NONE_TINANTA
+    - KTA
+    - KTAVATU
+    - SHATRI
+    - SHANAC
+    - KTVA_LYAP
+    - TUMUN
+    - KRITYA_TAVYAT_ANIYAR_YAT
+    - TRIN_NVUL
+    - LYUT_GHAN_KTIN
+    - OTHER_KRIT
+  D8_kridanta_abhihita:
+    - NA_TINANTA
+    - KARTA
+    - KARMA
+    - BHAVA
+    - KARANA
+    - SAMPRADANA
+    - APADANA
+    - ADHIKARANA
+    - AVYAYA
+  D9_karmakatva_valency_frame:
+    - AKARMAKA
+    - SAKARMAKA_OVERT_KARMA
+    - SAKARMAKA_DROPPED_KARMA
+    - DVIKARMAKA_BOTH
+    - UPASARGA_PROMOTED_KARMA
+  D10_multi_kriya_role:
+    - SOLE_KRIYA
+    - MAIN_WITH_SUB_KRIYA
+    - SUB_PURVAKALA_KTVA
+    - SUB_TUMUN
+    - SUB_SATI_SAPTAMI
+    - ATTRIBUTIVE_VISHESHANA_KRIYA
+    - SHARED_ENTITY_CO_KRIYA
+  D11_homonym_sense_id:
+    - SENSE_1
+    - SENSE_2
+    - SENSE_3_PLUS
+  D12_register_and_order:
+    - PROSE_CANONICAL
+    - PROSE_SCRAMBLED
+    - SHLOKA_HYPERBATON
+    - SHASTRA_NOMINAL
+    - ARSHA_EPIC
+
+pratipadika_dimensions:
+  P1_derivation_vritti:
+    - RUDHA_SIMPLE
+    - KRIDANTA_LIVE
+    - KRIDANTA_LEXICALIZED
+    - TADDHITANTA
+    - SAMASTA_PADA
+    - AVYAYA
+    - SARVANAMA
+  P2_linga_base_vs_used:
+    - M_AS_M
+    - F_AS_F
+    - N_AS_N
+    - TRI_AS_M
+    - TRI_AS_F
+    - TRI_AS_N
+    - NITYA_LINGA_MISMATCH
+    - AVYAYA
+  P3_vibhakti:
+    - V1
+    - V2
+    - V3
+    - V4
+    - V5
+    - V6
+    - V7
+    - V8_SAMBODHANA
+    - V0_AVYAYA
+  P4_vacana:
+    - SG
+    - DU
+    - PL
+    - NA_AVYAYA
+  P5_karaka_or_bhinnartha_role:
+    - KARTA
+    - PRAYOJAKA_KARTA
+    - PRAYOJYA_KARTA
+    - KARMA
+    - PRADHANA_KARMA
+    - GAUNA_KARMA
+    - KARANA
+    - SAMPRADANA
+    - APADANA
+    - ADHIKARANA_AUPASHLESHIKA
+    - ADHIKARANA_VAISHAYIKA
+    - ADHIKARANA_ABHIVYAPAKA
+    - SHESHA_SHASHTHI_SVASVAMI
+    - SHESHA_SHASHTHI_AVAYAVA
+    - SHESHA_SHASHTHI_JANYAJANAKA
+    - SHESHA_SHASHTHI_VIKARA
+    - SHESHA_SHASHTHI_OTHER
+    - UPAPADA_VIBHAKTI
+    - HETU
+    - TADARTHYA_PRAYOJANA
+    - KRIYA_VISHESHANA
+    - ATYANTASAMYOGA_KALA_ADHVA
+    - APAVARGA
+    - SAHAYUKTA
+    - ANGAVIKARA
+    - ITTHAMBHUTA_LAKSHANA
+    - NIRDHARANA
+    - ANADARA
+    - SATI_SAPTAMI_FRAME
+    - NIMITTA
+    - HEAD_VISHESHYA_PREDICATE
+    - PARTICLE_OPERATOR
+  P6_abhihita_status:
+    - ABHIHITA_BY_TIN
+    - ABHIHITA_BY_KRIT
+    - ABHIHITA_BY_TADDHITA
+    - ABHIHITA_BY_SAMASA
+    - ANABHIHITA
+    - NON_KARAKA
+  P7_visheshana_function:
+    - NONE_ENTITY
+    - ATTRIBUTIVE_VISHESHANA
+    - VIDHEYA_PREDICATE
+    - VIDHEYA_KARMA
+    - KRIYA_VISHESHANA
+    - SHARED_BRIDGE_NODE
+  P8_samasa_participation:
+    - NOT_IN_SAMASA
+    - PURVAPADA_TP
+    - UTTARAPADA_TP
+    - KARMADHARAYA
+    - BAHUVRIHI
+    - DVANDVA
+    - AVYAYIBHAVA
+    - UPAPADA
+    - NESTED_3PLUS
+  P9_taddhita_derivation:
+    - NONE
+    - APATYA_PATRONYMIC
+    - MATVARTHIYA
+    - BHAVA_TVA_TAL
+    - SHAISIKA
+    - ABHIHITA_TADDHITA
+  P10_ontology_and_sense_id:
+    - PRIMARY_SENSE
+    - SECONDARY_SENSE
+    - FIGURATIVE_LAKSHANA
+  P11_syncretism_collision_class:
+    - UNAMBIGUOUS_FORM
+    - CASE_SYNCRETIC
+    - NUMBER_SYNCRETIC
+    - CATEGORY_TINANTA_COLLISION
+    - STEM_HOMONYM_COLLISION
+
+vakya_dimensions:
+  V1_kriya_count:
+    - 0_NOMINAL_ONLY
+    - 1_SINGLE_KRIYA
+    - 2_DUAL_KRIYA
+    - 3_PLUS_MULTI_KRIYA
+  V2_graph_topology:
+    - TREE_PROJECTIVE
+    - TREE_NON_PROJECTIVE
+    - DAG_SHARED_ENTITY
+    - MULTI_CLAUSE_DISCONNECTED
+  V3_voice_mix:
+    - ALL_KARTARI
+    - ALL_KARMANI
+    - ALL_BHAVE
+    - MIXED_VOICE_MULTI_KRIYA
+  V5_word_order_mode:
+    - SOV_CANONICAL
+    - FREE_PROSE
+    - SHLOKA_SCRAMBLED
+  V6_ellipsis_adhyahara:
+    - NONE
+    - DROPPED_COPULA
+    - DROPPED_KARTA
+    - DROPPED_KARMA
+    - MULTI_ELLIPSIS
+  V7_scope_and_particles:
+    - NONE
+    - NEGATION_NA_MA
+    - FOCUS_EVA_API
+    - COORD_CA_VA
+    - QUOTE_ITI
+  V8_context_window:
+    - ISOLATED_1_SENT
+    - LOCAL_3_SENT
+    - DISCOURSE_5_PLUS_SENT
+  V9_genre_register:
+    - ITIHASA_PURANA
+    - KAVYA_VERSE
+    - PROSE_KATHA
+    - SHASTRA_BHASHYA
+    - PEDAGOGICAL_SUTRA
+    - ARSHA_EPIC
+  V10_provenance_pillar:
+    - P1_GOLD
+    - P2_AUGMENTED
+    - P3_SILVER
+    - P4_ADVERSARIAL
+    - P4_CALIBRATION
+
+samasa_dimensions:
+  S1_macro_class:
+    - AVYAYIBHAVA
+    - TATPURUSHA_VIBHAKTI
+    - KARMADHARAYA
+    - DVIGU
+    - UPAPADA_TATPURUSHA
+    - MADHYAMAPADALOPI
+    - NAN_TATPURUSHA
+    - PRADI_TATPURUSHA
+    - BAHUVRIHI
+    - DVANDVA_ITARETARA
+    - DVANDVA_SAMAHARA
+    - EKASHESHA
+  S2_internal_or_external_case:
+    - V1_SAMANADHIKARANA
+    - V2
+    - V3
+    - V4
+    - V5
+    - V6
+    - V7
+    - AVYAYA_SENSE
+  S3_member_arity:
+    - BINARY_2
+    - TERNARY_3
+    - DEEP_4_PLUS
+  S4_bracketing_shape:
+    - FLAT_BINARY
+    - LEFT_BRANCHING
+    - RIGHT_BRANCHING
+    - BALANCED_MIXED
+  S5_head_position:
+    - PURVAPADA_PRADHANA
+    - UTTARAPADA_PRADHANA
+    - ANYAPADARTHA_PRADHANA
+    - UBHAYAPADA_PRADHANA
+  S6_vritti_obligatoriness:
+    - OPTIONAL_VIBHASHA
+    - NITYA_SAMASA

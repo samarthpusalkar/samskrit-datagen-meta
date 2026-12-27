@@ -1,0 +1,79 @@
+# Stratified Dimensional Coverage Quotas & Release Thresholds (v1.0)
+# Consumed by tools/coverage_auditor.py and tools/error_tracer.py.
+
+version: "1.0.0"
+
+tiers:
+  TIER_A_CORE:
+    dhatu_count: 500
+    pratipadika_count: 2000
+    min_1way_samples_per_valid_cell: 20
+    min_2way_samples_per_valid_pair: 8
+    target_1way_coverage_pct: 98.0
+    target_2way_coverage_pct: 90.0
+    min_real_corpus_ratio: 0.30
+    max_ontology_synth_ratio: 0.25
+
+  TIER_B_STANDARD:
+    dhatu_count: 1729
+    pratipadika_count: 2004
+    min_1way_samples_per_valid_cell: 5
+    min_2way_samples_per_valid_pair: 2
+    target_1way_coverage_pct: 95.0
+    target_2way_coverage_pct: 75.0
+    min_real_corpus_ratio: 0.25
+    max_ontology_synth_ratio: 0.25
+
+  TIER_C_LONGTAIL:
+    dhatu_count: 0
+    pratipadika_count: 50639
+    min_1way_samples_per_valid_cell: 1
+    min_2way_samples_per_valid_pair: 0
+    target_1way_coverage_pct: 100.0
+    target_2way_coverage_pct: 0.0
+    min_real_corpus_ratio: 0.20
+    max_ontology_synth_ratio: 0.35
+
+critical_2way_interactions:
+  dhatu:
+    - [D1_upasarga_chain, D9_karmakatva_valency_frame]
+    - [D3_voice_abhihita, D9_karmakatva_valency_frame]
+    - [D7_kridanta_class, D8_kridanta_abhihita]
+    - [D7_kridanta_class, D10_multi_kriya_role]
+    - [D2_sanadi_atidesha, D9_karmakatva_valency_frame]
+    - [D3_voice_abhihita, D10_multi_kriya_role]
+  pratipadika:
+    - [P3_vibhakti, P5_karaka_or_bhinnartha_role]
+    - [P3_vibhakti, P4_vacana]
+    - [P2_linga_base_vs_used, P7_visheshana_function]
+    - [P10_ontology_and_sense_id, P5_karaka_or_bhinnartha_role]
+    - [P1_derivation_vritti, P8_samasa_participation]
+
+ambiguity_class_quotas:
+  CLASS_I_SYMBOLIC:
+    min_train_samples: 100
+    min_eval_samples: 50
+    min_real_ratio: 0.20
+  CLASS_II_SEMANTIC:
+    min_train_samples: 500
+    min_eval_samples: 100
+    min_real_ratio: 0.30
+    min_adversarial_pairs: 40
+  CLASS_III_IRREDUCIBLE:
+    min_train_samples: 200
+    min_eval_samples: 80
+    min_real_ratio: 0.50
+    requires_soft_targets: true
+
+traceability_thresholds:
+  skew_ratio_trigger: 5.0
+  min_real_ratio_for_non_domain_gap: 0.25
+  class_iii_soft_target_accept_prob: 0.25
+  max_rc1_error_share_pct: 0.5
+  max_rc2_error_share_pct: 2.0
+  support_bins:
+    - [0, 0]
+    - [1, 4]
+    - [5, 19]
+    - [20, 99]
+    - [100, 999999999]

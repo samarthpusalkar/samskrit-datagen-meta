@@ -1,0 +1,267 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://samskrit-meta-data-rules/schemas/vakya_sample.schema.json",
+  "title": "VakyaSampleRecord",
+  "description": "Canonical training/eval JSONL record for bidirectional Paninian Vakya Semantic Graph decoding & encoding.",
+  "type": "object",
+  "required": ["meta", "tokens", "gold_graph", "audit_tags"],
+  "properties": {
+    "meta": {
+      "type": "object",
+      "required": ["sample_id", "source_group_id", "provenance_pillar", "register", "word_order_mode", "panini_deviation"],
+      "properties": {
+        "sample_id": { "type": "string", "minLength": 4 },
+        "source_group_id": { "type": "string", "description": "Work/chapter split-leakage boundary key" },
+        "provenance_pillar": { "enum": ["P1_GOLD", "P2_AUGMENTED", "P3_SILVER", "P4_ADVERSARIAL", "P4_CALIBRATION"] },
+        "parent_sample_id": { "type": ["string", "null"], "description": "Origin P1 sample_id if P2_AUGMENTED" },
+        "augmentation_op": { "type": ["string", "null"] },
+        "register": { "enum": ["ITIHASA_PURANA", "KAVYA_VERSE", "PROSE_KATHA", "SHASTRA_BHASHYA", "PEDAGOGICAL_SUTRA", "ARSHA_EPIC"] },
+        "word_order_mode": { "enum": ["SOV_CANONICAL", "FREE_PROSE", "SHLOKA_SCRAMBLED"] },
+        "context_window_ids": { "type": "array", "items": { "type": "string" } },
+        "panini_deviation": { "type": "boolean" },
+        "teacher_agreement": { "type": ["number", "null"], "minimum": 0.0, "maximum": 1.0 }
+      }
+    },
+    "tokens": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["token_id", "index", "surface_slp1", "candidates"],
+        "properties": {
+          "token_id": { "type": "string" },
+          "index": { "type": "integer", "minimum": 0 },
+          "surface_slp1": { "type": "string", "minLength": 1 },
+          "quote_span_id": { "type": ["string", "null"] },
+          "compound_split_slp1": { "type": ["array", "null"], "items": { "type": "string" } },
+          "candidates": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "#/$defs/CandidateReading" }
+          }
+        }
+      }
+    },
+    "gold_graph": {
+      "type": "object",
+      "required": ["nodes", "kriya_frames", "edges", "samasa_trees", "vivaksha_dials"],
+      "properties": {
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["node_id", "is_adhyahara", "token_id", "selected_candidate_id"],
+            "properties": {
+              "node_id": { "type": "string" },
+              "is_adhyahara": { "type": "boolean" },
+              "token_id": { "type": ["string", "null"] },
+              "selected_candidate_id": { "type": ["string", "null"] },
+              "adhyahara_spec": { "type": ["object", "null"] }
+            }
+          }
+        },
+        "kriya_frames": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kriya_node_id", "karakartha", "karaka_bhinnartha", "visheshana"],
+            "properties": {
+              "kriya_node_id": { "type": "string" },
+              "karakartha": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["karaka_vidha", "abhihita_status", "karakatva_nirnaya_hetu", "target_node_id"],
+                  "properties": {
+                    "karaka_vidha": { "type": "string" },
+                    "abhihita_status": { "enum": ["ABHIHITA_BY_TIN", "ABHIHITA_BY_KRIT", "ABHIHITA_BY_TADDHITA", "ABHIHITA_BY_SAMASA", "ANABHIHITA"] },
+                    "karakatva_nirnaya_hetu": {
+                      "type": "object",
+                      "required": ["sutra_id", "rule_summary"],
+                      "properties": {
+                        "sutra_id": { "type": "string", "pattern": "^SUTRA:[1-8]\\.[1-4]\\.[0-9]+$" },
+                        "rule_summary": { "type": "string" }
+                      }
+                    },
+                    "target_node_id": { "type": "string" }
+                  }
+                }
+              },
+              "karaka_bhinnartha": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["relation_type", "hetu_sutra_id", "source_node_id", "target_node_id"],
+                  "properties": {
+                    "relation_type": { "type": "string" },
+                    "hetu_sutra_id": { "type": "string", "pattern": "^SUTRA:[1-8]\\.[1-4]\\.[0-9]+$" },
+                    "source_node_id": { "type": "string" },
+                    "target_node_id": { "type": "string" }
+                  }
+                }
+              },
+              "visheshana": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["modifier_role", "head_node_id", "modifier_node_id", "agreement_exception"],
+                  "properties": {
+                    "modifier_role": { "enum": ["VISHESHANA_ATTRIBUTIVE", "VIDHEYA_VISHESHANA", "VIDHEYA_KARMA", "APPOSITION", "SAMANADHIKARANA_SHARED_ENTITY"] },
+                    "head_node_id": { "type": "string" },
+                    "modifier_node_id": { "type": "string" },
+                    "agreement_exception": { "enum": ["NONE", "NITYA_LINGA", "KRIYA_VISHESHANA"] }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["edge_id", "src_node_id", "dst_node_id", "bucket", "label", "sutra_id"],
+            "properties": {
+              "edge_id": { "type": "string" },
+              "src_node_id": { "type": "string" },
+              "dst_node_id": { "type": "string" },
+              "bucket": { "enum": ["KARAKARTHA", "KARAKA_BHINNARTHA", "VISHESHANA"] },
+              "label": { "type": "string" },
+              "sutra_id": { "type": "string", "pattern": "^SUTRA:[1-8]\\.[1-4]\\.[0-9]+$" }
+            }
+          }
+        },
+        "samasa_trees": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["node_id", "macro_class", "internal_or_external_case", "bracketing_tree"],
+            "properties": {
+              "node_id": { "type": "string" },
+              "macro_class": { "type": "string" },
+              "internal_or_external_case": { "type": "string" },
+              "bracketing_tree": { "type": "object" }
+            }
+          }
+        },
+        "vivaksha_dials": {
+          "type": "object",
+          "required": ["primary_kriya_node_id", "voice_selection_map"],
+          "properties": {
+            "primary_kriya_node_id": { "type": ["string", "null"] },
+            "voice_selection_map": { "type": "object" },
+            "case_option_overrides": { "type": "object" },
+            "vritti_compression_decisions": { "type": "object" },
+            "pragmatic_flags": { "type": "object" }
+          }
+        }
+      }
+    },
+    "soft_targets": {
+      "type": ["array", "null"],
+      "description": "Calibrated multi-hypothesis distribution for CLASS_III_IRREDUCIBLE samples",
+      "items": {
+        "type": "object",
+        "required": ["hypothesis_id", "probability", "ambiguity_code", "summary"],
+        "properties": {
+          "hypothesis_id": { "type": "string" },
+          "probability": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+          "ambiguity_code": { "type": "string", "pattern": "^AMB-[0-9]{2}$" },
+          "summary": { "type": "string" },
+          "alt_edges": { "type": "array" }
+        }
+      }
+    },
+    "contrastive_negatives": {
+      "type": ["array", "null"],
+      "description": "Paninian-legal but semantically invalid competing graphs for contrastive margin loss",
+      "items": { "type": "object" }
+    },
+    "audit_tags": {
+      "type": "object",
+      "required": ["ambiguity_codes", "sutra_ids", "dhatu_slices", "pratipadika_slices", "vakya_dims"],
+      "properties": {
+        "ambiguity_codes": { "type": "array", "items": { "type": "string", "pattern": "^AMB-[0-9]{2}$" } },
+        "sutra_ids": { "type": "array", "items": { "type": "string", "pattern": "^SUTRA:[1-8]\\.[1-4]\\.[0-9]+$" } },
+        "dhatu_slices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["dhatu_id", "tier", "dims"],
+            "properties": {
+              "dhatu_id": { "type": "string", "pattern": "^DHATU:[0-9]{2}\\.[0-9]{4}$" },
+              "tier": { "enum": ["TIER_A_CORE", "TIER_B_STANDARD", "TIER_C_LONGTAIL"] },
+              "dims": { "type": "object" }
+            }
+          }
+        },
+        "pratipadika_slices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["pratipadika_id", "tier", "dims"],
+            "properties": {
+              "pratipadika_id": { "type": "string", "pattern": "^PRAT:[^:]+:[0-9]+$" },
+              "tier": { "enum": ["TIER_A_CORE", "TIER_B_STANDARD", "TIER_C_LONGTAIL"] },
+              "dims": { "type": "object" }
+            }
+          }
+        },
+        "vakya_dims": { "type": "object" }
+      }
+    }
+  },
+  "$defs": {
+    "CandidateReading": {
+      "type": "object",
+      "required": ["candidate_id", "pada_kind"],
+      "properties": {
+        "candidate_id": { "type": "string" },
+        "pada_kind": { "enum": ["TINANTA", "SUBANTA"] },
+        "tinanta": {
+          "type": ["object", "null"],
+          "required": ["dhatu_id", "upasargas_slp1", "derivation_origin", "sanadi_chain", "yak_flag", "padi", "karmakatva", "lakara", "purusha", "vacana", "abhihita_slot"],
+          "properties": {
+            "dhatu_id": { "type": "string", "pattern": "^DHATU:[0-9]{2}\\.[0-9]{4}$" },
+            "upasargas_slp1": { "type": "array", "items": { "type": "string" } },
+            "derivation_origin": { "enum": ["AUPADESHIKA", "ATIDESHIKA"] },
+            "sanadi_chain": { "type": "array", "items": { "type": "string" } },
+            "yak_flag": { "type": "boolean" },
+            "padi": { "enum": ["P", "A"] },
+            "karmakatva": { "enum": ["AKARMAKA", "SAKARMAKA", "DVIKARMAKA"] },
+            "lakara": { "enum": ["LAT", "LIT", "LUT", "LRT", "LOT", "LAN", "VIDHILIN", "ASHIRLIN", "LUN", "LRN"] },
+            "purusha": { "enum": [1, 2, 3] },
+            "vacana": { "enum": [1, 2, 3] },
+            "abhihita_slot": { "enum": ["KARTA", "KARMA", "BHAVA"] },
+            "sense_id": { "type": "string" }
+          }
+        },
+        "subanta": {
+          "type": ["object", "null"],
+          "required": ["pratipadika_id", "vritti_flags", "pratipadika_linga", "pada_linga", "pada_vibhakti", "pada_vacana", "ontology_classes"],
+          "properties": {
+            "pratipadika_id": { "type": "string", "pattern": "^PRAT:[^:]+:[0-9]+$" },
+            "vritti_flags": {
+              "type": "object",
+              "required": ["is_avyaya", "is_kridanta", "is_taddhitanta", "is_samasta_pada"],
+              "properties": {
+                "is_avyaya": { "type": "boolean" },
+                "is_kridanta": { "type": "boolean" },
+                "is_taddhitanta": { "type": "boolean" },
+                "is_samasta_pada": { "type": "boolean" }
+              }
+            },
+            "pratipadika_linga": { "enum": ["M", "F", "N", "TRI", "AVY", "NITYA_M", "NITYA_F", "NITYA_N"] },
+            "pada_linga": { "enum": ["M", "F", "N", "AVY"] },
+            "pada_vibhakti": { "type": "integer", "minimum": 0, "maximum": 8 },
+            "pada_vacana": { "type": "integer", "minimum": 0, "maximum": 3 },
+            "ontology_classes": { "type": "array", "items": { "type": "string" } },
+            "kridanta_spec": { "type": ["object", "null"] },
+            "taddhita_spec": { "type": ["object", "null"] },
+            "sense_id": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}

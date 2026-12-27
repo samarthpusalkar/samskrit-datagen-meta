@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://samskrit-meta-data-rules/schemas/pratipadika_dimension_profile.schema.json",
+  "title": "PratipadikaDimensionProfile",
+  "description": "Per-Pratipadika 11-Dimensional metadata, Amarakosha ontology classes, Nitya-linga & syncretism signatures, Paninian validity masks, and coverage counters.",
+  "type": "object",
+  "required": ["pratipadika_id", "slp1", "base_linga", "is_nitya_linga", "vritti_origin", "tier", "ontology_classes", "senses", "illegal_panini_cells"],
+  "properties": {
+    "pratipadika_id": { "type": "string", "pattern": "^PRAT:[^:]+:[0-9]+$" },
+    "slp1": { "type": "string", "minLength": 1 },
+    "base_linga": { "enum": ["M", "F", "N", "TRI", "AVY", "NITYA_M", "NITYA_F", "NITYA_N"] },
+    "is_nitya_linga": { "type": "boolean" },
+    "vritti_origin": { "enum": ["RUDHA_SIMPLE", "KRIDANTA_LIVE", "KRIDANTA_LEXICALIZED", "TADDHITANTA", "SAMASTA_PADA", "AVYAYA", "SARVANAMA"] },
+    "declension_class": { "type": "string", "description": "e.g., a-kara-M, a-kara-N, A-kara-F, d-ant-F" },
+    "tier": { "enum": ["TIER_A_CORE", "TIER_B_STANDARD", "TIER_C_LONGTAIL"] },
+    "ontology_classes": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string" }
+    },
+    "senses": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["sense_id", "en_gloss", "ontology_class"],
+        "properties": {
+          "sense_id": { "type": "string" },
+          "en_gloss": { "type": "string" },
+          "ontology_class": { "type": "string" }
+        }
+      }
+    },
+    "syncretism_hotspots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["surface_slp1", "colliding_readings"],
+        "properties": {
+          "surface_slp1": { "type": "string" },
+          "colliding_readings": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "illegal_panini_cells": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["cell_key", "reason_sutra"],
+        "properties": {
+          "cell_key": { "type": "string" },
+          "reason_sutra": { "type": "string" }
+        }
+      }
+    },
+    "coverage_counts": { "type": "object" }
+  }
+}

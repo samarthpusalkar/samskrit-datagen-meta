@@ -1,0 +1,152 @@
+# Hard Paninian Invariants Registry (INV-01 .. INV-24)
+# Enforced deterministically on:
+#   1. All training/eval dataset records (tools/validate_schemas.py)
+#   2. All neural model decoded outputs (Paninian Constraint Decoder)
+# Zero violations (0.00%) allowed on non-ARSHA_EPIC records.
+
+version: "1.0.0"
+
+invariants:
+  - id: INV-01
+    sutra: "SUTRA:2.3.1"
+    scope: KRIYA_FRAME
+    severity: HARD
+    rule: "Abhihita slot of a Tinanta or live Kridanta is strictly 1-hot; at most one karaka slot is marked ABHIHITA_BY_TIN / ABHIHITA_BY_KRIT per Kriya frame."
+
+  - id: INV-02
+    sutra: "SUTRA:2.3.46"
+    scope: KRIYA_FRAME
+    severity: HARD
+    rule: "Any overt noun argument whose abhihita_status is ABHIHITA_BY_TIN MUST surface in Vibhakti V1 (Prathama), unless it is a shared-entity bridge whose surface case is governed by a higher governing Kriya."
+
+  - id: INV-03
+    sutra: "SUTRA:1.3.13"
+    scope: TINANTA
+    severity: HARD
+    rule: "If Tinanta abhihita_slot is KARMA or BHAVA (yak passive/impersonal), padi MUST be A (Atmanepada); Parasmaipada is illegal."
+
+  - id: INV-04
+    sutra: "SUTRA:3.1.67"
+    scope: TINANTA
+    severity: HARD
+    rule: "If Tinanta karmakatva (post-upasarga/sanadi) is AKARMAKA, abhihita_slot CANNOT be KARMA (only KARTA or BHAVE)."
+
+  - id: INV-05
+    sutra: "SUTRA:3.4.69"
+    scope: TINANTA
+    severity: HARD
+    rule: "If Tinanta abhihita_slot is BHAVA, purusha MUST be 1 (Prathama) and vacana MUST be 1 (Eka)."
+
+  - id: INV-06
+    sutra: "SUTRA:2.3.18"
+    scope: KRIYA_FRAME
+    severity: HARD
+    rule: "Anabhihita Karta of a Tinanta (in KARMANI or BHAVE) MUST surface in Vibhakti V3 (Tritiya); Anabhihita Karana MUST surface in V3 (unless promoted by Vivaksha to Karta)."
+
+  - id: INV-07
+    sutra: "SUTRA:2.3.2"
+    scope: KRIYA_FRAME
+    severity: HARD
+    rule: "Anabhihita Karma of a Tinanta MUST surface in Vibhakti V2 (Dvitiya), unless overridden by an explicit special Karaka-shashthi sutra (2.3.51-58) or Kridanta 2.3.65."
+
+  - id: INV-08
+    sutra: "SUTRA:2.3.13"
+    scope: KRIYA_FRAME
+    severity: HARD
+    rule: "Anabhihita Sampradana MUST surface in Vibhakti V4 (Caturthi)."
+
+  - id: INV-09
+    sutra: "SUTRA:2.3.28"
+    scope: KRIYA_FRAME
+    severity: HARD
+    rule: "Anabhihita Apadana MUST surface in Vibhakti V5 (Panchami)."
+
+  - id: INV-10
+    sutra: "SUTRA:2.3.36"
+    scope: KRIYA_FRAME
+    severity: HARD
+    rule: "Anabhihita Adhikarana MUST surface in Vibhakti V7 (Saptami), unless promoted to Karma V2 by Upasarga rule (1.4.46-48)."
+
+  - id: INV-11
+    sutra: "SUTRA:2.3.65"
+    scope: KRIDANTA_FRAME
+    severity: HARD
+    rule: "When a live Kridanta (non-Nishtha/Shatri/Tumun/Ktva/Avyaya where 2.3.69 blocks Shashthi) takes an Anabhihita Karta or Karma in V6, karakatva_nirnaya_hetu MUST cite SUTRA:2.3.65 (or SUTRA:2.3.66 when both present)."
+
+  - id: INV-12
+    sutra: "SUTRA:2.3.69"
+    scope: KRIDANTA_FRAME
+    severity: HARD
+    rule: "Nishtha (Kta/Ktavatu), Shatri/Shanac, Uka, Avyaya-kridanta (Ktva/Lyap/Tumun), and Trin-in-certain-senses block Shashthi for Karma; Karma surfaces in V2 (except explicit Kritya V6 Karta option 2.3.71)."
+
+  - id: INV-13
+    sutra: "SUTRA:2.3.66"
+    scope: KRIDANTA_FRAME
+    severity: HARD
+    rule: "Ubhayapraptau Karmani: if a live Kridanta has BOTH Anabhihita Karta and Anabhihita Karma eligible for V6, Karma takes V6 and Karta takes V3."
+
+  - id: INV-14
+    sutra: "SUTRA:3.4.21"
+    scope: MULTI_KRIYA
+    severity: HARD
+    rule: "Ktva/Lyap subordinate Kriya MUST share the exact same semantic Karta entity node as its governing main Kriya (even if that Karta is V3 Anabhihita in passive)."
+
+  - id: INV-15
+    sutra: "SUTRA:2.3.37"
+    scope: MULTI_KRIYA
+    severity: HARD
+    rule: "Every Sati-Saptami frame MUST have its participle and its subject entity in Vibhakti V7 (Saptami) with matching vacana/linga (allowing multiple participles to share one V7 subject)."
+
+  - id: INV-16
+    sutra: "SUTRA:1.2.51"
+    scope: VISHESHANA
+    severity: HARD
+    rule: "Attributive Visheshana and its Visheshya head MUST agree in (vibhakti, vacana, linga), UNLESS agreement_exception == NITYA_LINGA or KRIYA_VISHESHANA."
+
+  - id: INV-17
+    sutra: "SUTRA:1.4.101"
+    scope: TINANTA
+    severity: HARD
+    rule: "Overt Abhihita subject/object (in V1) of a Tinanta MUST match the Tinanta in Purusha (asmad->3, yusmad->2, other->1) and Vacana (1/2/3), unless coordinated with ca (where sum of vacanas governs)."
+
+  - id: INV-18
+    sutra: "SUTRA:1.4.46"
+    scope: UPASARGA_VALENCY
+    severity: HARD
+    rule: "adhi + (shing/stha/as) and upa/anu/adhi/a + vas (in dwell sense, NOT fast sense) promote Adhikarana to Karma (V2)."
+
+  - id: INV-19
+    sutra: "SUTRA:1.4.51"
+    scope: DVIKARMAKA
+    severity: HARD
+    rule: "Only a root in the 16 Dvikarmaka class (or Nic causative 1.4.52) may hold TWO simultaneous Anabhihita Karma slots (PRADHANA_KARMA + GAUNA_KARMA or PRAYOJYA_KARTA + KARMA)."
+
+  - id: INV-20
+    sutra: "SUTRA:2.4.71"
+    scope: SAMASA
+    severity: HARD
+    rule: "Every node flagged is_samasta_pada == true MUST have a valid binary tree in samasa_trees whose leaves match compound_split_slp1 in exact left-to-right order."
+
+  - id: INV-21
+    sutra: "SUTRA:2.1.1"
+    scope: SAMASA
+    severity: HARD
+    rule: "No external modifier may attach exclusively to a non-head Purvapada inside a Samasta-pada unless explicitly flagged as gamakatva/asamartha_exception."
+
+  - id: INV-22
+    sutra: "SUTRA:2.4.18"
+    scope: SAMASA
+    severity: HARD
+    rule: "Avyayibhava Samasa MUST carry is_avyaya == true and pada_linga == AVY (or frozen N V1/V2/V3/V5/V7 per 2.4.83-84)."
+
+  - id: INV-23
+    sutra: "SUTRA:2.3.1"
+    scope: CANDIDATE_LATTICE
+    severity: HARD
+    rule: "Every gold reading selected in gold_graph.nodes (excluding virtual ADHYAHARA nodes) MUST be a valid member of that token's Vidyut/Panini candidate lattice (unless meta.panini_deviation == true for ARSHA_EPIC)."
+
+  - id: INV-24
+    sutra: "SUTRA:1.1.1"
+    scope: ROUND_TRIP
+    severity: HARD
+    rule: "Deterministic Paninian Encoding of (gold_graph, vivaksha_dials) MUST reproduce the exact gold surface_slp1 token sequence (except documented ARSHA_EPIC deviations)."

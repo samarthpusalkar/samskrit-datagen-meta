@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://samskrit-meta-data-rules/schemas/dhatu_dimension_profile.schema.json",
+  "title": "DhatuDimensionProfile",
+  "description": "Per-Dhatu 12-Dimensional metadata, Upasarga valency overrides, Amarakosha selectional frames, Paninian validity masks, and training coverage counters.",
+  "type": "object",
+  "required": ["dhatu_id", "aupadeshika_slp1", "gana", "padi", "it_status", "base_karmakatva", "tier", "selectional_frame", "upasarga_overrides", "illegal_panini_cells"],
+  "properties": {
+    "dhatu_id": { "type": "string", "pattern": "^DHATU:[0-9]{2}\\.[0-9]{4}$" },
+    "aupadeshika_slp1": { "type": "string", "minLength": 1 },
+    "root_slp1": { "type": "string" },
+    "gana": { "type": "integer", "minimum": 1, "maximum": 10 },
+    "padi": { "enum": ["P", "A", "U"] },
+    "it_status": { "enum": ["S", "A", "V"] },
+    "base_karmakatva": { "enum": ["AKARMAKA", "SAKARMAKA", "DVIKARMAKA"] },
+    "tier": { "enum": ["TIER_A_CORE", "TIER_B_STANDARD", "TIER_C_LONGTAIL"] },
+    "senses": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["sense_id", "en_gloss"],
+        "properties": {
+          "sense_id": { "type": "string" },
+          "artha_slp1": { "type": "string" },
+          "en_gloss": { "type": "string" }
+        }
+      }
+    },
+    "selectional_frame": {
+      "type": "object",
+      "description": "Valid Amarakosha ontology classes (O1..O14) per karaka slot for Yogyata checking & ontology-constrained backfill.",
+      "properties": {
+        "karta_allowed_ontology": { "type": "array", "items": { "type": "string" } },
+        "karma_allowed_ontology": { "type": "array", "items": { "type": "string" } },
+        "karana_allowed_ontology": { "type": "array", "items": { "type": "string" } },
+        "sampradana_allowed_ontology": { "type": "array", "items": { "type": "string" } },
+        "apadana_allowed_ontology": { "type": "array", "items": { "type": "string" } },
+        "adhikarana_allowed_ontology": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "upasarga_overrides": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["upasargas_slp1", "sense_id", "karmakatva_override", "padi_override"],
+        "properties": {
+          "upasargas_slp1": { "type": "array", "items": { "type": "string" } },
+          "sense_id": { "type": "string" },
+          "en_gloss": { "type": "string" },
+          "karmakatva_override": { "enum": ["AKARMAKA", "SAKARMAKA", "DVIKARMAKA"] },
+          "padi_override": { "enum": ["P", "A", "U"] },
+          "karaka_remap_sutra": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "illegal_panini_cells": {
+      "type": "array",
+      "description": "Explicitly masked (dim=val) or (dim1=v1,dim2=v2) combinations that are illegal in Ashtadhyayi.",
+      "items": {
+        "type": "object",
+        "required": ["cell_key", "reason_sutra"],
+        "properties": {
+          "cell_key": { "type": "string" },
+          "reason_sutra": { "type": "string" }
+        }
+      }
+    },
+    "coverage_counts": {
+      "type": "object",
+      "description": "Populated by tools/coverage_auditor.py mapping cell_key -> {total, real, augmented, silver}"
+    }
+  }
+}

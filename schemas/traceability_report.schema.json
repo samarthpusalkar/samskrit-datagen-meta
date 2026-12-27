@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://samskrit-meta-data-rules/schemas/traceability_report.schema.json",
+  "title": "ErrorTraceabilityReport",
+  "description": "Joins model prediction failures against the Training Coverage Cube to attribute every error to RC1..RC6 and emit deterministic remediation jobs.",
+  "type": "object",
+  "required": ["run_id", "eval_split", "overall_metrics", "root_cause_breakdown", "accuracy_vs_support_curve", "per_ambiguity_ledger", "worst_slices", "remediation_jobs"],
+  "properties": {
+    "run_id": { "type": "string" },
+    "eval_split": { "type": "string" },
+    "overall_metrics": {
+      "type": "object",
+      "required": ["total_predictions", "total_errors", "accuracy_pct", "panini_invariant_violation_pct"],
+      "properties": {
+        "total_predictions": { "type": "integer", "minimum": 0 },
+        "total_errors": { "type": "integer", "minimum": 0 },
+        "accuracy_pct": { "type": "number", "minimum": 0.0, "maximum": 100.0 },
+        "panini_invariant_violation_pct": { "type": "number", "minimum": 0.0, "maximum": 100.0 }
+      }
+    },
+    "root_cause_breakdown": {
+      "type": "object",
+      "required": [
+        "RC1_ZERO_SUPPORT",
+        "RC2_LOW_SUPPORT_TAIL",
+        "RC3_DISTRIBUTION_SKEW",
+        "RC4_SYNTHETIC_DOMAIN_GAP",
+        "RC5_IRREDUCIBLE_CLASS_III",
+        "RC6_MODEL_OR_FEATURE_BOTTLENECK"
+      ]
+    },
+    "accuracy_vs_support_curve": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["support_bin", "eval_count", "correct_count", "accuracy_pct"],
+        "properties": {
+          "support_bin": { "type": "string" },
+          "eval_count": { "type": "integer" },
+          "correct_count": { "type": "integer" },
+          "accuracy_pct": { "type": "number" }
+        }
+      }
+    },
+    "per_ambiguity_ledger": { "type": "object" },
+    "worst_slices": { "type": "array", "items": { "type": "object" } },
+    "remediation_jobs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["job_id", "priority", "root_cause", "action_type", "target_slice", "deficit_count", "strategy"],
+        "properties": {
+          "job_id": { "type": "string" },
+          "priority": { "enum": ["PRIORITY_1", "PRIORITY_2", "PRIORITY_3"] },
+          "root_cause": { "type": "string" },
+          "action_type": { "enum": ["REAL_CORPUS_MINING", "AUGMENTATION_TARGETED", "CONTRASTIVE_REBALANCE", "ONTOLOGY_CONSTRAINED_SYNTH", "ARCHITECT_ESCALATION", "CALIBRATION_CONTEXT"] },
+          "target_slice": { "type": "string" },
+          "deficit_count": { "type": "integer", "minimum": 0 },
+          "strategy": { "type": "string" }
+        }
+      }
+    }
+  }
+}
