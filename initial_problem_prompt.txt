@@ -1,0 +1,193 @@
+================================================================================
+INITIAL PROBLEM PROMPT FOR REMOTE AUTONOMOUS AI WORKSTATION / AGENTS
+Repository: https://github.com/samarthpusalkar/samskrit-datagen-meta.git
+================================================================================
+
+[USER ENVIRONMENT & RESOURCE BLOCK — FILL IN BEFORE LAUNCHING AGENT]
+- GPU Server / Hardware:        <e.g., 1x A100 80GB / 4x RTX 4090 / H100>
+- Workstation Root Directory:   <e.g., /workspace/samskrit-ml>
+- Reference Panini Data Path:   <e.g., /workspace/SamskritLearning/panini/data OR clone https://github.com/samarthpusalkar/SamskritLearning-CSL.git>
+- External Corpora Cache Path:  <e.g., /workspace/reference_data/corpora (DCS, UoH STBC, DepNeCTI, Amarakosha)>
+- Offline Teacher Model (P3):   <e.g., local vLLM endpoint / Gemini / Claude / OpenAI API key env var, or "NONE_USE_P1_P2_ONLY">
+- Training Time / Budget Cap:   <e.g., 48 hours / max $X teacher API budget>
+- Target Artifact Export Dir:   <e.g., /workspace/exports/paninigraph-70m>
+================================================================================
+
+
+MISSION BRIEFING
+----------------
+You are an autonomous Computational Linguistics & ML Systems Engineer operating
+on the GPU workstation specified above. Your mission is to execute the complete
+end-to-end dataset curation, dimensional coverage auditing, model training,
+error-to-distribution traceability loop, and final model export for:
+
+  **PaniniGraph-70M**: A 50M-90M parameter Neuro-Symbolic Factored Candidate-
+  Graph Transformer that resolves semantic ambiguities in Paninian Sanskrit
+  (Vakya <-> Karaka Semantic Graph), designed for both server inference and
+  quantized INT8/INT4 browser deployment (~40-65 MB ONNX/WebGPU) alongside
+  Vidyut WASM.
+
+
+THE PROBLEM WE ARE SOLVING (READ CAREFULLY)
+-------------------------------------------
+1. Why Pure Paninian Grammar Is Not Enough:
+   Panini's Ashtadhyayi (implemented deterministically via Vidyut) solves 100%
+   of morphology, inflection, prakriya, and hard syntactic invariants
+   (Class I). However, Panini deliberately leaves real-world meaning and
+   speaker intent undefined ("loka-siddha", 1.2.53): Vivaksha, Samarthya /
+   Sapekshatva (2.1.1), Abhihita (2.3.1), Yogyata/Akanksha/Sannidhi, cognitive
+   Karaka predicates (1.4.24-54), and ontological categories (Prani/Dravya/Guna/
+   Kriya/Kala/Desha). Because of this, surface Sanskrit sentences have dense
+   ambiguity across:
+   - Morphological syncretism & lexical polysemy (AMB-01..08),
+   - Upasarga+Dhatu valency/sense flips (AMB-09..12, e.g., upavasati dwell vs fast),
+   - Same-vibhakti overloading (AMB-13..26, e.g., passive 3rd Karta vs 3rd Karana;
+     4th Sampradana vs Tadarthya; 6th Karta vs Karma vs Shesha; Karmani vs Bhave),
+   - Multi-Kriya & Kridanta DAG structure (AMB-27..34, shared-entity bridges like
+     shriramam linked to both namami and apahartaram; Ktva shared Karta across voice),
+   - Visheshana vs Visheshya & Nitya-linga exceptions (AMB-35..38),
+   - Samasa / Samasta-pada macro-class, erased Tatpurusha/Bahuvrihi cases, and
+     Catalan multi-member bracketing (AMB-39..45),
+   - Taddhitanta & Sanadi graph compression (AMB-46..49),
+   - Discourse, negation/particle scope, metrical Shloka hyperbaton, Adhyahara
+     ellipsis, Lakshana/Shlesha, and Arsha epic register (AMB-50..56).
+
+2. Explicit Scope Boundary (DO NOT SOLVE UPSTREAM SEGMENTATION):
+   Character-level Sandhi splitting and compound word boundary segmentation
+   (NP-hard string segmentation) are handled by an upstream module. Every
+   sample in this pipeline starts from a segmented SLP1 pada sequence (with
+   pre-split compound components supplied for Samasta-pada).
+
+3. The #1 Trap You MUST Avoid (No Random Synthetic Semantics!):
+   We have 2,229 Dhatus, 4,004 core Pratipadikas (54,643 full Kosha stems), and
+   Vidyut to generate infinite syntactically valid Paninian forms. NEVER train
+   semantic disambiguation on randomly paired (Dhatu, Pratipadika) synthetic
+   sentences — random Paninian generation creates grammatical nonsense ("watered
+   with fire", "killed by an arrow with a Rama") with ZERO real-world Yogyata.
+   Instead, follow our strict 4-Pillar Data Strategy:
+   - Pillar 1 (P1_GOLD): Real human-annotated Sanskrit treebanks & corpora
+     (UoH STBC Karaka Treebank, DepNeCTI Samasa Treebank, DCS gold, UD Sanskrit)
+     + Amarakosha/IndoWordNet ontology grounding (O1..O14).
+   - Pillar 2 (P2_AUGMENTED): Semantic-preserving Paninian transformations on
+     TRAIN Pillar-1 graphs ONLY (Kartari<->Karmani flips, Tinanta<->Kridanta
+     swaps, Vigraha<->Samasa<->Taddhita<->Sanadi rewrites, Shloka scrambling,
+     Vacana/Purusha sweeps, Adhyahara ellipsis, AND hard semantic negatives for
+     contrastive margin loss).
+   - Pillar 3 (P3_SILVER): Panini-constrained silver distillation on real DCS
+     sentences (teacher strictly constrained to pick ONLY among Vidyut/Panini-
+     legal candidate parses, verified by round-trip recompilation).
+   - Pillar 4 (P4_ADVERSARIAL & P4_CALIBRATION): Minimal pairs for all 56
+     AMB-* codes + soft multi-hot probability targets for Class III irreducible
+     ambiguities (e.g., isolated "krishnasya kritih" = 0.5 Karta / 0.5 Karma).
+
+4. Exhaustive Per-Root / Per-Stem Dimensional Coverage (No Silent Starvation):
+   Every Dhatu is audited across 12 variation dimensions (D1..D12), every
+   Pratipadika across 11 variation dimensions (P1..P11), and every Vakya across
+   10 structural dimensions (V1..V10), with Paninian-illegal cells explicitly
+   masked as ILLEGAL_PANINI so coverage percentage reflects ONLY valid cells.
+
+5. Closed-Loop Error-to-Distribution Traceability:
+   Every validation/test error MUST be joined against the training coverage
+   cube via tools/error_tracer.py and classified into RC1..RC6:
+     RC1_ZERO_SUPPORT | RC2_LOW_SUPPORT_TAIL | RC3_DISTRIBUTION_SKEW |
+     RC4_SYNTHETIC_DOMAIN_GAP | RC5_IRREDUCIBLE_CLASS_III |
+     RC6_MODEL_OR_FEATURE_BOTTLENECK
+   Any RC1-RC4 errors automatically emit remediation_backfill.json to close the
+   loop before the next training iteration.
+
+
+MANDATORY READING ORDER (BEFORE WRITING ANY CODE)
+-------------------------------------------------
+Read EVERY file in this repository in order:
+  1. README.md
+  2. AGENT_RUNBOOK.md
+  3. specs/01_ambiguity_taxonomy.md      & schemas/ambiguity_registry.json
+  4. specs/02_semantic_ir_spec.md        & schemas/vakya_sample.schema.json
+  5. specs/03_dimensional_coverage_spec.md & registries/dimension_axes.yaml
+                                           & registries/coverage_quotas.yaml
+  6. specs/04_data_curation_pipeline.md  & registries/panini_invariants.yaml
+  7. specs/05_traceability_and_debugging.md & schemas/traceability_report.schema.json
+  8. specs/06_model_and_eval_contract.md
+  9. tools/validate_schemas.py, tools/coverage_auditor.py, tools/error_tracer.py
+
+
+EXECUTION INSTRUCTIONS (STAGE-GATED — DO NOT SKIP GATES)
+--------------------------------------------------------
+Execute Stages 0 through 7 strictly as specified in AGENT_RUNBOOK.md:
+
+- Stage 0: Verify environment, GPU, Vidyut (vidyut-prakriya), Panini reference
+  data (2,229 Dhatus, 4,004 core / 54,643 full Kosha stems), and run:
+    python3 tools/validate_schemas.py --check-repo --self-test
+
+- Stage 1: Build complete per-Dhatu (12D) and per-Pratipadika (11D) profiles
+  with Amarakosha ontology classes (O1..O14), Upasarga+Dhatu valency overrides,
+  and deterministic ILLEGAL_PANINI validity masks conforming to schemas/*.json.
+
+- Stage 2: Ingest Pillar-1 real corpora (UoH STBC, DepNeCTI, DCS, UD) into
+  schemas/vakya_sample.schema.json with full Vidyut candidate lattices per
+  token. Split by source_group_id into train / val / test / ood_shloka /
+  ood_shastra FIRST (zero group or surface leakage — verified via
+  tools/validate_schemas.py --check-leakage).
+
+- Stage 3: Build deterministic Paninian augmentation operators (OP-VOICE-FLIP,
+  OP-TIN-KRIT-SWAP, OP-VRITTI-COMPRESS, OP-ORDER-SCRAMBLE, OP-NUMBER-PERSON-
+  SWEEP, OP-DROPPED-ARG-ELLIPSIS, OP-HARD-SEMANTIC-NEGATIVE) and run them ONLY
+  on train Pillar-1 records. Verify 100% round-trip recompilation (INV-24).
+
+- Stage 4: Execute Pillar-3 Panini-constrained silver distillation on real DCS
+  sentences (if offline teacher is configured) + build Pillar-4 adversarial
+  minimal pairs and Class III soft-target calibration sets.
+
+- Stage 5: Run tools/coverage_auditor.py on train.jsonl. Execute prioritized
+  backfill jobs (Real Corpus Mining -> Pillar-2 Targeted Augmentation ->
+  Ontology-Constrained Synth capped <= 25%) until Gate 5 passes.
+
+- Stage 6: Implement and train PaniniGraph-70M (55M-85M params, factored
+  Paninian candidate input + 12-layer order-agnostic Graph Transformer with
+  stochastically dropped relative position bias + Unary + Biaffine multi-parent
+  DAG + Samasa CKY + Adhyahara heads + post-hoc temperature scaling) paired
+  with the deterministic Paninian Constraint Decoder enforcing INV-01..INV-24
+  (0.00% invariant violations).
+
+- Stage 7: Run tools/error_tracer.py on val predictions. Feed RC1-RC4
+  remediation_backfill.json back into Stage 5 and retrain until stopping
+  criteria are met (< 0.5% RC1, < 2.0% RC2, and release gates passed).
+  Evaluate locked test.jsonl, ood_shloka.jsonl, and ood_shastra.jsonl ONLY
+  after val convergence. Export FP16 PyTorch checkpoint + quantized INT8/INT4
+  ONNX artifact for client-side WebGPU/WASM inference.
+
+
+NON-NEGOTIABLE RULES
+--------------------
+1. Canonical encoding for ALL internal strings, keys, and Vidyut calls is SLP1.
+2. Zero train/eval leakage: NEVER augment before splitting by source_group_id.
+3. Zero silent drops: every rejected record goes to rejected_samples.jsonl with
+   an explicit INV-* or schema error code.
+4. Zero Paninian invariant violations (0.00% on INV-01..INV-24) on all decoded
+   non-ARSHA outputs.
+5. Never force single-label argmax on Class III soft-target samples; evaluate
+   them by Top-2 Recall and ECE calibration.
+
+
+REQUIRED FINAL REPORT & DELIVERABLES
+------------------------------------
+When finished (or if blocked by missing credentials/resources), deliver a
+concise structured report containing:
+1. Dataset Summary: exact record counts per Pillar & split, Tier A/B valid
+   1-way & 2-way coverage %, and zero-leakage check status.
+2. Model Summary: exact parameter count, training hours/compute used, checkpoint
+   path, quantized ONNX size (MB), and average inference latency (ms/sentence).
+3. Release Gate Scorecard (test, ood_shloka, ood_shastra):
+   - Paninian Invariant Violation Rate (target: 0.00%)
+   - Unary Reading Accuracy (target: >= 96.5% test / 93% shloka / 92% shastra)
+   - DAG Karaka + Bhinnartha LAS F1 (target: >= 93.0% / 88% / 87%)
+   - Samasa Macro-Class + Relation F1 (target: >= 90.0% / 85% / 86%)
+   - Worst-Case Class-II AMB-* Slice Accuracy (target: >= 85.0% / 80% / 78%)
+   - Class-III ECE (target: <= 0.04) & Top-2 Recall (target: >= 95.0%)
+4. Traceability Summary (from traceability_report.json):
+   - Final RC1..RC6 error percentage breakdown,
+   - Accuracy-vs-Training-Support curve,
+   - Top 10 remaining RC6 (model/feature) bottlenecks with concrete next-version
+     recommendations.
+5. Artifact Paths: exact paths to final model weights, quantized ONNX bundle,
+   coverage_cube_train.json, and traceability_report.json.

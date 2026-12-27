@@ -31,6 +31,7 @@ This repository is the **single source of truth** designed to be copied or clone
 
 | Path | Role |
 | :--- | :--- |
+| [`initial_problem_prompt.txt`](./initial_problem_prompt.txt) | Copy-paste kickoff prompt with full problem context, GPU/resource header block, and final reporting contract for remote AI agents. |
 | [`AGENT_RUNBOOK.md`](./AGENT_RUNBOOK.md) | Autonomous remote-agent execution protocol (Stages 0..7, acceptance gates, stop conditions). |
 | [`specs/01_ambiguity_taxonomy.md`](./specs/01_ambiguity_taxonomy.md) | Exhaustive Class I / II / III ambiguity catalog (`AMB-01..AMB-56`) across all 8 Adhyayas + discourse hurdles. |
 | [`specs/02_semantic_ir_spec.md`](./specs/02_semantic_ir_spec.md) | Formal bidirectional Vakya Semantic Graph IR (Recursive Pada, 3-Bucket Kriya Frame, `Vivaksha/Vritti` encoding dials). |
