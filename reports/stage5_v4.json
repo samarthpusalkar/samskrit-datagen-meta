@@ -1,0 +1,36 @@
+{
+  "stage": "stage5_v4_dataset",
+  "elapsed_sec": 86.29,
+  "train_total": 157615,
+  "train_pillars": {
+    "P1_GOLD": 40415,
+    "P2_AUGMENTED": 65662,
+    "P4_ADVERSARIAL": 48878,
+    "P4_CALIBRATION": 2458,
+    "P3_SILVER": 202
+  },
+  "train_registers": {
+    "ARSHA_EPIC": 82324,
+    "PROSE_KATHA": 68732,
+    "SHASTRA_BHASHYA": 143,
+    "ITIHASA_PURANA": 5795,
+    "KAVYA_VERSE": 621
+  },
+  "added_breakdown": {
+    "real_gold_dcs_unused": 30,
+    "live_kridanta_amb21_28": 3200,
+    "amb19_tadarthya_vs_sampradana": 2400,
+    "amb25_karmani_vs_bhave": 2600,
+    "gap6_adhyahara": 2000,
+    "gap7_multikriya_cross_scrambles": 1800,
+    "p3_silver_shastra": 0,
+    "p3_silver_kavya": 0,
+    "p3_silver_rare_dhatus": 202,
+    "p2_dhatu_vidyut_backfill": 2574
+  },
+  "stress_split_size": 600,
+  "observed_dhatus": 2098,
+  "observed_pratipadikas": 32829,
+  "amb_codes_meeting_quota": "54/56",
+  "leakage_violations": 0
+}

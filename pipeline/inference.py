@@ -54,7 +54,13 @@ ONNX_INPUT_NAMES = [
     "vacana", "lakara", "padi", "purusha", "karmakatva", "abhihita",
     "sanadi", "krt_class", "cand_mask", "register_id",
 ]
-ONNX_OUTPUT_NAMES = ["unary_logits", "arc_head_logits", "arc_logits", "rel_logits", "adhyahara_logits"]
+ONNX_OUTPUT_NAMES = ["unary_logits", "arc_head_logits", "arc_logits", "rel_logits", "adhyahara_logits", "z_tokens"]
+ONNX_OUTPUT_NAMES_V3 = ["unary_logits", "arc_head_logits", "arc_logits", "rel_logits", "adhyahara_logits"]
+SAMASA_ONNX_INPUT_NAMES = [
+    "z_tokens", "tok_mask", "samasa_batch_idx", "samasa_tok_idx",
+    "samasa_comp_prat", "samasa_comp_ont", "samasa_comp_flags", "samasa_comp_chars", "samasa_comp_mask",
+]
+SAMASA_ONNX_OUTPUT_NAMES = ["samasa_macro_logits", "samasa_case_logits", "samasa_split_logits"]
 
 
 def encode_chars(s: str, max_len: int = MAX_CHARS) -> List[int]:
@@ -222,12 +228,24 @@ class PaniniGraphPipeline:
 
         self.model = None
         self.ort_session = None
+        self.ort_samasa_session = None
+        self._onnx_out_names = ONNX_OUTPUT_NAMES
 
-        if backend in ("onnx_int8", "onnx_fp32"):
+        if backend in ("onnx_int8", "onnx_web_int8", "onnx_fp32"):
             import onnxruntime as ort
-            fname = "paninigraph_70m_int8.onnx" if backend == "onnx_int8" else "paninigraph_70m_fp32.onnx"
+            fname_map = {
+                "onnx_int8": ("paninigraph_70m_int8.onnx", "paninigraph_70m_samasa_int8.onnx"),
+                "onnx_web_int8": ("paninigraph_70m_web_int8.onnx", "paninigraph_70m_samasa_web_int8.onnx"),
+                "onnx_fp32": ("paninigraph_70m_fp32.onnx", "paninigraph_70m_samasa_fp32.onnx"),
+            }
+            fname, sam_fname = fname_map[backend]
             providers = ["CUDAExecutionProvider", "CPUExecutionProvider"] if device.startswith("cuda") else ["CPUExecutionProvider"]
             self.ort_session = ort.InferenceSession(str(self.bundle_dir / fname), providers=providers)
+            sess_outs = {o.name for o in self.ort_session.get_outputs()}
+            self._onnx_out_names = ONNX_OUTPUT_NAMES if "z_tokens" in sess_outs else ONNX_OUTPUT_NAMES_V3
+            sam_path = self.bundle_dir / sam_fname
+            if sam_path.exists() and "z_tokens" in sess_outs:
+                self.ort_samasa_session = ort.InferenceSession(str(sam_path), providers=providers)
             # Note: ONNX wrapper already divides unary_logits by temp_unary and rel_logits by temp_rel
             self.decoder = PaninianConstraintDecoder(
                 temp_unary=1.0,
@@ -237,7 +255,6 @@ class PaniniGraphPipeline:
                 use_cle=use_cle,
             )
         elif backend in ("pytorch_fp16", "pytorch_fp32"):
-            self.model = PaniniGraph70M(num_dhatus=2500, num_prats=25000, arch_version="v3")
             if backend == "pytorch_fp16":
                 ck = torch.load(self.bundle_dir / "paninigraph_70m_fp16.pt", map_location="cpu", weights_only=False)
                 sd = {k: (v.float() if v.is_floating_point() else v) for k, v in ck["model_fp16"].items()}
@@ -247,6 +264,8 @@ class PaniniGraphPipeline:
                     p32 = self.bundle_dir / "checkpoint_best.pt"
                 ck = torch.load(p32, map_location="cpu", weights_only=False)
                 sd = ck["model"]
+            arch_v = ck.get("arch_version", "v4" if "pair_arc_bias.weight" in sd else ("v3" if "token_norm.weight" in sd else "v2"))
+            self.model = PaniniGraph70M(num_dhatus=2500, num_prats=25000, arch_version=arch_v)
             self.model.load_state_dict(sd)
             self.model.to(self.device).eval()
             self.decoder = PaninianConstraintDecoder(
@@ -275,15 +294,22 @@ class PaniniGraphPipeline:
         from huggingface_hub import hf_hub_download
 
         weight_map = {
-            "onnx_int8": "paninigraph_70m_int8.onnx",
-            "onnx_fp32": "paninigraph_70m_fp32.onnx",
-            "pytorch_fp16": "paninigraph_70m_fp16.pt",
-            "pytorch_fp32": "paninigraph_70m_fp32.pt",
+            "onnx_int8": ["paninigraph_70m_int8.onnx", "paninigraph_70m_samasa_int8.onnx"],
+            "onnx_web_int8": ["paninigraph_70m_web_int8.onnx", "paninigraph_70m_samasa_web_int8.onnx"],
+            "onnx_fp32": ["paninigraph_70m_fp32.onnx", "paninigraph_70m_samasa_fp32.onnx"],
+            "pytorch_fp16": ["paninigraph_70m_fp16.pt"],
+            "pytorch_fp32": ["paninigraph_70m_fp32.pt"],
         }
         if backend not in weight_map:
             raise ValueError(f"Unsupported backend: {backend}")
-        files = [weight_map[backend], "dhatu_vocab.json", "prat_vocab.json", "export_manifest.json"]
-        local_paths = [Path(hf_hub_download(repo_id=repo_id, filename=fn, revision=revision)) for fn in files]
+        files = weight_map[backend] + ["dhatu_vocab.json", "prat_vocab.json", "export_manifest.json"]
+        local_paths = []
+        for fn in files:
+            try:
+                local_paths.append(Path(hf_hub_download(repo_id=repo_id, filename=fn, revision=revision)))
+            except Exception:
+                if "samasa" not in fn:
+                    raise
         return cls(local_paths[0].parent, backend=backend, device=device, use_cle=use_cle)
 
     def parse_record(self, rec: dict) -> dict:
@@ -292,13 +318,31 @@ class PaniniGraphPipeline:
 
         if self.ort_session is not None:
             feed = {name: batch[name].numpy() for name in ONNX_INPUT_NAMES}
-            u_np, ah_np, ad_np, r_np, adh_np = self.ort_session.run(ONNX_OUTPUT_NAMES, feed)
+            outs = self.ort_session.run(self._onnx_out_names, feed)
+            u_np, ah_np, ad_np, r_np, adh_np = outs[:5]
             u_log = torch.from_numpy(u_np[0])
             ah_log = torch.from_numpy(ah_np[0])
             ad_log = torch.from_numpy(ad_np[0])
             r_log = torch.from_numpy(r_np[0])
             adh_log = torch.from_numpy(adh_np[0])
-            sm_map, sc_map = None, None
+            sm_map, sc_map = {}, {}
+            if self.ort_samasa_session is not None and len(outs) >= 6 and "samasa_comp_prat" in batch and batch["samasa_comp_prat"].size(0) > 0:
+                z_np = outs[5]
+                s_feed = {
+                    "z_tokens": z_np,
+                    "tok_mask": batch["tok_mask"].numpy(),
+                    "samasa_batch_idx": batch["samasa_batch_idx"].numpy(),
+                    "samasa_tok_idx": batch["samasa_tok_idx"].numpy(),
+                    "samasa_comp_prat": batch["samasa_comp_prat"].numpy(),
+                    "samasa_comp_ont": batch["samasa_comp_ont"].numpy(),
+                    "samasa_comp_flags": batch["samasa_comp_flags"].numpy(),
+                    "samasa_comp_chars": batch["samasa_comp_chars"].numpy(),
+                    "samasa_comp_mask": batch["samasa_comp_mask"].numpy(),
+                }
+                sm_np, sc_np, _ = self.ort_samasa_session.run(SAMASA_ONNX_OUTPUT_NAMES, s_feed)
+                for si, ti in enumerate(batch["samasa_tok_idx"].tolist()):
+                    sm_map[ti] = torch.from_numpy(sm_np[si])
+                    sc_map[ti] = torch.from_numpy(sc_np[si])
         else:
             bd = {k: v.to(self.device) for k, v in batch.items()}
             with torch.no_grad():
@@ -357,7 +401,7 @@ def main():
     ap = argparse.ArgumentParser(description="Run PaniniGraph-70M v3 inference on Vakya JSONL records.")
     ap.add_argument("--bundle-dir", type=str, required=True, help="Local export directory containing ONNX/PT + vocabs")
     ap.add_argument("--input-jsonl", type=str, required=True, help="Input Vakya JSONL file")
-    ap.add_argument("--backend", type=str, default="onnx_int8", choices=["onnx_int8", "onnx_fp32", "pytorch_fp16", "pytorch_fp32"])
+    ap.add_argument("--backend", type=str, default="onnx_int8", choices=["onnx_int8", "onnx_web_int8", "onnx_fp32", "pytorch_fp16", "pytorch_fp32"])
     ap.add_argument("--device", type=str, default="cpu")
     ap.add_argument("--limit", type=int, default=3)
     args = ap.parse_args()

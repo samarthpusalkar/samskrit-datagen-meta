@@ -778,6 +778,19 @@ def ingest_depnecti(engine: PaniniEngine) -> Dict[str, List[dict]]:
 
 # --- 3 & 4. CO-NLL-U INGESTION (UD UFAL, UD VEDIC, AND DCS GOLD SUBSET) ---
 def map_ud_deprel_to_panini(deprel: str, dep_vib: int, dep_surf: str, head_is_verb: bool) -> Tuple[str, str, str]:
+    # Workstream 1 (v4): Canonical Particle Harmonization across DCS / UD-Vedic / UD-UFAL / STBC
+    ds = (dep_surf or "").strip()
+    if ds in ("na", "no", "naHi") or (ds == "mA" and dep_vib == 0):
+        return ("KARAKA_BHINNARTHA", "NEGATION_PRASAJYA" if head_is_verb else "NEGATION_PARYUDASA", "SUTRA:2.2.6")
+    if ds in ("ca", "vA", "aTavA"):
+        return ("KARAKA_BHINNARTHA", "COORDINATION_CA_VA", "SUTRA:2.2.29")
+    if ds == "iti":
+        return ("KARAKA_BHINNARTHA", "QUOTATION_ITI", "SUTRA:1.4.57")
+    if ds in ("eva", "hi", "tu", "api", "vE", "Kalu", "sma", "nUnam") and dep_vib == 0:
+        return ("KARAKA_BHINNARTHA", "PARTICLE_FOCUS", "SUTRA:1.4.57")
+    if ds == "iva" and dep_vib == 0:
+        return ("KARAKA_BHINNARTHA", "UPAPADA_VIBHAKTI", "SUTRA:1.4.57")
+
     dr = deprel.split(":")[0]
     full = deprel
     if full in ("nsubj:pass", "csubj:pass"):

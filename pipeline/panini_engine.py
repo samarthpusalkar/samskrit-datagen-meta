@@ -35,7 +35,7 @@ GANA_NUM_TO_ENUM = {
     9: vprak.Gana.Kryadi,
     10: vprak.Gana.Curadi,
 }
-GANA_ENUM_TO_NUM = {str(v): k for k, v in GANA_NUM_TO_ENUM.items()}
+GANA_ENUM_TO_NUM = {repr(v): k for k, v in GANA_NUM_TO_ENUM.items()}
 
 LAKARA_ENUM_TO_CANON = {
     "Lakara.Lat": "LAT",
@@ -256,19 +256,19 @@ class PaniniEngine:
         return base_k
 
     def _entry_to_candidate(self, entry, cid_idx: int) -> Optional[dict]:
-        s_entry = str(entry)
+        s_entry = repr(entry)
         if isinstance(entry, vkosha.PadaEntry.Tinanta):
             de = entry.dhatu_entry
             d = de.dhatu
-            gana_num = GANA_ENUM_TO_NUM.get(str(d.gana), 1)
+            gana_num = GANA_ENUM_TO_NUM.get(repr(d.gana), 1)
             upas = [clean_slp1(p) for p in (getattr(d, "prefixes", None) or []) if clean_slp1(p)]
-            sanadi = [SANADI_CANON_MAP[str(s)] for s in (getattr(d, "sanadi", None) or []) if str(s) in SANADI_CANON_MAP]
+            sanadi = [SANADI_CANON_MAP[repr(s)] for s in (getattr(d, "sanadi", None) or []) if repr(s) in SANADI_CANON_MAP]
             did = self.resolve_dhatu_id(d.aupadeshika, gana_num, de.clean_text)
             karm = self.get_effective_karmakatva(did, upas, sanadi)
-            prayoga_str = str(entry.prayoga)
-            lak = LAKARA_ENUM_TO_CANON.get(str(entry.lakara), "LAT")
-            pur = PURUSHA_ENUM_TO_INT.get(str(entry.purusha), 1)
-            vac = VACANA_ENUM_TO_INT.get(str(entry.vacana), 1)
+            prayoga_str = repr(entry.prayoga)
+            lak = LAKARA_ENUM_TO_CANON.get(repr(entry.lakara), "LAT")
+            pur = PURUSHA_ENUM_TO_INT.get(repr(entry.purusha), 1)
+            vac = VACANA_ENUM_TO_INT.get(repr(entry.vacana), 1)
 
             if "Karmani" in prayoga_str:
                 if karm == "AKARMAKA":
@@ -318,10 +318,10 @@ class PaniniEngine:
             if is_krd:
                 de = pe.dhatu_entry
                 d = de.dhatu
-                gana_num = GANA_ENUM_TO_NUM.get(str(d.gana), 1)
+                gana_num = GANA_ENUM_TO_NUM.get(repr(d.gana), 1)
                 did = self.resolve_dhatu_id(d.aupadeshika, gana_num, de.clean_text)
                 upas = [clean_slp1(p) for p in (getattr(d, "prefixes", None) or []) if clean_slp1(p)]
-                sanadi = [SANADI_CANON_MAP[str(s)] for s in (getattr(d, "sanadi", None) or []) if str(s) in SANADI_CANON_MAP]
+                sanadi = [SANADI_CANON_MAP[repr(s)] for s in (getattr(d, "sanadi", None) or []) if repr(s) in SANADI_CANON_MAP]
                 krt_raw = str(pe.krt).split(".")[-1]
                 k_cls, k_abh, is_live = KRT_CLASS_MAP.get(krt_raw, ("OTHER_KRIT", "KARTA", False))
                 if k_abh == "AVYAYA":
@@ -340,13 +340,13 @@ class PaniniEngine:
                 stem_slp = clean_slp1(getattr(pe, "text", "") or getattr(pe, "clean_text", "") or "")
                 if not stem_slp:
                     # Fallback parse from repr
-                    m = re.search(r"text='([^']+)'", str(pe))
+                    m = re.search(r"text='([^']+)'", repr(pe))
                     stem_slp = clean_slp1(m.group(1)) if m else "pada"
 
             pid, pmeta = self.resolve_pratipadika(stem_slp)
-            pada_linga = LINGA_ENUM_TO_CANON.get(str(entry.linga), "AVY" if is_avy else "M")
-            pada_vib = 0 if is_avy else VIBHAKTI_ENUM_TO_INT.get(str(entry.vibhakti), 1)
-            pada_vac = 0 if is_avy else VACANA_ENUM_TO_INT.get(str(entry.vacana), 1)
+            pada_linga = LINGA_ENUM_TO_CANON.get(repr(entry.linga), "AVY" if is_avy else "M")
+            pada_vib = 0 if is_avy else VIBHAKTI_ENUM_TO_INT.get(repr(entry.vibhakti), 1)
+            pada_vac = 0 if is_avy else VACANA_ENUM_TO_INT.get(repr(entry.vacana), 1)
             base_linga = "AVY" if is_avy else pmeta["base_linga"]
             if is_avy:
                 pada_linga = "AVY"

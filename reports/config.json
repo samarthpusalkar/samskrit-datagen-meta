@@ -1,8 +1,9 @@
 {
   "model_type": "paninigraph",
   "model_name": "PaniniGraph-70M",
-  "arch_version": "v3",
-  "trainable_parameters": 84259829,
+  "release_version": "v4.0",
+  "arch_version": "v4",
+  "trainable_parameters": 84260465,
   "canonical_encoding": "SLP1",
   "d_model": 512,
   "n_layers": 12,
@@ -10,6 +11,8 @@
   "d_ff": 2048,
   "token_graph_layers": 1,
   "token_graph_d_ff": 1024,
+  "pairwise_morph_features": 12,
+  "selective_enclitic_pos_dropout": true,
   "samasa_cky_layers": 3,
   "qk_norm_heads": true,
   "max_rel_pos": 24,
@@ -17,10 +20,27 @@
   "num_prats": 25000,
   "char_vocab_size": 128,
   "temperatures": {
-    "unary": 1.0,
+    "unary": 1.100000023841858,
     "c3": 0.07999999821186066,
-    "rel": 1.0499999523162842,
-    "samasa": 1.0499999523162842
+    "rel": 1.0,
+    "samasa": 1.2000000476837158
+  },
+  "version_history": {
+    "v3.0": {
+      "git_tag": "v3.0",
+      "hf_revision": "v3.0",
+      "arch_version": "v3",
+      "trainable_parameters": 84259829,
+      "archive_reports_dir": "reports/v3"
+    },
+    "v4.0": {
+      "git_tag": "v4.0",
+      "hf_revision": "v4.0",
+      "arch_version": "v4",
+      "trainable_parameters": 84260465,
+      "dual_onnx": true,
+      "web_int8_onnx": true
+    }
   },
   "ontology_classes": [
     "O1_HUMAN_DEVA",

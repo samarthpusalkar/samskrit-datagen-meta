@@ -183,6 +183,12 @@ def resolve_compound_component(
     return res
 
 
+ENCLITIC_SURFACES = {
+    "eva", "iti", "ca", "vA", "aTavA", "hi", "tu", "api", "vE", "Kalu",
+    "na", "mA", "no", "naHi", "iva", "sma", "nUnam",
+}
+
+
 def featurize_record(
     rec: dict,
     d_vocab: Dict[str, int],
@@ -286,14 +292,22 @@ def featurize_record(
         primary_head = [-100] * T
 
     neg_edges = []
+    wrong_head_negs = []
     for neg in (rec.get("contrastive_negatives") or []):
-        if neg.get("neg_type") == "EDGE_LABEL_CONFUSION":
+        ntype = neg.get("neg_type")
+        if ntype == "EDGE_LABEL_CONFUSION":
             sp = node_id_to_pos.get(neg.get("src_node_id"))
             dp = node_id_to_pos.get(neg.get("dst_node_id"))
             gr = EDGE_LABEL_TO_ID.get(neg.get("gold_label", ""), 0)
             wr = EDGE_LABEL_TO_ID.get(neg.get("wrong_label", ""), 0)
             if sp is not None and dp is not None and gr > 0 and wr > 0 and gr != wr:
                 neg_edges.append((sp, dp, gr, wr))
+        elif ntype == "WRONG_HEAD_CONFUSION":
+            sp = node_id_to_pos.get(neg.get("src_node_id"))
+            wsp = node_id_to_pos.get(neg.get("wrong_src_node_id"))
+            dp = node_id_to_pos.get(neg.get("dst_node_id"))
+            if sp is not None and wsp is not None and dp is not None and sp != wsp and dp != sp and dp != wsp:
+                wrong_head_negs.append((sp, wsp, dp))
 
     samasas = []
     for st in rec["gold_graph"].get("samasa_trees", []):
@@ -341,23 +355,31 @@ def featurize_record(
             s_weight = 1.50
         else:
             s_weight = 1.35
+    elif pillar == "P3_SILVER":
+        s_weight = 0.65
     elif pillar == "P2_AUGMENTED":
         if "-DEPSUB-" in sid:
             s_weight = 0.75
+        elif "-MKSC4-" in sid:
+            s_weight = 0.85
         else:
-            s_weight = 1.0
+            s_weight = 1.00
     else:
         s_weight = 0.90
+
+    is_enclitic = [1 if (t.get("surface_slp1") or "").strip() in ENCLITIC_SURFACES else 0 for t in tokens]
 
     return {
         "T": T,
         "tok_chars": tok_chars,
+        "is_enclitic": is_enclitic,
         "cands": cand_features,
         "gold_cand": gold_cand_idx,
         "edges": edges,
         "primary_head": primary_head,
         "has_edges": bool(edges),
         "neg_edges": neg_edges,
+        "wrong_head_negs": wrong_head_negs,
         "samasas": samasas,
         "adhyahara": adhyahara_roles,
         "is_c3": is_c3,
@@ -374,10 +396,10 @@ _COMP_CACHE = {}
 def load_or_build_cache(split_name: str, d_vocab: Dict[str, int], p_vocab: Dict[str, int]) -> Tuple[List[dict], Path]:
     global _SHARED_ENGINE
     jsonl_p = SPLITS_DIR / f"{split_name}.jsonl"
-    cache_p = CACHE_DIR / f"{split_name}_featurized_v3.pt"
+    cache_p = CACHE_DIR / f"{split_name}_featurized_v4.pt"
     if cache_p.exists() and cache_p.stat().st_mtime >= jsonl_p.stat().st_mtime:
         items = torch.load(cache_p, weights_only=False)
-        print(f"  Loaded cached v3 {split_name}: {len(items)} items from {cache_p.name}")
+        print(f"  Loaded cached v4 {split_name}: {len(items)} items from {cache_p.name}")
         return items, jsonl_p
 
     t0 = time.time()
@@ -393,7 +415,7 @@ def load_or_build_cache(split_name: str, d_vocab: Dict[str, int], p_vocab: Dict[
             if feat is not None:
                 items.append(feat)
     atomic_torch_save(items, cache_p)
-    print(f"  Built & cached v3 {split_name}: {len(items)} items in {time.time()-t0:.1f}s")
+    print(f"  Built & cached v4 {split_name}: {len(items)} items in {time.time()-t0:.1f}s")
     return items, jsonl_p
 
 
@@ -470,6 +492,7 @@ def collate_vakya(batch_items: List[dict]) -> Dict[str, torch.Tensor]:
     krt_class = torch.zeros((B, T, K), dtype=torch.long)
     cand_mask = torch.zeros((B, T, K), dtype=torch.bool)
     tok_mask = torch.zeros((B, T), dtype=torch.bool)
+    is_enclitic = torch.zeros((B, T), dtype=torch.bool)
 
     gold_cand = torch.full((B, T), -100, dtype=torch.long)
     primary_head = torch.full((B, T), -100, dtype=torch.long)
@@ -483,6 +506,7 @@ def collate_vakya(batch_items: List[dict]) -> Dict[str, torch.Tensor]:
     sample_weight = torch.ones((B,), dtype=torch.float32)
 
     neg_b, neg_s, neg_d, neg_gr, neg_wr = [], [], [], [], []
+    wh_b, wh_gh, wh_wh, wh_d = [], [], [], []
     sam_b, sam_t, sam_prats, sam_onts, sam_flags, sam_chars, sam_macro, sam_case, sam_split, sam_w = [], [], [], [], [], [], [], [], [], []
 
     for bi, item in enumerate(batch_items):
@@ -499,6 +523,8 @@ def collate_vakya(batch_items: List[dict]) -> Dict[str, torch.Tensor]:
 
         for ti in range(Ti):
             tok_chars[bi, ti] = torch.tensor(item["tok_chars"][ti], dtype=torch.long)
+            if "is_enclitic" in item:
+                is_enclitic[bi, ti] = bool(item["is_enclitic"][ti])
             gold_cand[bi, ti] = item["gold_cand"][ti]
             primary_head[bi, ti] = item["primary_head"][ti]
             adhyahara_target[bi, ti] = item["adhyahara"][ti]
@@ -534,6 +560,12 @@ def collate_vakya(batch_items: List[dict]) -> Dict[str, torch.Tensor]:
             neg_gr.append(gr)
             neg_wr.append(wr)
 
+        for sp, wsp, dp in item.get("wrong_head_negs", []):
+            wh_b.append(bi)
+            wh_gh.append(sp)
+            wh_wh.append(wsp)
+            wh_d.append(dp)
+
         for sm in item["samasas"]:
             sam_b.append(bi)
             sam_t.append(sm["tok_pos"])
@@ -554,7 +586,7 @@ def collate_vakya(batch_items: List[dict]) -> Dict[str, torch.Tensor]:
         "vibhakti": vibhakti, "vacana": vacana, "lakara": lakara,
         "padi": padi, "purusha": purusha, "karmakatva": karmakatva,
         "abhihita": abhihita, "sanadi": sanadi, "krt_class": krt_class,
-        "cand_mask": cand_mask, "tok_mask": tok_mask,
+        "cand_mask": cand_mask, "tok_mask": tok_mask, "is_enclitic": is_enclitic,
         "gold_cand": gold_cand, "primary_head": primary_head,
         "arc_target": arc_target, "arc_mask": arc_mask,
         "rel_target": rel_target, "adhyahara_target": adhyahara_target,
@@ -565,6 +597,10 @@ def collate_vakya(batch_items: List[dict]) -> Dict[str, torch.Tensor]:
         "neg_d": torch.tensor(neg_d, dtype=torch.long),
         "neg_gr": torch.tensor(neg_gr, dtype=torch.long),
         "neg_wr": torch.tensor(neg_wr, dtype=torch.long),
+        "wh_b": torch.tensor(wh_b, dtype=torch.long),
+        "wh_gh": torch.tensor(wh_gh, dtype=torch.long),
+        "wh_wh": torch.tensor(wh_wh, dtype=torch.long),
+        "wh_d": torch.tensor(wh_d, dtype=torch.long),
     }
 
     if sam_b:
@@ -696,19 +732,23 @@ def compute_multitask_loss(
     else:
         l_samasa = out["unary_logits"].sum() * 0.0
 
-    # 4. Contrastive Margin Loss
+    # 4. Contrastive Margin Loss (Edge Label Confusion + V4 GAP-7 Wrong-Head Confusion!)
+    l_contrast = out["rel_logits"].sum() * 0.0
     if batch["neg_b"].numel() > 0:
         nb, ns, nd, ngr, nwr = batch["neg_b"], batch["neg_s"], batch["neg_d"], batch["neg_gr"], batch["neg_wr"]
         s_gold = out["rel_logits"][nb, ns, nd, ngr]
         s_neg = out["rel_logits"][nb, ns, nd, nwr]
-        l_contrast = F.relu(1.5 - (s_gold - s_neg)).mean()
-    else:
-        l_contrast = out["rel_logits"].sum() * 0.0
+        l_contrast = l_contrast + F.relu(1.5 - (s_gold - s_neg)).mean()
+    if "wh_b" in batch and batch["wh_b"].numel() > 0:
+        wb, wgh, wwh, wd = batch["wh_b"], batch["wh_gh"], batch["wh_wh"], batch["wh_d"]
+        s_gh = out["arc_head_logits"][wb, wgh + 1, wd]
+        s_wh = out["arc_head_logits"][wb, wwh + 1, wd]
+        l_contrast = l_contrast + 0.8 * F.relu(1.5 - (s_gh - s_wh)).mean()
 
-    # 5. Adhyahara Loss
+    # 5. Adhyahara Loss (GAP-6: upweighted positive class weight [0.2, 3.0, 3.0, 3.0])
     adh_valid = batch["adhyahara_target"] >= 0
     if adh_valid.any():
-        w_adh = torch.tensor([0.2, 2.0, 2.0, 2.0], device=device)
+        w_adh = torch.tensor([0.2, 3.0, 3.0, 3.0], device=device)
         l_adh = F.cross_entropy(out["adhyahara_logits"][adh_valid], batch["adhyahara_target"][adh_valid], weight=w_adh)
     else:
         l_adh = out["adhyahara_logits"].sum() * 0.0
@@ -1092,18 +1132,18 @@ def update_ema(ema_model: nn.Module, model: nn.Module, decay: float = 0.998):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--run-id", type=str, default="paninigraph_70m_v3_s1")
-    ap.add_argument("--arch-version", type=str, default="v3", choices=["v2", "v3"])
-    ap.add_argument("--epochs", type=int, default=32)
+    ap.add_argument("--run-id", type=str, default="paninigraph_70m_v4_s1")
+    ap.add_argument("--arch-version", type=str, default="v4", choices=["v2", "v3", "v4"])
+    ap.add_argument("--epochs", type=int, default=26)
     ap.add_argument("--batch-size", type=int, default=64)
-    ap.add_argument("--lr", type=float, default=3.0e-4)
+    ap.add_argument("--lr", type=float, default=2.8e-4)
     ap.add_argument("--weight-decay", type=float, default=0.05)
-    ap.add_argument("--dropout", type=float, default=0.18)
-    ap.add_argument("--p-drop-pos", type=float, default=0.25)
+    ap.add_argument("--dropout", type=float, default=0.19)
+    ap.add_argument("--p-drop-pos", type=float, default=0.55)
     ap.add_argument("--p-drop-reg", type=float, default=0.20)
     ap.add_argument("--ema-decay", type=float, default=0.998)
     ap.add_argument("--warmup-ratio", type=float, default=0.06)
-    ap.add_argument("--rdrop-weight", type=float, default=0.35)
+    ap.add_argument("--rdrop-weight", type=float, default=0.0)
     ap.add_argument("--samasa-weight", type=float, default=1.20)
     ap.add_argument("--init-from", type=str, default=None)
     ap.add_argument("--backbone-lr-mult", type=float, default=0.60, help="Lower LR multiplier on pretrained embeddings+backbone when warm-starting from DCS MLM")
@@ -1127,7 +1167,7 @@ def main():
     if args.eval_only:
         ckpt_p = Path(args.checkpoint) if args.checkpoint else (run_dir / "checkpoint_best.pt")
         ckpt = torch.load(ckpt_p, map_location=device, weights_only=False)
-        arch_v = ckpt.get("arch_version", "v3" if "token_norm.weight" in ckpt["model"] else "v2")
+        arch_v = ckpt.get("arch_version", "v4" if "pair_arc_bias.weight" in ckpt["model"] else ("v3" if "token_norm.weight" in ckpt["model"] else "v2"))
         model = PaniniGraph70M(
             num_dhatus=2500, num_prats=25000, dropout=args.dropout,
             p_drop_pos=args.p_drop_pos, arch_version=arch_v,

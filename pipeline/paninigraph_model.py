@@ -240,7 +240,7 @@ class Biaffine(nn.Module):
 
 
 class PaniniGraph70M(nn.Module):
-    """PaniniGraph-70M v3 (~84.1M trainable params, strictly within 55M-85M Spec 06 budget)."""
+    """PaniniGraph-70M v3/v4 (~84.26M trainable params, strictly within 55M-85M Spec 06 budget)."""
     def __init__(
         self,
         num_dhatus: int = 2500,
@@ -252,7 +252,7 @@ class PaniniGraph70M(nn.Module):
         dropout: float = 0.18,
         p_drop_pos: float = 0.25,
         max_rel_pos: int = 24,
-        arch_version: str = "v3",
+        arch_version: str = "v4",
         p_drop_reg: float = 0.20,
     ):
         super().__init__()
@@ -262,6 +262,8 @@ class PaniniGraph70M(nn.Module):
         self.max_rel_pos = max_rel_pos
         self.arch_version = arch_version
         self.p_drop_reg = p_drop_reg
+        self.is_v3_plus = arch_version in ("v3", "v4")
+        self.is_v4 = arch_version == "v4"
 
         # --- 1.1 Factored Paninian Input Encoder ---
         self.e_dhatu = nn.Embedding(num_dhatus, 512, padding_idx=0)
@@ -284,7 +286,7 @@ class PaniniGraph70M(nn.Module):
         self.g_san = nn.Embedding(len(SANADI_LIST), 256)
         self.g_krt = nn.Embedding(len(KRT_CLASS_LIST), 256)
 
-        if arch_version == "v3":
+        if self.is_v3_plus:
             self.g_register = nn.Embedding(len(REGISTER_LIST), 256, padding_idx=0)
             nn.init.zeros_(self.g_register.weight)
 
@@ -315,13 +317,25 @@ class PaniniGraph70M(nn.Module):
             nn.Linear(d_model, 1),
         )
 
-        # V3 Post-Unary Token-Level Syntax Graph Layer (global token-to-token Karaka competition)
-        if arch_version == "v3":
+        # V3/V4 Post-Unary Token-Level Syntax Graph Layer (global token-to-token Karaka competition)
+        if self.is_v3_plus:
             self.token_rel_pos_bias = nn.Embedding(2 * max_rel_pos + 1, n_heads)
             nn.init.normal_(self.token_rel_pos_bias.weight, mean=0.0, std=0.02)
             self.token_graph_layer = CandidateGraphTransformerBlock(d_model, n_heads, d_ff=1024, dropout=dropout, qk_norm=True)
             self.token_layer_scale = nn.Parameter(torch.ones(d_model) * 0.25)
             self.token_norm = RMSNorm(d_model)
+
+        # V4 2nd-Order Pairwise Morphological Agreement & Role Compatibility Biases (636 params, std=0.02 init)
+        if self.is_v4:
+            self.pair_tok_bias = nn.Linear(12, n_heads, bias=False)
+            self.pair_arc_bias = nn.Linear(12, 1, bias=False)
+            self.pair_rel_bias = nn.Linear(12, len(EDGE_LABELS), bias=False)
+            nn.init.normal_(self.pair_tok_bias.weight, mean=0.0, std=0.02)
+            nn.init.normal_(self.pair_arc_bias.weight, mean=0.0, std=0.02)
+            nn.init.normal_(self.pair_rel_bias.weight, mean=0.0, std=0.02)
+            self.register_buffer("_ar10", torch.arange(10, dtype=torch.long), persistent=False)
+            self.register_buffer("_ar5", torch.arange(5, dtype=torch.long), persistent=False)
+            self.register_buffer("_ar4", torch.arange(4, dtype=torch.long), persistent=False)
 
         # Head 2: Hybrid Head-Competition Softmax + Multi-Parent DAG Biaffine Head
         self.virtual_root = nn.Parameter(torch.randn(1, 1, d_model) * 0.02)
@@ -344,12 +358,12 @@ class PaniniGraph70M(nn.Module):
         )
         self.samasa_comp_flags = nn.Linear(6, 256, bias=False)
         self.samasa_enc = nn.ModuleList([
-            CandidateGraphTransformerBlock(d_model, n_heads, d_model * 2, dropout=0.25, qk_norm=(arch_version == "v3"))
+            CandidateGraphTransformerBlock(d_model, n_heads, d_model * 2, dropout=0.25, qk_norm=self.is_v3_plus)
             for _ in range(3)
         ])
         self.samasa_split_head = nn.Sequential(nn.Linear(d_model * 2, 256), nn.SiLU(), nn.Linear(256, 1))
 
-        if arch_version == "v3":
+        if self.is_v3_plus:
             self.samasa_pos_left = nn.Embedding(16, d_model)
             self.samasa_pos_right = nn.Embedding(16, d_model)
             self.samasa_rel_pos = nn.Embedding(31, n_heads)
@@ -426,7 +440,7 @@ class PaniniGraph70M(nn.Module):
             + self.g_san(batch["sanadi"])
             + self.g_krt(batch["krt_class"])
         )
-        if self.arch_version == "v3" and "register_id" in batch:
+        if self.is_v3_plus and "register_id" in batch:
             reg = batch["register_id"]
             if self.training and self.p_drop_reg > 0.0:
                 drop_r = torch.rand(reg.shape, device=reg.device) < self.p_drop_reg
@@ -436,7 +450,13 @@ class PaniniGraph70M(nn.Module):
         fused = torch.cat([h_dhatu, h_prat, h_ont, h_upas, g, h_char], dim=-1)
         return self.input_fuse(fused)
 
-    def build_candidate_attention_bias(self, cand_mask: torch.Tensor, T: int, K: int) -> Tuple[torch.Tensor, torch.Tensor]:
+    def build_candidate_attention_bias(
+        self,
+        cand_mask: torch.Tensor,
+        T: int,
+        K: int,
+        is_enclitic: Optional[torch.Tensor] = None,
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
         B = cand_mask.size(0)
         L = T * K
         device = cand_mask.device
@@ -455,7 +475,14 @@ class PaniniGraph70M(nn.Module):
         if self.training and self.p_drop_pos > 0.0:
             drop_sample = (torch.rand(B, device=device) < self.p_drop_pos)
             inter_mask = (~same_tok).view(1, 1, L, L)
-            bias = bias.masked_fill(drop_sample.view(B, 1, 1, 1) & inter_mask, 0.0)
+            if is_enclitic is not None:
+                # Selective anti-position-shortcut: keep relative position for enclitics (eva/iti/ca/na/iva)!
+                encl_l = is_enclitic.repeat_interleave(K, dim=1)  # (B, L)
+                non_encl_pair = ~(encl_l.unsqueeze(2) | encl_l.unsqueeze(1))  # (B, L, L)
+                drop_mask = drop_sample.view(B, 1, 1, 1) & inter_mask & non_encl_pair.unsqueeze(1)
+            else:
+                drop_mask = drop_sample.view(B, 1, 1, 1) & inter_mask
+            bias = bias.masked_fill(drop_mask, 0.0)
         else:
             drop_sample = torch.zeros(B, dtype=torch.bool, device=device)
 
@@ -469,7 +496,9 @@ class PaniniGraph70M(nn.Module):
         B, T, K, D = h_in.shape
         cand_mask = batch["cand_mask"]
 
-        attn_bias, drop_sample = self.build_candidate_attention_bias(cand_mask, T, K)
+        attn_bias, drop_sample = self.build_candidate_attention_bias(
+            cand_mask, T, K, is_enclitic=batch.get("is_enclitic") if self.is_v4 else None
+        )
         attn_bias = attn_bias.to(h_in.dtype)
         x = h_in.view(B, T * K, D)
         use_gc = self.training and (T * K > 128)
@@ -486,6 +515,149 @@ class PaniniGraph70M(nn.Module):
         z = (x * p_unary.unsqueeze(-1)).sum(dim=2)  # (B, T, D)
         return z, drop_sample, unary_logits_masked
 
+    def compute_pairwise_morph_features(
+        self,
+        p_unary: torch.Tensor,
+        batch: Dict[str, torch.Tensor],
+    ) -> torch.Tensor:
+        """V4 2nd-order Paninian pairwise morphological agreement & role compatibility features (B, T, T, 12)."""
+        B, T, K = p_unary.shape
+        dtype = p_unary.dtype
+        pu = p_unary.unsqueeze(-1)  # (B, T, K, 1)
+
+        vib_oh = (batch["vibhakti"].clamp(0, 9).unsqueeze(-1) == self._ar10).to(dtype)
+        tok_vib = (pu * vib_oh).sum(dim=2)  # (B, T, 10)
+
+        lin_oh = (batch["linga_used"].clamp(0, 4).unsqueeze(-1) == self._ar5).to(dtype)
+        tok_lin = (pu * lin_oh).sum(dim=2)  # (B, T, 5)
+
+        vac_oh = (batch["vacana"].clamp(0, 4).unsqueeze(-1) == self._ar5).to(dtype)
+        tok_vac = (pu * vac_oh).sum(dim=2)  # (B, T, 5)
+
+        kind_oh = (batch["pada_kind"].clamp(0, 3).unsqueeze(-1) == self._ar4).to(dtype)
+        tok_kind = (pu * kind_oh).sum(dim=2)  # (B, T, 4)
+
+        tok_vritti = (pu * batch["vritti_flags"].to(dtype)).sum(dim=2)  # (B, T, 4)
+        tok_ont = (pu * batch["ontology_mh"].to(dtype)).sum(dim=2)      # (B, T, 14)
+
+        # Pairwise (src=i, dst=j) agreement & role features
+        same_vib = (tok_vib[:, :, 1:9].unsqueeze(2) * tok_vib[:, :, 1:9].unsqueeze(1)).sum(dim=-1)
+        same_lin = (tok_lin[:, :, 1:4].unsqueeze(2) * tok_lin[:, :, 1:4].unsqueeze(1)).sum(dim=-1)
+        same_vac = (tok_vac[:, :, 1:4].unsqueeze(2) * tok_vac[:, :, 1:4].unsqueeze(1)).sum(dim=-1)
+        full_sam = same_vib * same_lin * same_vac
+
+        src_tin = tok_kind[:, :, 1].unsqueeze(2).expand(B, T, T)
+        src_krd = tok_vritti[:, :, 1].unsqueeze(2).expand(B, T, T)
+        dst_v1 = tok_vib[:, :, 1].unsqueeze(1).expand(B, T, T)
+        dst_v2 = tok_vib[:, :, 2].unsqueeze(1).expand(B, T, T)
+        dst_v3 = tok_vib[:, :, 3].unsqueeze(1).expand(B, T, T)
+        v4_abs = tok_vib[:, :, 4] * (tok_ont[:, :, 10] + tok_ont[:, :, 12]).clamp(max=1.0)
+        v4_hum = tok_vib[:, :, 4] * tok_ont[:, :, 0]
+        dst_v4_abs = v4_abs.unsqueeze(1).expand(B, T, T)
+        dst_v4_hum = v4_hum.unsqueeze(1).expand(B, T, T)
+        dst_v6 = tok_vib[:, :, 6].unsqueeze(1).expand(B, T, T)
+
+        return torch.stack([
+            same_vib, same_lin, same_vac, full_sam,
+            src_tin, src_krd, dst_v1, dst_v2, dst_v3,
+            dst_v4_abs, dst_v4_hum, dst_v6,
+        ], dim=-1)  # (B, T, T, 12)
+
+    def forward_samasa(
+        self,
+        z: torch.Tensor,
+        tok_mask: torch.Tensor,
+        sp_b: torch.Tensor,
+        sp_t: torch.Tensor,
+        comp_prat: torch.Tensor,
+        comp_ont: torch.Tensor,
+        comp_flags: torch.Tensor,
+        comp_char: torch.Tensor,
+        comp_mask: torch.Tensor,
+    ) -> Dict[str, torch.Tensor]:
+        """Standalone Samasa CKY Chart Head (also exported directly as paninigraph_70m_samasa_int8.onnx)."""
+        B, T, D = z.shape
+        S, M = comp_prat.shape
+        device = z.device
+        out: Dict[str, torch.Tensor] = {}
+
+        ctx_self = z[sp_b, sp_t]  # (S, D)
+        if self.is_v3_plus:
+            tok_lens = tok_mask.long().sum(dim=1)  # (B,)
+            prev_idx = (sp_t - 1).clamp(min=0)
+            has_prev = (sp_t > 0).to(z.dtype).unsqueeze(-1)
+            next_idx = (sp_t + 1).clamp(max=T - 1)
+            has_next = ((sp_t + 1) < tok_lens[sp_b]).to(z.dtype).unsqueeze(-1)
+            ctx_nbr = 0.5 * (z[sp_b, prev_idx] * has_prev + z[sp_b, next_idx] * has_next)
+            ctx_rich = self.samasa_ctx_fuse(torch.cat([ctx_self, ctx_nbr], dim=-1))  # (S, D)
+        else:
+            ctx_rich = ctx_self
+
+        ctx_exp = ctx_rich.unsqueeze(1).expand(-1, M, -1)
+        ce = torch.cat([
+            self.e_prat(comp_prat),
+            self.e_ontology(comp_ont),
+            self.char_cnn(comp_char),
+            self.samasa_comp_flags(comp_flags),
+            ctx_exp,
+        ], dim=-1)
+        ch = self.samasa_comp_proj(ce)
+
+        lens_full = comp_mask.long().sum(dim=-1).clamp(min=2)  # (S,)
+        lens = lens_full - 1
+
+        if self.is_v3_plus:
+            pos_c = torch.arange(M, device=device).clamp(max=15)
+            rev_c = (lens.unsqueeze(1) - torch.arange(M, device=device).unsqueeze(0)).clamp(min=0, max=15)
+            ch = ch + self.samasa_pos_left(pos_c).unsqueeze(0) + self.samasa_pos_right(rev_c)
+            c_rel = (torch.arange(M, device=device)[:, None] - torch.arange(M, device=device)[None, :]).clamp(-15, 15) + 15
+            cm_bias = self.samasa_rel_pos(c_rel).permute(2, 0, 1).unsqueeze(0).to(ch.dtype)  # (1, H, M, M)
+            cm_bias = cm_bias.masked_fill(~comp_mask.view(S, 1, 1, M), -1e4)
+        else:
+            cm_bias = (~comp_mask).view(S, 1, 1, M).to(ch.dtype) * (-1e4)
+
+        for sl in self.samasa_enc:
+            ch = sl(ch, cm_bias)
+        if self.is_v3_plus:
+            ch = self.samasa_norm(ch)
+
+        left_end = ch[:, 0, :]
+        right_end = ch[torch.arange(S, device=device), lens, :]
+
+        if M >= 2:
+            split_feat = torch.cat([ch[:, :-1, :], ch[:, 1:, :]], dim=-1)
+            split_logits = self.samasa_split_head(split_feat).squeeze(-1)  # (S, M-1)
+            out["samasa_split_logits"] = split_logits
+        else:
+            split_logits = None
+
+        if self.is_v3_plus:
+            if split_logits is not None:
+                sp_mask = comp_mask[:, 1:]
+                p_split = F.softmax(split_logits.masked_fill(~sp_mask, -1e4), dim=-1)  # (S, M-1)
+                h_split_l = (ch[:, :-1, :] * p_split.unsqueeze(-1)).sum(dim=1)
+                h_split_r = (ch[:, 1:, :] * p_split.unsqueeze(-1)).sum(dim=1)
+            else:
+                h_split_l, h_split_r = left_end, right_end
+            aw = F.softmax(self.samasa_attn_pool(ch).squeeze(-1).masked_fill(~comp_mask, -1e4), dim=-1)
+            attn_c = (ch * aw.unsqueeze(-1)).sum(dim=1)
+            span_raw = torch.cat([
+                left_end, right_end, h_split_l, h_split_r, attn_c,
+                left_end * right_end, ctx_rich,
+            ], dim=-1)
+            span_h = self.samasa_span_fuse(span_raw)
+            macro_logits = self.samasa_macro_head(span_h)
+            macro_probs = F.softmax(macro_logits, dim=-1)
+            case_logits = self.samasa_case_head(torch.cat([span_h, macro_probs], dim=-1))
+            out["samasa_macro_logits"] = macro_logits
+            out["samasa_case_logits"] = case_logits
+        else:
+            mean_c = (ch * comp_mask.unsqueeze(-1).to(ch.dtype)).sum(dim=1) / comp_mask.sum(dim=1, keepdim=True).clamp(min=1).to(ch.dtype)
+            span_rep = torch.cat([left_end, right_end, mean_c], dim=-1)
+            out["samasa_macro_logits"] = self.samasa_macro_head(span_rep)
+            out["samasa_case_logits"] = self.samasa_case_head(span_rep)
+        return out
+
     def forward_heads(
         self,
         z_in: torch.Tensor,
@@ -497,12 +669,25 @@ class PaniniGraph70M(nn.Module):
         device = z_in.device
         pos_i = torch.arange(T, device=device)
         dist_idx = (pos_i[:, None] - pos_i[None, :]).clamp(-self.max_rel_pos, self.max_rel_pos) + self.max_rel_pos
-        keep_pos = (~drop_sample).to(z_in.dtype)
 
-        # V3 Post-Unary Token-Level Syntax Graph Layer
-        if self.arch_version == "v3":
+        if self.is_v4 and "is_enclitic" in batch:
+            encl = batch["is_enclitic"]  # (B, T) bool
+            encl_pair = encl.unsqueeze(2) | encl.unsqueeze(1)  # (B, T, T)
+            keep_pos_mat = ((~drop_sample).view(B, 1, 1) | encl_pair).to(z_in.dtype)  # (B, T, T)
+        else:
+            keep_pos_mat = (~drop_sample).to(z_in.dtype).view(B, 1, 1).expand(B, T, T)
+
+        pair_feat = None
+        if self.is_v4:
+            p_unary = F.softmax(unary_logits_masked, dim=-1) * batch["cand_mask"].to(z_in.dtype)
+            pair_feat = self.compute_pairwise_morph_features(p_unary, batch)  # (B, T, T, 12)
+
+        # V3/V4 Post-Unary Token-Level Syntax Graph Layer
+        if self.is_v3_plus:
             tok_rel = self.token_rel_pos_bias(dist_idx).permute(2, 0, 1).unsqueeze(0).to(z_in.dtype)  # (1, H, T, T)
-            tok_bias = tok_rel * keep_pos.view(B, 1, 1, 1)
+            tok_bias = tok_rel * keep_pos_mat.unsqueeze(1)
+            if pair_feat is not None:
+                tok_bias = tok_bias + self.pair_tok_bias(pair_feat).permute(0, 3, 1, 2).to(z_in.dtype)
             tok_mask = batch["tok_mask"]
             tok_bias = tok_bias.masked_fill(~tok_mask.view(B, 1, 1, T), -1e4)
             z_delta = self.token_graph_layer(z_in, tok_bias) - z_in
@@ -518,14 +703,18 @@ class PaniniGraph70M(nn.Module):
         ad = self.arc_dep_mlp(z)
         arc_ext_logits = self.arc_biaffine(ah_ext, ad)  # (B, T+1, T)
 
-        arc_db = self.arc_dist_bias(dist_idx).squeeze(-1).unsqueeze(0) * keep_pos.view(B, 1, 1)
+        arc_db = self.arc_dist_bias(dist_idx).squeeze(-1).unsqueeze(0) * keep_pos_mat
         arc_tok_logits = arc_ext_logits[:, 1:, :] + arc_db
+        if pair_feat is not None:
+            arc_tok_logits = arc_tok_logits + self.pair_arc_bias(pair_feat).squeeze(-1).to(arc_tok_logits.dtype)
         arc_head_logits = torch.cat([arc_ext_logits[:, :1, :], arc_tok_logits], dim=1)
 
         rh = self.rel_head_mlp(z)
         rd = self.rel_dep_mlp(z)
-        rel_db = self.rel_dist_bias(dist_idx).unsqueeze(0) * keep_pos.view(B, 1, 1, 1)
+        rel_db = self.rel_dist_bias(dist_idx).unsqueeze(0) * keep_pos_mat.unsqueeze(-1)
         rel_logits = self.rel_biaffine(rh, rd) + rel_db
+        if pair_feat is not None:
+            rel_logits = rel_logits + self.pair_rel_bias(pair_feat).to(rel_logits.dtype)
 
         # Head 4: Adhyahara Detector
         adhyahara_logits = self.adhyahara_head(z)
@@ -541,94 +730,14 @@ class PaniniGraph70M(nn.Module):
 
         # Head 3: Vidyut-Grounded Samasa CKY Chart Head
         if "samasa_comp_prat" in batch and batch["samasa_comp_prat"].size(0) > 0:
-            sp_b = batch["samasa_batch_idx"]
-            sp_t = batch["samasa_tok_idx"]
-            comp_prat = batch["samasa_comp_prat"]    # (S, M)
-            comp_ont = batch["samasa_comp_ont"]      # (S, M, 14)
-            comp_flags = batch["samasa_comp_flags"]  # (S, M, 6)
-            comp_char = batch["samasa_comp_chars"]   # (S, M, C)
-            comp_mask = batch["samasa_comp_mask"]    # (S, M)
-            S, M = comp_prat.shape
-
-            ctx_self = z[sp_b, sp_t]  # (S, D)
-            if self.arch_version == "v3":
-                # Enrich with immediate left/right sentence neighbors (crucial for Bahuvrihi agreement!)
-                tok_lens = batch["tok_mask"].long().sum(dim=1)  # (B,)
-                prev_idx = (sp_t - 1).clamp(min=0)
-                has_prev = (sp_t > 0).to(z.dtype).unsqueeze(-1)
-                next_idx = (sp_t + 1).clamp(max=T - 1)
-                has_next = ((sp_t + 1) < tok_lens[sp_b]).to(z.dtype).unsqueeze(-1)
-                ctx_nbr = 0.5 * (z[sp_b, prev_idx] * has_prev + z[sp_b, next_idx] * has_next)
-                ctx_rich = self.samasa_ctx_fuse(torch.cat([ctx_self, ctx_nbr], dim=-1))  # (S, D)
-            else:
-                ctx_rich = ctx_self
-
-            ctx_exp = ctx_rich.unsqueeze(1).expand(-1, M, -1)
-            ce = torch.cat([
-                self.e_prat(comp_prat),
-                self.e_ontology(comp_ont),
-                self.char_cnn(comp_char),
-                self.samasa_comp_flags(comp_flags),
-                ctx_exp,
-            ], dim=-1)
-            ch = self.samasa_comp_proj(ce)
-
-            lens_full = comp_mask.long().sum(dim=-1).clamp(min=2)  # (S,)
-            lens = lens_full - 1
-
-            if self.arch_version == "v3":
-                # Component left-to-right & right-to-left positional encodings!
-                pos_c = torch.arange(M, device=device).clamp(max=15)
-                rev_c = (lens.unsqueeze(1) - torch.arange(M, device=device).unsqueeze(0)).clamp(min=0, max=15)
-                ch = ch + self.samasa_pos_left(pos_c).unsqueeze(0) + self.samasa_pos_right(rev_c)
-                c_rel = (torch.arange(M, device=device)[:, None] - torch.arange(M, device=device)[None, :]).clamp(-15, 15) + 15
-                cm_bias = self.samasa_rel_pos(c_rel).permute(2, 0, 1).unsqueeze(0).to(ch.dtype)  # (1, H, M, M)
-                cm_bias = cm_bias.masked_fill(~comp_mask.view(S, 1, 1, M), -1e4)
-            else:
-                cm_bias = (~comp_mask).view(S, 1, 1, M).to(ch.dtype) * (-1e4)
-
-            for sl in self.samasa_enc:
-                ch = sl(ch, cm_bias)
-            if self.arch_version == "v3":
-                ch = self.samasa_norm(ch)
-
-            left_end = ch[:, 0, :]
-            right_end = ch[torch.arange(S, device=device), lens, :]
-
-            if M >= 2:
-                split_feat = torch.cat([ch[:, :-1, :], ch[:, 1:, :]], dim=-1)
-                split_logits = self.samasa_split_head(split_feat).squeeze(-1)  # (S, M-1)
-                out["samasa_split_logits"] = split_logits
-            else:
-                split_logits = None
-
-            if self.arch_version == "v3":
-                # Soft-split bracketing pooling around outer binary split boundary!
-                if split_logits is not None:
-                    sp_mask = comp_mask[:, 1:]
-                    p_split = F.softmax(split_logits.masked_fill(~sp_mask, -1e4), dim=-1)  # (S, M-1)
-                    h_split_l = (ch[:, :-1, :] * p_split.unsqueeze(-1)).sum(dim=1)
-                    h_split_r = (ch[:, 1:, :] * p_split.unsqueeze(-1)).sum(dim=1)
-                else:
-                    h_split_l, h_split_r = left_end, right_end
-                # Attention pooling over all components
-                aw = F.softmax(self.samasa_attn_pool(ch).squeeze(-1).masked_fill(~comp_mask, -1e4), dim=-1)
-                attn_c = (ch * aw.unsqueeze(-1)).sum(dim=1)
-                span_raw = torch.cat([
-                    left_end, right_end, h_split_l, h_split_r, attn_c,
-                    left_end * right_end, ctx_rich,
-                ], dim=-1)
-                span_h = self.samasa_span_fuse(span_raw)
-                macro_logits = self.samasa_macro_head(span_h)
-                macro_probs = F.softmax(macro_logits, dim=-1)
-                case_logits = self.samasa_case_head(torch.cat([span_h, macro_probs], dim=-1))
-                out["samasa_macro_logits"] = macro_logits
-                out["samasa_case_logits"] = case_logits
-            else:
-                mean_c = (ch * comp_mask.unsqueeze(-1).to(ch.dtype)).sum(dim=1) / comp_mask.sum(dim=1, keepdim=True).clamp(min=1).to(ch.dtype)
-                span_rep = torch.cat([left_end, right_end, mean_c], dim=-1)
-                out["samasa_macro_logits"] = self.samasa_macro_head(span_rep)
-                out["samasa_case_logits"] = self.samasa_case_head(span_rep)
+            sam_out = self.forward_samasa(
+                z, batch["tok_mask"],
+                batch["samasa_batch_idx"], batch["samasa_tok_idx"],
+                batch["samasa_comp_prat"], batch["samasa_comp_ont"],
+                batch["samasa_comp_flags"], batch["samasa_comp_chars"],
+                batch["samasa_comp_mask"],
+            )
+            out.update(sam_out)
 
         return out
 
@@ -860,6 +969,36 @@ class PaninianConstraintDecoder:
         head_log = arc_head_logits[:T + 1, :T].float().clone()
         for d in range(T):
             head_log[d + 1, d] = -1e4
+
+        # GAP-7 Rule A: VIRTUAL_ROOT Legality Mask (0 params)
+        # If the sentence contains any overt Tinanta or live predicate Kridanta,
+        # non-Kriya oblique/V2 Subantas (vibhakti in 2..6) CANNOT attach to VIRTUAL_ROOT!
+        if not is_arsha and T >= 2:
+            has_legal_root = False
+            for idx_t, (_, c_sel, _) in enumerate(sel_cands):
+                if c_sel["pada_kind"] == "TINANTA":
+                    has_legal_root = True
+                    break
+                if c_sel["pada_kind"] == "SUBANTA" and c_sel.get("subanta"):
+                    sub = c_sel["subanta"]
+                    vf = sub.get("vritti_flags") or {}
+                    ks = sub.get("kridanta_spec") or {}
+                    if vf.get("is_kridanta") and ks.get("kridanta_class") in ("KTA", "KTAVATU", "KRITYA_TAVYAT_ANIYAR_YAT", "SHATRI", "SHANAC", "TRIN_NVUL"):
+                        has_legal_root = True
+                        break
+            if has_legal_root:
+                for d in range(T):
+                    c_d = sel_cands[d][1]
+                    if c_d["pada_kind"] == "SUBANTA" and c_d.get("subanta"):
+                        sub_d = c_d["subanta"]
+                        vf_d = sub_d.get("vritti_flags") or {}
+                        ks_d = sub_d.get("kridanta_spec") or {}
+                        is_live_pred_krd = bool(vf_d.get("is_kridanta")) and ks_d.get("kridanta_class") in (
+                            "KTA", "KTAVATU", "KRITYA_TAVYAT_ANIYAR_YAT", "SHATRI", "SHANAC", "TRIN_NVUL"
+                        )
+                        if (not is_live_pred_krd) and sub_d.get("pada_vibhakti") in (2, 3, 4, 5, 6):
+                            head_log[0, d] = -1e4
+
         head_probs = F.softmax(head_log, dim=0)  # (T+1, T)
         dag_probs = torch.sigmoid(arc_dag_logits[:T, :T].float())
         rel_probs = F.softmax(rel_logits[:T, :T, :].float() / self.temp_rel, dim=-1)
@@ -974,6 +1113,81 @@ class PaninianConstraintDecoder:
                 "rel_prob": round(rel_p, 4),
             })
 
+        # GAP-7 Rule B: Multi-Kriya Non-Dvikarmaka 1-to-1 Karma Bipartite Allocation (0 params)
+        # When >= 2 Sakarmaka non-Dvikarmaka Kriyas exist (no coordination particle) and one Kriya stole >= 2 V2
+        # Karmas while another Sakarmaka Kriya received 0 Karmas, run exact max-weight 1-to-1 bipartite matching
+        # using joint neural log P(head=k|d) + log P(rel=KARMA|k,d) scores!
+        if not is_arsha and not has_coord_particle and T >= 4:
+            sak_kriyas = []
+            for idx_t, (_, c_sel, _) in enumerate(sel_cands):
+                if c_sel["pada_kind"] == "TINANTA" and c_sel.get("tinanta"):
+                    tin = c_sel["tinanta"]
+                    if tin["abhihita_slot"] == "KARTA" and tin["karmakatva"] == "SAKARMAKA":
+                        sak_kriyas.append(idx_t)
+                elif c_sel["pada_kind"] == "SUBANTA" and c_sel.get("subanta"):
+                    sub = c_sel["subanta"]
+                    vf = sub.get("vritti_flags") or {}
+                    ks = sub.get("kridanta_spec") or {}
+                    if vf.get("is_kridanta") and ks.get("kridanta_class") in ("TUMUN", "KTVA_LYAP", "KTAVATU", "SHATRI", "SHANAC"):
+                        sak_kriyas.append(idx_t)
+            if len(sak_kriyas) >= 2:
+                sak_set = set(sak_kriyas)
+                v2_karma_edge_idxs = []
+                k_karma_cnt = {k: 0 for k in sak_kriyas}
+                for ei, e in enumerate(pred_edges):
+                    if e["src"] in sak_set and e["label"] in ("KARMA", "PRADHANA_KARMA"):
+                        dc = sel_cands[e["dst"]][1]
+                        if dc["pada_kind"] == "SUBANTA" and (dc.get("subanta") or {}).get("pada_vibhakti") == 2:
+                            v2_karma_edge_idxs.append(ei)
+                            k_karma_cnt[e["src"]] += 1
+                has_overloaded = any(c >= 2 for c in k_karma_cnt.values())
+                has_starved = any(c == 0 for c in k_karma_cnt.values())
+                if has_overloaded and has_starved and len(v2_karma_edge_idxs) >= 2 and len(sak_kriyas) <= 6 and len(v2_karma_edge_idxs) <= 6:
+                    karma_rid = EDGE_LABEL_TO_ID["KARMA"]
+                    n_k = len(sak_kriyas)
+                    n_d = len(v2_karma_edge_idxs)
+                    score_mat = np.zeros((n_k, n_d), dtype=np.float64)
+                    for ki, k_idx in enumerate(sak_kriyas):
+                        for di, ei in enumerate(v2_karma_edge_idxs):
+                            d_idx = pred_edges[ei]["dst"]
+                            if k_idx == d_idx:
+                                score_mat[ki, di] = -1e9
+                            else:
+                                hp_v = max(1e-6, float(head_probs[k_idx + 1, d_idx].item()))
+                                rp_v = max(1e-6, float(rel_probs[k_idx, d_idx, karma_rid].item()))
+                                score_mat[ki, di] = np.log(hp_v) + np.log(rp_v)
+                    # Exact max-weight matching for small bipartite graph (n <= 6)
+                    best_total = -1e18
+                    best_assign = None
+                    n_match = min(n_k, n_d)
+
+                    def _dfs(di_cur: int, used_mask: int, cur_sc: float, cur_map: list):
+                        nonlocal best_total, best_assign
+                        if di_cur == n_d:
+                            if len(cur_map) == n_match and cur_sc > best_total:
+                                best_total = cur_sc
+                                best_assign = list(cur_map)
+                            return
+                        rem_d = n_d - di_cur
+                        if len(cur_map) + rem_d < n_match:
+                            return
+                        for ki in range(n_k):
+                            if not (used_mask & (1 << ki)):
+                                _dfs(di_cur + 1, used_mask | (1 << ki), cur_sc + score_mat[ki, di_cur], cur_map + [(ki, di_cur)])
+                        if len(cur_map) + (rem_d - 1) >= n_match:
+                            _dfs(di_cur + 1, used_mask, cur_sc, cur_map)
+
+                    _dfs(0, 0, 0.0, [])
+                    if best_assign:
+                        for ki, di in best_assign:
+                            ei = v2_karma_edge_idxs[di]
+                            new_k = sak_kriyas[ki]
+                            d_idx = pred_edges[ei]["dst"]
+                            if pred_edges[ei]["src"] != new_k and new_k != d_idx:
+                                pred_edges[ei]["src"] = new_k
+                                pred_edges[ei]["arc_prob"] = round(float(head_probs[new_k + 1, d_idx].item()), 4)
+                                pred_edges[ei]["rel_prob"] = round(float(rel_probs[new_k, d_idx, karma_rid].item()), 4)
+
         # 3. Samasa Decoding with Paninian Macro->Case Legal Mask (INV-20..INV-22)
         pred_samasa = {}
         if samasa_macro_logits and samasa_case_logits:
@@ -1004,9 +1218,9 @@ class PaninianConstraintDecoder:
 
 
 if __name__ == "__main__":
-    for ver in ("v2", "v3"):
+    for ver in ("v2", "v3", "v4"):
         m = PaniniGraph70M(arch_version=ver)
         n_params = m.count_parameters()
         print(f"PaniniGraph70M {ver} trainable params: {n_params:,} ({n_params/1e6:.2f}M)")
         assert 55_000_000 <= n_params <= 85_000_000, f"Param count {n_params} outside 55M-85M!"
-    print("[PASS] Parameter budget verified (55M-85M) for both v2 and v3.")
+    print("[PASS] Parameter budget verified (55M-85M) for v2, v3, and v4.")

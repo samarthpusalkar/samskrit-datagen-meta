@@ -33,7 +33,9 @@ def average_state_dicts(states: list, weights: list = None) -> dict:
     out = {}
     for k in states[0].keys():
         if states[0][k].is_floating_point():
-            acc = sum(w * s[k].float() for w, s in zip(weights, states))
+            present = [(w, s[k].float()) for w, s in zip(weights, states) if k in s and s[k].shape == states[0][k].shape]
+            w_sum = sum(w for w, _ in present)
+            acc = sum((w / w_sum) * t for w, t in present)
             out[k] = acc.to(states[0][k].dtype)
         else:
             out[k] = states[0][k].clone()
@@ -75,7 +77,7 @@ def main():
     )
 
     first_ck, first_sd, _ = load_ckpt_state(args.checkpoints[0])
-    arch_v = first_ck.get("arch_version", "v3" if "token_norm.weight" in first_sd else "v2")
+    arch_v = first_ck.get("arch_version", "v4" if "pair_arc_bias.weight" in first_sd else ("v3" if "token_norm.weight" in first_sd else "v2"))
     model = PaniniGraph70M(num_dhatus=2500, num_prats=25000, arch_version=arch_v).to(device)
     print(f"Model Soup initialized for arch={arch_v} ({model.count_parameters():,} params)")
 
@@ -83,7 +85,7 @@ def main():
     scored = []
     for cp in args.checkpoints:
         ck, sd, label = load_ckpt_state(cp)
-        model.load_state_dict(sd)
+        model.load_state_dict(sd, strict=False)
         fit_temperature_scaling(model, val_loader, device)
         m = evaluate_split(model, "val", d_vocab, p_vocab, device, batch_size=32)
         sc = val_composite(m)
@@ -103,7 +105,7 @@ def main():
         best_trial_st = None
         best_trial_m = None
         n_cur = len(soup_names)
-        for alpha in (1.0 / (n_cur + 1), 0.35, 0.20):
+        for alpha in (1.0 / (n_cur + 1), 0.35, 0.25, 0.15):
             avg_st = average_state_dicts([best_state, st], [1.0 - alpha, alpha])
             model.load_state_dict(avg_st)
             fit_temperature_scaling(model, val_loader, device)

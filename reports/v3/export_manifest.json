@@ -1,0 +1,109 @@
+{
+  "model_name": "PaniniGraph-70M",
+  "arch_version": "v3",
+  "trainable_params": 84259829,
+  "temperatures": {
+    "unary": 1.0,
+    "c3": 0.07999999821186066,
+    "rel": 1.0499999523162842,
+    "samasa": 1.0499999523162842
+  },
+  "artifacts": {
+    "fp16_pt": {
+      "path": "/home/samarth/AIExp/samskrit-ml/exports/paninigraph-70m/paninigraph_70m_fp16.pt",
+      "size_mb": 168.59,
+      "gpu_bf16_latency_ms": 3.12
+    },
+    "fp32_onnx": {
+      "path": "/home/samarth/AIExp/samskrit-ml/exports/paninigraph-70m/paninigraph_70m_fp32.onnx",
+      "size_mb": 292.03,
+      "cpu_latency_ms": 7.4,
+      "max_abs_diff": 1e-05
+    },
+    "int8_onnx": {
+      "path": "/home/samarth/AIExp/samskrit-ml/exports/paninigraph-70m/paninigraph_70m_int8.onnx",
+      "size_mb": 83.0,
+      "cpu_latency_ms": 4.15,
+      "max_abs_diff": 0.35669
+    },
+    "int4_onnx": null
+  },
+  "label_maps": {
+    "edge_labels": [
+      "NO_EDGE",
+      "KARTA",
+      "PRAYOJAKA_KARTA",
+      "PRAYOJYA_KARTA",
+      "KARMA",
+      "PRADHANA_KARMA",
+      "GAUNA_KARMA",
+      "KARANA",
+      "SAMPRADANA",
+      "APADANA",
+      "ADHIKARANA_AUPASHLESHIKA",
+      "ADHIKARANA_VAISHAYIKA",
+      "ADHIKARANA_ABHIVYAPAKA",
+      "SHESHA_SHASHTHI_SVASVAMI",
+      "SHESHA_SHASHTHI_AVAYAVA",
+      "SHESHA_SHASHTHI_JANYAJANAKA",
+      "SHESHA_SHASHTHI_VIKARA",
+      "SHESHA_SHASHTHI_OTHER",
+      "UPAPADA_VIBHAKTI",
+      "HETU",
+      "TADARTHYA_PRAYOJANA",
+      "KRIYA_VISHESHANA",
+      "ATYANTASAMYOGA_KALA_ADHVA",
+      "APAVARGA",
+      "SAHAYUKTA",
+      "ANGAVIKARA",
+      "ITTHAMBHUTA_LAKSHANA",
+      "NIRDHARANA",
+      "ANADARA",
+      "SATI_SAPTAMI_FRAME",
+      "NIMITTA",
+      "KRIYA_SUBORDINATION_PURVAKALA",
+      "KRIYA_SUBORDINATION_HETU_TUMUN",
+      "KRIYA_SUBORDINATION_SAMAKALA",
+      "NEGATION_PRASAJYA",
+      "NEGATION_PARYUDASA",
+      "PARTICLE_FOCUS",
+      "COORDINATION_CA_VA",
+      "QUOTATION_ITI",
+      "VISHESHANA_ATTRIBUTIVE",
+      "VIDHEYA_VISHESHANA",
+      "VIDHEYA_KARMA",
+      "APPOSITION",
+      "SAMANADHIKARANA_SHARED_ENTITY"
+    ],
+    "samasa_macro": [
+      "AVYAYIBHAVA",
+      "TATPURUSHA_VIBHAKTI",
+      "KARMADHARAYA",
+      "DVIGU",
+      "UPAPADA_TATPURUSHA",
+      "MADHYAMAPADALOPI",
+      "NAN_TATPURUSHA",
+      "PRADI_TATPURUSHA",
+      "BAHUVRIHI",
+      "DVANDVA_ITARETARA",
+      "DVANDVA_SAMAHARA",
+      "EKASHESHA"
+    ],
+    "samasa_case": [
+      "V1_SAMANADHIKARANA",
+      "V2",
+      "V3",
+      "V4",
+      "V5",
+      "V6",
+      "V7",
+      "AVYAYA_SENSE"
+    ],
+    "adhyahara": [
+      "NONE",
+      "DROPPED_KARTA",
+      "DROPPED_KARMA",
+      "DROPPED_COPULA"
+    ]
+  }
+}
