@@ -6,6 +6,29 @@ This repository is the **single source of truth** designed to be copied or clone
 
 ---
 
+## Released Model: `PaniniGraph-70M` (v3)
+
+- **Hugging Face Hub:** [`CodeIsAbstract/PaniniGraph-70M`](https://huggingface.co/CodeIsAbstract/PaniniGraph-70M) (`84,259,829` trainable params; **`83.00 MB` quantized INT8 ONNX**, **`4.15 ms/sentence` CPU** / **`3.12 ms/sentence` RTX 5080 BF16**)
+- **Full Technical Report, Architecture, Ablations & Usage:** [`reports/PANINIGRAPH_70M_TECHNICAL_REPORT.md`](./reports/PANINIGRAPH_70M_TECHNICAL_REPORT.md)
+
+| Split | Sentences | INV Viol | Unary Acc | DAG UAS / LAS F1 | Samasa Full (Macro) | Class-II Mean / Worst AMB | Class-III Top-2 / ECE |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`test.jsonl` (LOCKED)** | `10,155` | **`0.00%`** | **`98.82%`** | **`84.49% / 79.32%`** | **`75.10% (80.88%)`** | **`81.37% / 69.86%`** | **`99.95% / 0.0029`** |
+| **`val.jsonl`** | `9,326` | **`0.00%`** | `98.86%` | `83.50% / 78.10%` | `75.11% (81.57%)` | `80.54% / 65.66%` | `100.00% / 0.0046` |
+| **`ood_shloka.jsonl` (LOCKED)** | `893` | **`0.00%`** | `98.04%` | `67.16% / 57.46%` | `61.52% (68.12%)` | `57.52% / 42.86%` | `100.00% / 0.0163` |
+| **`ood_shastra.jsonl` (LOCKED)** | `894` | **`0.00%`** | `97.76%` | `63.32% / 56.77%` | `64.87% (70.12%)` | `58.84% / 50.00%` | `100.00% / 0.0236` |
+
+### Quickstart Inference (`83 MB` INT8 ONNX from Hugging Face)
+```python
+from pipeline.inference import PaniniGraphPipeline
+
+pipe = PaniniGraphPipeline.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_int8", device="cpu")
+parsed = pipe.parse_record(vakya_record)
+print(parsed["edges"], parsed["panini_invariant_violated"])
+```
+
+---
+
 ## Core Design Principles
 
 1. **Neuro-Symbolic Division of Labor:**
@@ -50,6 +73,8 @@ This repository is the **single source of truth** designed to be copied or clone
 | [`tools/validate_schemas.py`](./tools/validate_schemas.py) | Validates all JSON/YAML registries, dataset JSONL files, and hard Paninian invariants. |
 | [`tools/coverage_auditor.py`](./tools/coverage_auditor.py) | Computes N-D coverage cubes, detects zero/sparse valid cells, and emits `backfill_manifest.json`. |
 | [`tools/error_tracer.py`](./tools/error_tracer.py) | Joins model evaluation errors with training coverage cubes -> outputs ranked `RC1..RC6` root-cause report + remediation jobs. |
+| [`pipeline/`](./pipeline/) | End-to-end Stages 1–7 production implementation (`panini_engine.py`, `paninigraph_model.py`, `inference.py`, `stage1..stage7` scripts, DCS MLM pretraining, Greedy Weighted Model Soup, ONNX INT8 export). |
+| [`reports/`](./reports/) | Full technical report ([`PANINIGRAPH_70M_TECHNICAL_REPORT.md`](./reports/PANINIGRAPH_70M_TECHNICAL_REPORT.md)), Hugging Face model card, locked `eval_scorecard.json`, `traceability_summary.json`, `export_manifest.json`, and `config.json`. |
 
 ---
 

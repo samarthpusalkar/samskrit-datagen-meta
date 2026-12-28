@@ -1,0 +1,490 @@
+{
+  "run_id": "paninigraph_70m_final",
+  "observed_dhatus": 1178,
+  "observed_pratipadikas": 32628,
+  "train_total_records": 142809,
+  "test": {
+    "root_cause_breakdown": {
+      "RC1_ZERO_SUPPORT": {
+        "count": 1362,
+        "share_of_errors_pct": 17.24
+      },
+      "RC2_LOW_SUPPORT_TAIL": {
+        "count": 199,
+        "share_of_errors_pct": 2.52
+      },
+      "RC3_DISTRIBUTION_SKEW": {
+        "count": 505,
+        "share_of_errors_pct": 6.39
+      },
+      "RC4_SYNTHETIC_DOMAIN_GAP": {
+        "count": 157,
+        "share_of_errors_pct": 1.99
+      },
+      "RC5_IRREDUCIBLE_CLASS_III": {
+        "count": 0,
+        "share_of_errors_pct": 0.0
+      },
+      "RC6_MODEL_OR_FEATURE_BOTTLENECK": {
+        "count": 5676,
+        "share_of_errors_pct": 71.86
+      }
+    },
+    "accuracy_vs_support_curve": [
+      {
+        "support_bin": "0",
+        "eval_count": 6134,
+        "correct_count": 4772,
+        "accuracy_pct": 77.8
+      },
+      {
+        "support_bin": "1-4",
+        "eval_count": 2633,
+        "correct_count": 2102,
+        "accuracy_pct": 79.83
+      },
+      {
+        "support_bin": "5-19",
+        "eval_count": 3588,
+        "correct_count": 2908,
+        "accuracy_pct": 81.05
+      },
+      {
+        "support_bin": "20-99",
+        "eval_count": 4468,
+        "correct_count": 3487,
+        "accuracy_pct": 78.04
+      },
+      {
+        "support_bin": "100+",
+        "eval_count": 20653,
+        "correct_count": 16308,
+        "accuracy_pct": 78.96
+      }
+    ],
+    "top_20_worst_slices": [
+      {
+        "slice_key": "AMB-04",
+        "eval": 2804,
+        "errors": 691,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 129471,
+        "train_real": 36861,
+        "error_rate_pct": 24.64
+      },
+      {
+        "slice_key": "AMB-01",
+        "eval": 3999,
+        "errors": 604,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 106697,
+        "train_real": 27878,
+        "error_rate_pct": 15.1
+      },
+      {
+        "slice_key": "AMB-02",
+        "eval": 2105,
+        "errors": 552,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 67007,
+        "train_real": 17747,
+        "error_rate_pct": 26.22
+      },
+      {
+        "slice_key": "PRAT:iti:1|P3_vibhakti=V0_AVYAYA",
+        "eval": 677,
+        "errors": 131,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 11957,
+        "train_real": 6040,
+        "error_rate_pct": 19.35
+      },
+      {
+        "slice_key": "PRAT:ca:1|P3_vibhakti=V0_AVYAYA",
+        "eval": 329,
+        "errors": 116,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 3951,
+        "train_real": 1600,
+        "error_rate_pct": 35.26
+      },
+      {
+        "slice_key": "PRAT:tad:1|P3_vibhakti=V1",
+        "eval": 329,
+        "errors": 72,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 11156,
+        "train_real": 4430,
+        "error_rate_pct": 21.88
+      },
+      {
+        "slice_key": "AMB-39",
+        "eval": 175,
+        "errors": 63,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 14753,
+        "train_real": 6014,
+        "error_rate_pct": 36.0
+      },
+      {
+        "slice_key": "PRAT:yad:1|P3_vibhakti=V1",
+        "eval": 232,
+        "errors": 62,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 7194,
+        "train_real": 3022,
+        "error_rate_pct": 26.72
+      },
+      {
+        "slice_key": "PRAT:iva:1|P3_vibhakti=V0_AVYAYA",
+        "eval": 142,
+        "errors": 57,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 2381,
+        "train_real": 976,
+        "error_rate_pct": 40.14
+      },
+      {
+        "slice_key": "PRAT:tad:1|P3_vibhakti=V2",
+        "eval": 235,
+        "errors": 49,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 5795,
+        "train_real": 2519,
+        "error_rate_pct": 20.85
+      },
+      {
+        "slice_key": "PRAT:eva:1|P3_vibhakti=V0_AVYAYA",
+        "eval": 464,
+        "errors": 47,
+        "rc": "RC3_DISTRIBUTION_SKEW",
+        "train_total": 7699,
+        "train_real": 3267,
+        "error_rate_pct": 10.13
+      },
+      {
+        "slice_key": "AMB-40",
+        "eval": 134,
+        "errors": 44,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 33688,
+        "train_real": 12136,
+        "error_rate_pct": 32.84
+      },
+      {
+        "slice_key": "PRAT:na:1|P3_vibhakti=V0_AVYAYA",
+        "eval": 309,
+        "errors": 44,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 6543,
+        "train_real": 2508,
+        "error_rate_pct": 14.24
+      },
+      {
+        "slice_key": "PRAT:etad:1|P3_vibhakti=V1",
+        "eval": 116,
+        "errors": 33,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 3206,
+        "train_real": 1586,
+        "error_rate_pct": 28.45
+      },
+      {
+        "slice_key": "PRAT:BAgavata:1|P3_vibhakti=V1",
+        "eval": 415,
+        "errors": 31,
+        "rc": "RC1_ZERO_SUPPORT",
+        "train_total": 0,
+        "train_real": 0,
+        "error_rate_pct": 7.47
+      },
+      {
+        "slice_key": "PRAT:varuRa:1|P3_vibhakti=V1",
+        "eval": 421,
+        "errors": 31,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 305,
+        "train_real": 102,
+        "error_rate_pct": 7.36
+      },
+      {
+        "slice_key": "PRAT:aTa:1|P3_vibhakti=V0_AVYAYA",
+        "eval": 132,
+        "errors": 30,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 2994,
+        "train_real": 1358,
+        "error_rate_pct": 22.73
+      },
+      {
+        "slice_key": "PRAT:idam:1|P3_vibhakti=V1",
+        "eval": 96,
+        "errors": 28,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 2475,
+        "train_real": 1127,
+        "error_rate_pct": 29.17
+      },
+      {
+        "slice_key": "PRAT:guru:1|P3_vibhakti=V1",
+        "eval": 402,
+        "errors": 28,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 69,
+        "train_real": 30,
+        "error_rate_pct": 6.97
+      },
+      {
+        "slice_key": "PRAT:BIzma:1|P3_vibhakti=V1",
+        "eval": 444,
+        "errors": 28,
+        "rc": "RC2_LOW_SUPPORT_TAIL",
+        "train_total": 3,
+        "train_real": 1,
+        "error_rate_pct": 6.31
+      }
+    ]
+  },
+  "val": {
+    "root_cause_breakdown": {
+      "RC1_ZERO_SUPPORT": {
+        "count": 1332,
+        "share_of_errors_pct": 16.24
+      },
+      "RC2_LOW_SUPPORT_TAIL": {
+        "count": 177,
+        "share_of_errors_pct": 2.16
+      },
+      "RC3_DISTRIBUTION_SKEW": {
+        "count": 535,
+        "share_of_errors_pct": 6.52
+      },
+      "RC4_SYNTHETIC_DOMAIN_GAP": {
+        "count": 214,
+        "share_of_errors_pct": 2.61
+      },
+      "RC5_IRREDUCIBLE_CLASS_III": {
+        "count": 3,
+        "share_of_errors_pct": 0.04
+      },
+      "RC6_MODEL_OR_FEATURE_BOTTLENECK": {
+        "count": 5943,
+        "share_of_errors_pct": 72.44
+      }
+    },
+    "accuracy_vs_support_curve": [
+      {
+        "support_bin": "0",
+        "eval_count": 5685,
+        "correct_count": 4352,
+        "accuracy_pct": 76.55
+      },
+      {
+        "support_bin": "1-4",
+        "eval_count": 2258,
+        "correct_count": 1718,
+        "accuracy_pct": 76.09
+      },
+      {
+        "support_bin": "5-19",
+        "eval_count": 4812,
+        "correct_count": 4020,
+        "accuracy_pct": 83.54
+      },
+      {
+        "support_bin": "20-99",
+        "eval_count": 4597,
+        "correct_count": 3459,
+        "accuracy_pct": 75.24
+      },
+      {
+        "support_bin": "100+",
+        "eval_count": 20278,
+        "correct_count": 15877,
+        "accuracy_pct": 78.3
+      }
+    ],
+    "top_20_worst_slices": [
+      {
+        "slice_key": "AMB-01",
+        "eval": 3910,
+        "errors": 648,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 106697,
+        "train_real": 27878,
+        "error_rate_pct": 16.57
+      },
+      {
+        "slice_key": "AMB-04",
+        "eval": 1888,
+        "errors": 488,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 129471,
+        "train_real": 36861,
+        "error_rate_pct": 25.85
+      },
+      {
+        "slice_key": "AMB-02",
+        "eval": 1537,
+        "errors": 369,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 67007,
+        "train_real": 17747,
+        "error_rate_pct": 24.01
+      },
+      {
+        "slice_key": "PRAT:iti:1|P3_vibhakti=V0_AVYAYA",
+        "eval": 724,
+        "errors": 153,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 11957,
+        "train_real": 6040,
+        "error_rate_pct": 21.13
+      },
+      {
+        "slice_key": "PRAT:tad:1|P3_vibhakti=V1",
+        "eval": 469,
+        "errors": 130,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 11156,
+        "train_real": 4430,
+        "error_rate_pct": 27.72
+      },
+      {
+        "slice_key": "PRAT:ca:1|P3_vibhakti=V0_AVYAYA",
+        "eval": 316,
+        "errors": 114,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 3951,
+        "train_real": 1600,
+        "error_rate_pct": 36.08
+      },
+      {
+        "slice_key": "PRAT:yad:1|P3_vibhakti=V1",
+        "eval": 272,
+        "errors": 82,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 7194,
+        "train_real": 3022,
+        "error_rate_pct": 30.15
+      },
+      {
+        "slice_key": "PRAT:tad:1|P3_vibhakti=V2",
+        "eval": 258,
+        "errors": 69,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 5795,
+        "train_real": 2519,
+        "error_rate_pct": 26.74
+      },
+      {
+        "slice_key": "PRAT:rAjya:1|P3_vibhakti=V2",
+        "eval": 121,
+        "errors": 66,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 25,
+        "train_real": 8,
+        "error_rate_pct": 54.55
+      },
+      {
+        "slice_key": "PRAT:eva:1|P3_vibhakti=V0_AVYAYA",
+        "eval": 499,
+        "errors": 65,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 7699,
+        "train_real": 3267,
+        "error_rate_pct": 13.03
+      },
+      {
+        "slice_key": "AMB-39",
+        "eval": 108,
+        "errors": 47,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 14753,
+        "train_real": 6014,
+        "error_rate_pct": 43.52
+      },
+      {
+        "slice_key": "PRAT:na:1|P3_vibhakti=V0_AVYAYA",
+        "eval": 338,
+        "errors": 47,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 6543,
+        "train_real": 2508,
+        "error_rate_pct": 13.91
+      },
+      {
+        "slice_key": "PRAT:aTa:1|P3_vibhakti=V0_AVYAYA",
+        "eval": 199,
+        "errors": 45,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 2994,
+        "train_real": 1358,
+        "error_rate_pct": 22.61
+      },
+      {
+        "slice_key": "PRAT:vE:1|P3_vibhakti=V0_AVYAYA",
+        "eval": 184,
+        "errors": 43,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 5191,
+        "train_real": 2238,
+        "error_rate_pct": 23.37
+      },
+      {
+        "slice_key": "PRAT:etad:1|P3_vibhakti=V1",
+        "eval": 158,
+        "errors": 41,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 3206,
+        "train_real": 1586,
+        "error_rate_pct": 25.95
+      },
+      {
+        "slice_key": "PRAT:iva:1|P3_vibhakti=V0_AVYAYA",
+        "eval": 100,
+        "errors": 37,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 2381,
+        "train_real": 976,
+        "error_rate_pct": 37.0
+      },
+      {
+        "slice_key": "PRAT:agni:1|P3_vibhakti=V1",
+        "eval": 246,
+        "errors": 33,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 1494,
+        "train_real": 628,
+        "error_rate_pct": 13.41
+      },
+      {
+        "slice_key": "PRAT:ca:1|P3_vibhakti=V1",
+        "eval": 162,
+        "errors": 32,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 3353,
+        "train_real": 1529,
+        "error_rate_pct": 19.75
+      },
+      {
+        "slice_key": "PRAT:u:1|P3_vibhakti=V0_AVYAYA",
+        "eval": 95,
+        "errors": 31,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 1759,
+        "train_real": 694,
+        "error_rate_pct": 32.63
+      },
+      {
+        "slice_key": "PRAT:api:1|P3_vibhakti=V0_AVYAYA",
+        "eval": 159,
+        "errors": 30,
+        "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+        "train_total": 1343,
+        "train_real": 557,
+        "error_rate_pct": 18.87
+      }
+    ]
+  }
+}

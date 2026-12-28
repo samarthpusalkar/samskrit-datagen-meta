@@ -1,0 +1,17 @@
+{
+  "stage": "stage1",
+  "gate1_status": "PASS",
+  "elapsed_sec": 5.84,
+  "dhatu_total": 2229,
+  "dhatu_tier_a": 500,
+  "dhatu_tier_b": 1729,
+  "prat_core_total": 4004,
+  "prat_tier_a": 2000,
+  "prat_tier_b": 2004,
+  "prat_tier_c": 51989,
+  "prat_grand_total": 55993,
+  "amarakosha_stems_grounded": 9793,
+  "dhatu_schema_errors": 0,
+  "prat_schema_errors": 0,
+  "missing_ont_tier_a": 0
+}
