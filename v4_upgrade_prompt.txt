@@ -40,6 +40,17 @@ MUST be closed in v4 before full autonomous release:
         19.76% of test errors (gate <= 1.0%); only 1,178 / 2,229 Dhatus seen.
   GAP-6 [ADHYAHARA HEAD]: Dropped-Karta/Copula head under-fires on clear
         Uttama/Madhyama active verbs (e.g. "namAmi" without overt "aham").
+  GAP-7 [WORD-ORDER SHORTCUT / MULTI-KRIYA YOGYATA FAILURE]: Live test on
+        scrambled "daSaraTaH putralABAya kartum fzIn AhUtavAn izwim" (moving
+        izwim to final position!) caused v3 to collapse completely:
+          - Made V2 noun "izwim" the sentence ROOT (SOV verb-final shortcut!),
+          - Bound "fzIn" (sages, O1_HUMAN_DEVA) as KARMA of "kartum" (to do)
+            purely because fzIn sat next to kartum (proximity shortcut!),
+          - Missed verb-object Yogyata ("AhUtavAn" invites sages; "kartum"
+            performs sacrifice izwim).
+        Cause: v3 reverted scrambled prose augs, only dropped relative position
+        bias 25% of steps (p_drop_pos=0.25), lacked a VIRTUAL_ROOT predicate
+        constraint, and lacked multi-kriya 1-to-1 Karma bipartite matching.
 
 NOTE: We already patched PaninianConstraintDecoder in pipeline/paninigraph_model.py
 and pipeline/inference.py (zero-retraining fixes for passive V2 syncretism guard
@@ -95,6 +106,27 @@ MANDATORY V4 WORKSTREAMS (EXECUTE IN ORDER)
      between token pairs (i, j)) into the Post-Unary Token-Graph layer & Biaffine
      head — directly boosts Samanadhikarana (AMB-28, AMB-35, AMB-37) and Shloka
      long-distance hyperbaton (AMB-52)!
+   - ANTI-POSITION-SHORTCUT TRAINING (FIXES GAP-7 / SCRAMBLED MULTI-KRIYA):
+       * Increase stochastic position-bias dropout from p=0.25 to p=0.55 on
+         non-enclitic argument edges (keep relative position ONLY for true
+         order-dependent enclitics: eva, iti, ca, vA, hi, na!).
+       * Add targeted Multi-Kriya Cross-Clause Scramble Augmentation (Pillar-2):
+         specifically move primary Kriya OUT of final position AND cross-swap
+         V2/V3/V4 arguments across 2+ Kriyas (e.g. "kartum fzIn AhUtavAn izwim")
+         with contrastive negatives swapping wrong-verb bindings ("kartum->fzIn")
+         so the model MUST learn Verb-Argument Yogyata (Dhatu frame x O1..O14),
+         NOT token proximity or SOV verb-final position!
+       * Add a locked "scrambled_multikriya_stress" eval slice (500+ multi-kriya
+         sentences with verb-non-final and crossed-argument permutations) and
+         report its LAS explicitly in eval_scorecard.json!
+   - HARD DECODER UPGRADES (0 PARAMS, IN PaninianConstraintDecoder):
+       * VIRTUAL_ROOT Legality Mask: NEVER allow a V2/V3/V4/V5/V6/V7 non-Kriya
+         noun (like "izwim") to be selected as sentence ROOT when any Tinanta
+         or V1/predicate Kriya exists in the sentence!
+       * Multi-Kriya Non-Dvikarmaka Karma Allocation: when a sentence has >= 2
+         Sakarmaka non-Dvikarmaka Kriyas and >= 2 V2 Karma nouns, penalize
+         giving 2 Karmas to one verb while leaving another Sakarmaka verb with 0
+         (prefer optimal 1-to-1 assignment by joint neural arc+rel score).
    - Keep QK-Norm + std=0.02 init + 450k DCS MLM warm-start + Greedy Model Soup.
    - Keep all patched PaninianConstraintDecoder invariants from origin/main.
 
