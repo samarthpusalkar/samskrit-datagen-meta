@@ -1,0 +1,235 @@
+================================================================================
+PANINIGRAPH-70M v6.0 — MOONSHOT NORTH-STAR SPECIFICATION & AUTONOMOUS SHIP GATES
+================================================================================
+TARGET REPOS:
+  - Spec & Pipeline:  https://github.com/samarthpusalkar/samskrit-datagen-meta (tag: v6.0)
+  - Model Weights:    https://huggingface.co/CodeIsAbstract/PaniniGraph-70M      (tag: v6.0)
+  - Dataset Release:  https://huggingface.co/datasets/CodeIsAbstract/PaniniGraph-Vakya (tag: v6.0)
+
+PURPOSE OF THIS DOCUMENT:
+  This is our unified, self-contained Moonshot Specification so the AI team can
+  plan, execute, self-audit, and iterate autonomously on GPU without needing
+  frequent incremental back-and-forth feedback rounds. Do NOT declare completion
+  until EVERY Ship Gate (G1..G7) passes on the exported Dual INT8 & Web-INT8
+  ONNX artifacts and is verified live on remote GitHub + HuggingFace.
+
+================================================================================
+1. THE NORTH-STAR VISION (WHAT WE ARE ULTIMATELY BUILDING)
+================================================================================
+We are building the world's first browser-native, neuro-symbolic **Universal
+Paninian Sanskrit Semantic Graph Disambiguator & Compiler**:
+
+  Given ANY Sanskrit sentence (classical Katha/Itihasa prose, Kavya verse with
+  severe Hyperbaton, Shastra/Bhashya commentary, or learner prose — up to
+  MAX_TOKS=64 tokens), in ANY arbitrary word order (100% free-word-order
+  invariant), with Vidyut-generated morphological candidate lattices:
+
+  1. Disambiguate every token's true morphological reading (Subanta Vibhakti/
+     Linga/Vacana, Tinanta Lakara/Prayoga/Purusha/Vacana, Kridanta class &
+     Abhihita slot, Samasa internal CKY Macro + Vibhakti Case).
+  2. Recover the complete, cycle-free Paninian Karaka + Sub-Kriya + Visheshana
+     semantic DAG (agnostic to word order) using TRUE lexical-semantic Yogyata
+     (not template memorization or linear-order shortcuts!).
+  3. Recover ellipsed elements (Adhyahara: DROPPED_KARTA 1.4.105/107,
+     DROPPED_KARMA 3.4.69/2.3.1, DROPPED_COPULA) and multi-clause boundaries
+     (Sati-Saptami 2.3.37, Ktva/Lyap 3.4.21/7.1.37, Tumun 3.3.10, embedded
+     `iti` clauses, `2.2.29` `ca/vA` coordination, Upapada-Vibhakti).
+  4. Guarantee **0.00% Paninian Invariant Violations (`INV-01..INV-24`)** so
+     every decoded graph round-trip-recompiles deterministically back into valid
+     Paninian Sanskrit via Vidyut WASM (and later enables reverse Panini Vedic
+     `Svara` accentation & phonetic consistency!).
+  5. Run 100% client-side in standard desktop & mobile browsers via ONNX Runtime
+     Web (`<= 90 MB` INT8 ONNX main + `<= 25 MB` Samasa CKY ONNX, plus
+     MatMul+Gemm-only `*_web_int8.onnx` variants, `< 8 ms/sent` CPU).
+
+================================================================================
+2. THE 6 CORE ENGINEERING PILLARS FOR v6.0
+================================================================================
+
+PILLAR 1 [CRITICAL FOUNDATION]: PRIMARY-SENSE `amarakosha_ontology.json` PURITY
+--------------------------------------------------------------------------------
+v5.0 revealed that an unfiltered union of polysemous thesaurus senses poisons
+BOTH open-vocab training AND runtime inference. Concrete v5.0 defects observed:
+  - Inanimate substances/abstracts mis-tagged as `O1_HUMAN_DEVA` (e.g. `OzaDa`
+    "medicine" -> `[0]`, `Arogya` "health" -> `[0]`, `manda` "slow" -> `[9,12,4,0]`).
+  - Polysemous animals/concrete nouns polluted with `O8_PATH_ADHVA` / `O7_TIME_KALA`
+    (e.g. `go` "cow" -> `[5,7,0,8,12,1]`, triggering false 2.3.5 continuous-path
+    predictions on Dvikarmaka verbs!).
+  - Common nouns carrying 4-6 noisy classes (`rAjan` -> `O11_ACTION_BHAVA`,
+    `O5_TOOL_WEAPON_ARTIFACT`, etc.), washing out the 14-dim ontology signal.
+
+MANDATORY FIX (MUST RUN BEFORE STAGE-5/6 TRAINING):
+  1. Rebuild `amarakosha_ontology.json` with **Primary-Sense Grounding**
+     (Amarakosha Kanda/Varga primary-sense priority + Monier-Williams/Apte
+     first-sense filter; NOT an unfiltered union of obscure homonyms):
+     - Cap typical stems to **1-2 primary ontology classes** (mean tags/stem
+       `<= 1.6`, max `<= 3`).
+     - Strictly reserve `O7_TIME_KALA` and `O8_PATH_ADHVA` for genuine temporal
+       & distance/path words (`kAla, mAsa, varza, dina, ahan, rAtri, kzaRa,
+       muhUrta, kroSa, yojana, mArga, paTin, aDvan, dIrGa` etc.) — NEVER
+       animals, humans, or general concrete nouns.
+     - Audit `O1_HUMAN_DEVA` so inanimate substances, medicines, foods, tools,
+       abstract qualities, and manner adverbs are NEVER tagged `O1_HUMAN_DEVA`.
+  2. Write an automated `tools/audit_ontology_purity.py` sanity suite (>= 200
+     diverse canonical test stems across all `O1..O14` classes) that MUST pass
+     100% before any v6 training starts.
+  3. In `pipeline/inference.py`: NEVER overwrite a caller-supplied specific
+     `sub["ontology_classes"]` with `amarakosha_ontology.json`; ONLY fill when
+     the caller's list is empty or generic default (`O9`/`O13`).
+
+PILLAR 2 [THE BIG LEAP]: BREAK THE ~56% OOD SHLOKA & SHASTRA CEILING (-> >=75%)
+--------------------------------------------------------------------------------
+In v3/v4/v5, locked `test` reached ~79% LAS and `disjoint_vocab_eval` reached
+97.5% LAS, yet `ood_shloka` (`55.96%`) and `ood_shastra` (`55.38%`) stayed
+stuck ~23 points lower because the training distribution was still dominated by
+clean prose templates.
+
+MANDATORY FIX (NO WEAK SELF-DISTILLATION, ZERO OOD LEAKAGE):
+  1. Strictly keep ALL 27 held-out OOD works excluded from both pretrain & train
+     (verify `0/27` NFKD-OOD contamination + `0` exact & `M<->m` cross-split
+     leakage).
+  2. Do NOT self-distill from v3/v4/v5 checkpoints on OOD registers (v4 proved
+     weak self-distillation poisons OOD).
+  3. Build genuinely rich, real-domain gold training corpora for BOTH weak OOD
+     registers (verified by Vidyut + `INV-01..24` + Paninian recompile check):
+     - **KAVYA_VERSE (`>= 8,000` gold sentences):** Non-held-out Mahakavya,
+       Subhashita, Stotra, Niti-shataka, Hitopadesha/Panchatantra verses —
+       explicitly exercising long-distance Hyperbaton (`AMB-35/52`), dropped
+       copulas, poetic V6/V7 inversions, multi-clause Sati-Saptami, and deep
+       Samasa compounds (`Bahuvrihi`, `Karmadharaya`, `Tatpurusha`, `Dvandva`).
+     - **SHASTRA_BHASHYA (`>= 5,000` gold sentences):** Non-held-out Vyakarana,
+       Nyaya, Mimamsa, Vedanta, Ayurveda, Arthashastra prose — explicitly
+       exercising `iti`-embedded clauses, `yat...tat` correlatives, `hetu`
+       (V3/V5), `nirdharana` (V6/V7), nominalized `lyut/ktin` chains, long
+       sentences (16-55 tokens exercising `MAX_TOKS=64`), and technical
+       enumerations.
+  4. Apply **Domain-Balanced Multi-Register Sampling** during Stage-6 training
+     so Kavya + Shastra + Prose + Multi-Kriya Scramble all receive strong
+     gradient weight without degrading locked `test`!
+
+PILLAR 3: TRUE FREE-WORD-ORDER INVARIANCE & COMPLETE PANINIAN COVERAGE
+--------------------------------------------------------------------------------
+The model must resolve semantic ambiguity purely from morphology + root valency
++ ontology Yogyata, NOT linear word-order shortcuts:
+  1. **Order-Invariance Training & Stress Evaluation:**
+     - Train every major ambiguity class (`AMB-01..AMB-56`) under BOTH canonical
+       AND random permutations (with `<= 1.0%` CANON-to-SCRAM drop!).
+     - Ensure `scrambled_multikriya_stress` rises from `53.5% -> >= 72.0%` LAS!
+  2. **All Core Structural & Ambiguity Families Explicitly Covered (Open-Vocab,
+     Zero Hardcoded Template Memorization per LIM-1):**
+     - Multi-Kriya 2x/3x V2 Yogyata (`AMB-27`: `Tumun`, `Ktva/Lyap`, `Ktavatu`,
+       `Shatr/Shanach` competing for human vs inanimate vs abstract V2 objects).
+     - Passive V3 Karta vs Karana (`AMB-17`) & Passive Neuter V1/V2 syncretism
+       (`AMB-01`, `AMB-25` Karmani vs Bhave).
+     - Dvikarmaka (`1.4.51`, all 16 canonical roots `duh..vah`, active & passive
+       `Pradhana` vs `Gauna` Karma — NEVER mis-tagged as `2.3.5`!).
+     - Causative `Nic` (`1.4.52`, `Prayojaka` vs `Prayojya` Karta -> Karma).
+     - `AMB-14` (`2.3.5` continuous `O7_TIME_KALA`/`O8_PATH_ADHVA` vs V2 Karma)
+       AND `AMB-38` (`2.3.2` frozen neuter singular manner adverbs `mandam,
+       SIGram, drutam, mfdu, suKam, satatam` -> `KRIYA_VISHESHANA`) contrasted
+       cleanly against physical adjectives (`nIla, rakta, Sveta, mahat` ->
+       `VISHESHANA_ATTRIBUTIVE`) even when directly adjacent to a neuter noun!
+     - `AMB-35/52` Hyperbaton Guna-vs-Dravya modifier directionality (adjective
+       ALWAYS attaches to head noun, NEVER inverting `rAjan -> SUra`!).
+     - Single & Double-Participle Sati-Saptami (`2.3.37`: `[N:V7] + [Kta:V7] +
+       [sati:V7]`) in canonical, split, and scrambled orders.
+     - `2.3.65/66/69/71` Kridanta Vibhakti rules (`Trch/Nvul/Lyut` V6 Karma,
+       `Krtya` optional V6/V3 Karta, `Ktavatu/Shatr` blocking V6).
+     - Upapada-Vibhakti (`2.3.16 namah/svasti/alam`, `2.3.19 saha`, `2.3.29
+       bahih`, `2.3.32 vinA`, `2.3.2 Varttika abhitah/paritah/prati/dhik`).
+     - Coordination (`2.2.29` `ca/vA` chains), Embedded `iti` clauses, and
+       Adhyahara (`1.4.105/107 DROPPED_KARTA`, `3.4.69 DROPPED_KARMA`,
+       `DROPPED_COPULA`).
+     - Full Samasa CKY coverage across all 12 Macro classes & Cases (lifting
+       `test` Samasa Full F1 `74.3% -> >= 82%`, OOD Samasa Full F1 `~62% -> >= 74%`).
+
+PILLAR 4: UNIVERSAL ZERO-PARAM PANINIAN DECODER LEGALITY GUARDS
+--------------------------------------------------------------------------------
+Keep `0.00%` Paninian invariant violations across ALL splits and enforce ALL of
+these universal Paninian legality masks in `PaninianConstraintDecoder`:
+  1. `SUTRA:2.3.5` (`ATYANTASAMYOGA_KALA_ADHVA`): Strictly mask OUT whenever
+     `src` is `DVIKARMAKA` (`1.4.51`) OR `dep` does NOT carry `O7_TIME_KALA` or
+     `O8_PATH_ADHVA`.
+  2. `SUTRA:2.3.46` Active V1 Nominative Guard:
+     - Under a `KARTA`-abhihita active `TINANTA`, a `V1` dependent CANNOT be
+       labeled `KARMA`, `PRADHANA_KARMA`, or `GAUNA_KARMA`.
+     - A non-Kriya `V2` noun CANNOT be the head of a `V1` `KARMA`/`KARTA`.
+     - When a finite `KARTA`-abhihita `TINANTA` AND a `TUMUN` coexist, a sole
+       `V1` `KARTA` attaches to the finite `TINANTA` (never stranded solely on
+       `TUMUN` while leaving the finite verb without a `KARTA`).
+  3. Preserve all proven v4/v5 guards: `INV-01..24`, Passive V2 syncretism,
+     `GAP-7` Rules A & B, `REQ-2a/2b/2d`, `GAP-V5-A` (double Sati-Saptami V7
+     subject attachment), `GAP-V5-B` (Karmani `DROPPED_KARMA`), `1.4.105`
+     (`DROPPED_KARTA`), and `INV-20..22` Samasa Macro->Case mask.
+
+PILLAR 5: OPEN-VOCAB ZERO-OVERLAP GENERALIZATION + CALIBRATION + MULTI-SEED SOUP
+--------------------------------------------------------------------------------
+  1. Maintain `>= 96%` Dhatupatha coverage (`>= 2,140 / 2,229` Dhatus) and
+     broad open-vocab Pratipadika coverage (`>= 45,000` stems) with ZERO
+     tiny-list template memorization.
+  2. Evaluate `disjoint_vocab_eval` (0% stem & Dhatu overlap) in BOTH canonical
+     AND fully scrambled word orders (both `>= 97.0%` INT8 LAS).
+  3. Train a diverse multi-seed Pareto Model Soup (`>= 4` seeds / curriculum
+     mixes) within the `55M-88M` parameter budget (`<= 90 MB` Main INT8 ONNX).
+  4. Verify strict FP32 vs Dual INT8 & Web-INT8 parity (`|ΔLAS| <= 0.50%`,
+     `|Δworst_C2_AMB| <= 0.50%`, `|ΔECE| <= 0.005`) using the exact same
+     per-edge/per-Samasa evaluator.
+
+PILLAR 6: BACKWARD-COMPATIBLE BROWSER ONNX & FUTURE-READY EXTENSIBILITY
+--------------------------------------------------------------------------------
+  1. Keep the Dual ONNX tensor signatures **100% backward-compatible** with
+     `/vakya/paninigraph_client.js` (Main: 20 inputs / 6 outputs, `MAX_TOKS=64`,
+     `max_rel_pos=32`; Samasa: 9 inputs / 3 outputs) across BOTH `*_int8.onnx`
+     and browser-safe MatMul+Gemm `*_web_int8.onnx`!
+  2. (Optional bonus if clean & zero-regression): Document a clean v6+ roadmap
+     note for auxiliary heads (learner `panini_deviation` error detector and
+     reverse Paninian Vedic `Svara` Udatta/Anudatta/Svarita accent predictor
+     conditioned on the resolved semantic graph) without breaking the 6 main
+     ONNX outputs.
+
+================================================================================
+3. HARD QUANTITATIVE SHIP GATES FOR v6.0 (ALL MUST PASS ON DUAL INT8 + WEB-INT8)
+================================================================================
+| Gate | Metric / Split                           | v5.0 Actual | v6.0 REQUIRED GATE |
+|------|------------------------------------------|-------------|--------------------|
+| G1   | Paninian Invariant Violations (all 6)    | 0.00%       | **0.00% (STRICT)** |
+| G2   | `audit_ontology_purity.py` (200+ stems)  | FAILED*     | **100.0% PASS**    |
+| G3   | Locked `test` INT8 LAS (10,155 sents)    | 78.76%      | **>= 83.0%**       |
+| G4   | Locked `ood_shloka` INT8 LAS (893 sents) | 55.96%      | **>= 74.0%**       |
+| G5   | Locked `ood_shastra` INT8 LAS (894)      | 55.38%      | **>= 72.0%**       |
+| G6   | `scrambled_multikriya_stress` INT8 LAS   | 53.53%      | **>= 72.0%**       |
+| G7   | `disjoint_vocab_eval` (Canon & Scram)    | 97.50%      | **>= 97.5% BOTH**  |
+| G8   | Samasa Full F1 (`test` / OOD avg)        | 74.3 / 62.0 | **>= 82.0 / 74.0** |
+| G9   | Class-III Calibration (`test` ECE / Top2)| 0.0012/100% | **<= 0.003 / 100%**|
+| G10  | Dual INT8 vs FP32 Parity (all splits)    | <= 0.42%    | **<= 0.50% LAS/C2**|
+| G11  | CPU Latency (`T=10, K=4`) & Size         | 4.26ms/83MB | **<= 8ms / <= 90MB**|
+| G12  | Zero Leakage (`0/27` OOD, `0` M<->m)     | 0           | **0 (STRICT)**     |
+
+(*v5.0 had `OzaDa`/`Arogya` -> `O1_HUMAN_DEVA`, `go` -> `O8_PATH_ADHVA`, etc.)
+
+================================================================================
+4. MANDATORY PRE-COMPLETION REMOTE PUSH VERIFICATION (RUN BEFORE REPORTING DONE)
+================================================================================
+Before reporting v6.0 complete, run an automated check confirming ALL THREE
+remote targets actually updated cleanly:
+  1. GitHub `samarthpusalkar/samskrit-datagen-meta`:
+     - `git rev-parse HEAD == git rev-parse origin/main`
+     - Tag `v6.0` pushed (`git ls-remote origin refs/tags/v6.0`)
+     - Updated `reports/eval_scorecard.json`, `reports/int8_eval_scorecard.json`,
+       `reports/export_manifest.json`, `reports/HF_MODEL_CARD.md`,
+       `reports/ontology_purity_audit.json`, and `pipeline/` committed.
+  2. HuggingFace Model `CodeIsAbstract/PaniniGraph-70M`:
+     - `main` commit timestamp & SHA match the new v6.0 upload + tag `v6.0`
+     - Contains updated `paninigraph_70m_int8.onnx`, `paninigraph_70m_web_int8.onnx`,
+       `paninigraph_70m_samasa_int8.onnx`, `paninigraph_70m_samasa_web_int8.onnx`,
+       `amarakosha_ontology.json`, `dhatu_vocab.json`, `prat_vocab.json`,
+       `inference.py`, `paninigraph_model.py`, and scorecards.
+  3. HuggingFace Dataset `CodeIsAbstract/PaniniGraph-Vakya`:
+     - `main` commit timestamp & SHA match the new v6.0 upload + tag `v6.0`
+     - Contains purified `v6.0` splits + rebuilt `metadata/amarakosha_ontology.json`
+       + updated `metadata/provenance_audit.json`.
+
+Report the 3 verified remote commit SHAs + the filled G1..G12 gate table once
+live. Take the time needed to nail every gate cleanly — quality and true
+generalization matter far more than speed.
+================================================================================
