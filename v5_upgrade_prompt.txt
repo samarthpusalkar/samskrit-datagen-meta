@@ -1,0 +1,110 @@
+================================================================================
+V5 UPGRADE PROMPT FOR REMOTE GPU WORKSTATION / AUTONOMOUS AGENT
+Base Release: CodeIsAbstract/PaniniGraph-70M (v4.0, commit 980f10f)
+Spec Repo:    https://github.com/samarthpusalkar/samskrit-datagen-meta.git
+================================================================================
+
+AUDIT SUMMARY OF V4.0 (GREAT PROGRESS — ZERO DEGRADATION!)
+----------------------------------------------------------
+v4.0 passed every non-degradation & INT8 parity gate and was promoted to
+production in /vakya/! Highlights:
+  - Dual ONNX + Browser Web-INT8 exported & verified (-0.03% LAS delta on val
+    & test, 0.00% Paninian invariant violations, 0.58 ms Samasa ONNX).
+  - Observed Dhatupatha jumped from 1,178 -> 2,098 / 2,229 (94.1% coverage!).
+  - Strict improvements across all 5 locked splits (+0.89% test LAS, +4.16%
+    scrambled_multikriya_stress LAS, 100.0% Class-III Top-2 recall, 0.0023 ECE).
+  - Independent blind free-word-order holdout benchmark jumped from 5/12 -> 7/12
+    both-order exact (+16.6%), with multi-kriya cross-clause 2x V2 + 4th
+    Tadarthya jumping from 1/4 -> 4/4 exact in BOTH canonical & scrambled order!
+
+REMAINING GAPS IDENTIFIED FOR V5.0 (5 HIGH-ROI REQUIREMENTS)
+------------------------------------------------------------
+
+REQ-1 [BROWSER ONTOLOGY PARITY — QUICK WIN!]:
+  - Export and upload a compact `amarakosha_ontology.json` (~150 KB) to
+    HuggingFace `CodeIsAbstract/PaniniGraph-70M` alongside `dhatu_vocab.json`
+    and `prat_vocab.json`, mapping all 9,793+ Stage-1 Amarakosha-grounded
+    SLP1 Pratipadikas -> list of O1..O14 integer indices (e.g. `{"rAma":[0],
+    "SilA":[8,4], ...}`).
+  - Right now the browser `/vakya/` client falls back to English gloss keyword
+    heuristics; loading the exact Stage-1 table gives 100% train/inference
+    ontology parity client-side!
+
+REQ-2 [CLOSE 4 REMAINING CLASS-II FREE-WORD-ORDER SEMANTIC FAILURES]:
+  Independent blind free-word-order testing revealed 4 specific Class-II
+  phenomena that still fail across BOTH canonical and scrambled orders:
+  (a) AMB-14 (SUTRA:2.3.5 ATYANTASAMYOGA_KALA_ADHVA vs V2 KARMA):
+      When a Sakarmaka verb has BOTH an O7_TIME_KALA / O8_PATH_ADHVA noun in V2
+      (e.g., month/year/day/krosa/yojana) AND an overt V2 object noun (e.g.,
+      text/book/lesson/action), v4 still labels the time/path noun as KARMA
+      instead of ATYANTASAMYOGA_KALA_ADHVA!
+      -> Add >= 2,500 contrastive minimal pairs (canonical + scrambled) pairing
+         O7_TIME_KALA / O8_PATH_ADHVA V2 nouns against true V2 KARMA nouns, and
+         enforce non-Dvikarmaka single-KARMA preference in decoder when one V2
+         has O7/O8 ontology.
+  (b) AMB-38 (Frozen Neuter n.2.1 KRIYA_VISHESHANA vs Neuter V2 KARMA):
+      When a manner/speed adverb in frozen n.2.1 (O10_QUALITY_GUNA: quickly,
+      slowly, sweetly, loudly, well) co-occurs with a Neuter V2 object noun,
+      v4 attaches the adverb as VISHESHANA_ATTRIBUTIVE modifying the Neuter
+      object instead of KRIYA_VISHESHANA modifying the verb!
+      -> Add >= 2,500 contrastive minimal pairs (canonical + scrambled) where
+         manner/speed n.2.1 adverbs co-occur with Neuter V2 Karmas (specifically
+         with hard negatives attaching the adverb to the Neuter noun!).
+  (c) AMB-35 / AMB-52 (Guna vs Dravya Head-Modifier Directionality under
+      Hyperbaton):
+      When a V1 O10_QUALITY_GUNA adjective (brave, wise, great, blue) and a V1
+      O1/O3/O9 Dravya head noun are separated across a verb in Shloka order,
+      v4 flips them — making the adjective KARTA and the noun APPOSITION!
+      -> Add >= 2,500 hyperbaton Visheshana/Visheshya contrastive pairs
+         explicitly teaching that O10_QUALITY_GUNA modifies O1/O2/O3/O6/O9
+         Dravya heads (NEVER inverting Dravya as modifier of Guna!).
+  (d) AMB-01 + AMB-24 + AMB-31 + LIVE-2/5 Regression Fixes:
+      - Passive Neuter V1/V2 syncretism: under passive Karmani verbs with a
+        Neuter singular stem (V1 == V2), v4 sometimes picks V2 KRIYA_VISHESHANA
+        instead of V1 Abhihita KARMA! Strengthen passive Neuter V1/V2 pairs +
+        decoder guard (if a Karmani verb has 0 V1 Karma and a Neuter V1/V2
+        candidate exists, strongly prefer V1 KARMA!).
+      - Split Sati-Saptami (2.3.37): when a V7 Kta/Shatri participle and its
+        V7 subject are separated across other words, attach the participle to
+        the main Kriya as SATI_SAPTAMI_FRAME (not as VISHESHANA on a V1 noun!).
+      - Fix LIVE-2 (`hatvA` labeled `KARANA` on `web_int8` when `kridanta_class`
+        wasn't populated from Vidyut -> ensure `KTVA_LYAP` detection also
+        checks `-tvA`/`-ya` Avyaya Kridanta signatures cleanly) and LIVE-5
+        (`V1 KARTA` attaching to `V7` Adhikarana noun `devAlaye` instead of
+        finite verb `vasati` — add hard decoder guard: non-Kriya V7 nouns
+        cannot be the head of a V1 KARTA when a finite Tinanta exists!).
+
+REQ-3 [BREAK OOD KAVYA & SHASTRA 56% CEILING WITHOUT SELF-DISTILLATION]:
+  - v4 proved self-distilling from a ~56% OOD checkpoint poisons OOD registers.
+  - To move `ood_shloka` & `ood_shastra` LAS from ~56.5% -> >= 75-80%:
+    * Ingest REAL human-annotated or frontier-LLM Panini-constrained gold trees
+      for SHASTRA_BHASHYA (non-held-out Bhashya/Upanishad/Vyakarana prose,
+      >= 2,000 sentences) and KAVYA_VERSE (non-held-out Mahakavya/Stotra/
+      Subhashita, >= 4,000 sentences) — STRICTLY keeping all 27 held-out OOD
+      works excluded from both pretrain and train!
+    * Do NOT self-distill from v3/v4 checkpoints on OOD registers.
+
+REQ-4 [FIX INT8 EVALUATOR `worst_class_ii_amb_acc_pct = 0.0` REPORTING BUG]:
+  - In `reports/int8_eval_scorecard.json`, `worst_class_ii_amb_acc_pct` was
+    logged as `0.0` on val/test/ood_shloka/stress (and `mean_class_ii_amb` =
+    `67.06%` vs `81.11%` in FP32 `eval_scorecard.json`), even though LAS delta
+    was only `-0.03%`! Inspect `stage7_export_onnx.py` INT8 per-AMB aggregation
+    logic (likely empty/unmapped AMB buckets defaulting to 0.0) and fix so
+    INT8 and FP32 per-AMB scorecards use the exact same aggregation function.
+
+REQ-5 [PRESERVE BACKWARD-COMPATIBLE DUAL ONNX SIGNATURES]:
+  - Keep all 20 main inputs + 6 main outputs (`unary_logits, arc_head_logits,
+    arc_logits, rel_logits, adhyahara_logits, z_tokens`) and all 9 Samasa
+    inputs + 3 Samasa outputs unchanged across both `*_int8.onnx` and
+    `*_web_int8.onnx` so `/vakya/` upgrades cleanly with a single cache bump.
+
+V5 TARGET GATES
+---------------
+- Paninian Invariant Violations:  0.00% (all 5 splits on Dual INT8 & Web-INT8)
+- Locked Test LAS:                >= 83.0% (up from 78.95%)
+- OOD Shloka / Shastra LAS:       >= 72.0% / >= 70.0% (up from 56.5% / 56.1%)
+- Scrambled Multi-Kriya Stress:   >= 68.0% LAS (up from 52.5%)
+- Samasa Full (Macro+Case) F1:    >= 78.0% test / >= 68.0% OOD (Dual INT8)
+- `amarakosha_ontology.json` uploaded to CodeIsAbstract/PaniniGraph-70M
+- `int8_eval_scorecard.json` per-AMB parity verified against FP32 (<= 0.5% delta)
+================================================================================
