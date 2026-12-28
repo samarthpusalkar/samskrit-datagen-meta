@@ -1,0 +1,72 @@
+================================================================================
+PANINIGRAPH-70M — LIVE FIELD NOTES FOR AI TEAM (POST v5.0-rc1 -> v5.0 / v5.1)
+================================================================================
+NOTE: Do NOT abort or restart an in-flight v5.0 Final training run for these!
+If v5.0 Final is already near completion, apply the zero-param decoder rules in
+`PaninianConstraintDecoder` (if clean) or queue all 3 items below for v5.1.
+
+FIELD TEST OBSERVATION (LIVE /vakya/ + v5.0-rc1 DUAL INT8 ONNX)
+---------------------------------------------------------------
+Sentence tested:
+  rAtriBojane sidDe sati atra jYAyatAm
+  ("When dinner is ready, let [it] be known here.")
+
+What v5.0-rc1 ALREADY NAILED:
+  1. Samasa CKY ONNX on `rAtriBojane` (['rAtri', 'Bojana']):
+     `TATPURUSHA_VIBHAKTI` / `V6` (macro_prob = 0.801) — EXACT!
+  2. `jYAyatAm --(SATI_SAPTAMI_FRAME, 0.99)--> sati` (`as` 02.0060 + `SHATRI`, V7) — EXACT!
+  3. `jYAyatAm --(SATI_SAPTAMI_FRAME, 0.98)--> sidDe` (`sidh` 04.0089 + `KTA`, V7) — EXACT!
+  4. `jYAyatAm --(KRIYA_VISHESHANA, 0.89)--> atra` — EXACT!
+
+TWO REAL GAPS OBSERVED (ACTIONABLE FOR DECODER & NEXT DATA GEN)
+---------------------------------------------------------------
+
+GAP-V5-A [PAIRED DOUBLE-PARTICIPLE SATI-SAPTAMI (2.3.37) SUBJECT ATTACHMENT]:
+  - Observed error:
+    `rAtriBojane` (V7 Saptami, subject of `sidDe sati`) was attached directly to
+    the main verb `jYAyatAm` as `ADHIKARANA_AUPASHLESHIKA` with ultra-low label
+    confidence (`rel_prob = 0.0572`), leaving BOTH `sidDe` and `sati` with zero
+    subject dependents!
+  - Root cause:
+    Training Sati-Saptami data predominantly covers single-participle `[N:V7] +
+    [Kta:V7]` clauses (`rAme gate`), and under-represents copular / compound
+    Sati-Saptami clauses (`[N:V7] + [Kta/Adj:V7] + [as+Shatr 'sati':V7]`, e.g.
+    `kArye sampanne sati`, `rAtriBojane sidDe sati`, `sUrye udite sati`).
+  - Requested fix:
+    1. Data gen (v5.1): Add diverse open-vocab copular Sati-Saptami clauses
+       (`[N:V7] + [Kta:V7] + [sati/satsu:V7] + [Main Kriya]`, canonical +
+       scrambled word orders) where the V7 subject attaches as `KARTA` to the
+       Sati-Saptami participle (and `Kta` acts as predicate/copular partner).
+    2. Zero-param decoder rule (`PaninianConstraintDecoder`):
+       When a token `p` is attached as `SATI_SAPTAMI_FRAME` (V7 `KTA`/`SHATRI`/
+       `SHANAC`) and has NO V7 `KARTA`/`KARMA` dependent yet, boost/prefer
+       attaching a V7 entity (matching `vacana`, especially when its main-verb
+       `ADHIKARANA` rel_prob < 0.25) to `p` as `KARTA` (for Akarmaka/Shatr/
+       Gatyarthaka Kta 3.4.72) or `KARMA` (for Sakarmaka Kta).
+
+GAP-V5-B [KARMANI LOT / VIDHILIN ELLIPSED KARMA -> ADHYAHARA `DROPPED_KARMA`]:
+  - Observed error:
+    In `rAtriBojane sidDe sati atra jYAyatAm`, `jYAyatAm` is a Sakarmaka Karmani
+    Lot 3sg Tinanta (`abhihita_slot = KARMA`) with NO explicit V1 Karma in the
+    sentence — grammatically requiring an implied neuter Karma `(tat)` via
+    Adhyahara — yet `adhyahara_predictions` returned `[]` (NONE).
+  - Requested fix:
+    1. Data gen (v5.1): Include Karmani Lot / Vidhilin / Lat clauses with
+       ellipsed V1 Karma (`DROPPED_KARMA`, e.g. `tathA kriyatAm`, `atra
+       jYAyatAm`, `evam sUcyatAm`, `[Sati-Saptami] + [Karmani Lot]`).
+    2. Zero-param decoder rule (`PaninianConstraintDecoder`, parallel to the
+       existing 1.4.105 `DROPPED_KARTA` rule for 1st/2nd person Kartari):
+       When a Sakarmaka Tinanta has `abhihita_slot == 'KARMA'` and NO decoded
+       V1 `KARMA` dependent exists, emit `DROPPED_KARMA` on that Tinanta!
+
+GAP-V5-C [HIGH-CERTAINTY GRAMMAR DEVIATION SIGNAL (`panini_deviation` / V7 CLASH)]:
+  - Context:
+    In real user input, learners frequently write mixed-case Sati-Saptami like
+    `rAtriBojanam sidDam sati atra jYAyatAm` (putting the clause subject/predicate
+    in V1/V2 instead of V7 before `sati`).
+  - The `/vakya/` frontend now catches this deterministically via Pāṇini 2.3.37
+    and offers 1-click Vidyut auto-correction (`rAtriBojane sidDe sati ...`).
+  - For v5.1+, consider exposing/training a lightweight `panini_deviation` /
+    agreement-violation diagnostic flag or negative-contrastive pairs so the
+    model stays robust even when a learner's input has a case-agreement typo.
+================================================================================
