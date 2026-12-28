@@ -13,9 +13,74 @@ production in /vakya/! Highlights:
   - Observed Dhatupatha jumped from 1,178 -> 2,098 / 2,229 (94.1% coverage!).
   - Strict improvements across all 5 locked splits (+0.89% test LAS, +4.16%
     scrambled_multikriya_stress LAS, 100.0% Class-III Top-2 recall, 0.0023 ECE).
-  - Independent blind free-word-order holdout benchmark jumped from 5/12 -> 7/12
-    both-order exact (+16.6%), with multi-kriya cross-clause 2x V2 + 4th
-    Tadarthya jumping from 1/4 -> 4/4 exact in BOTH canonical & scrambled order!
+  - End-to-end 120-permutation free-word-order stress test on Dasharatha
+    reached 118/120 (98.3%) exact after canonicalizing trailing anusvara M->m.
+
+MAIN NORTH-STAR GOAL (KEEP THIS FRONT AND CENTER!)
+--------------------------------------------------
+Our goal is NOT to pass 5 textbook sentences or memorize small hand-written
+templates. Our true goal is a **genuinely general, free-word-order Paninian
+semantic graph disambiguator (55M-85M params, browser-ready Dual ONNX)** that:
+  1. Resolves Class-II semantic ambiguities (Yogyata, Akanksha, multi-kriya
+     attachment, Samasa, Kridanta, case overloading) across **unseen real
+     Sanskrit vocabulary** (non-textbook nouns, rare roots, Kavya, Shastra),
+  2. Guarantees **0.00% Paninian invariant violations** via hard symbolic
+     constraints + reverse-path recompilation compatibility,
+  3. Stays **honestly calibrated** (Ambiguity Chips / multi-hot soft targets)
+     on true Class-III ties where even a human scholar needs more context, and
+  4. Produces clean, structured Semantic Graphs reliable enough to drive
+     Phase 2 downstream engines (deterministic Paninian Svara accent
+     re-application across Ch. 6.1/6.2/8.1/8.4, morpheme+svara tokenization,
+     and phonetic audio/chanting prosody).
+
+HONEST LIMITATIONS OF OUR CURRENT V4.0 APPROACH (MUST BE ADDRESSED!)
+--------------------------------------------------------------------
+Code audit of `pipeline/stage5_build_v4_dataset.py` and `paninigraph_model.py`
+revealed two critical limitations we MUST fix rather than paper over:
+
+  LIM-1 [TEMPLATE MEMORIZATION IN V4 P4 & RARE-DHATU BACKFILL]:
+        In `stage5_build_v4_dataset.py`, v4's targeted P4 expansions relied on
+        very small hard-coded vocab lists:
+          - `generate_live_kridanta_amb21_28`: only 20 V6 nouns + 14 Trin stems
+          - `generate_amb19_tadarthya_vs_sampradana`: only 12 subjects, 13 V4
+            abstracts, and 8 hand-written `tumun_frames` (including the exact
+            Dasharatha permutation [0,1,3,4,5,2]!)
+          - `backfill_remaining_unobserved_dhatus`: paired all 920 rare Dhatus
+            with only 6 generic objects & 6 generic places — teaching their
+            morphology, NOT their true root-specific Yogyata!
+        Consequence: textbook examples jumped to 100%, while truly unseen OOD
+        Kavya/Shastra (~56% LAS) and non-overlapping Class-II blind patterns
+        barely moved.
+        **HARD V5 POLICY (ANTI-TEMPLATE-MEMORIZATION):**
+        BAN tiny (<50-word) hand-coded vocab lists in all Stage-5 generators!
+        Every targeted AMB-* / multi-kriya / rare-Dhatu expansion MUST either:
+          (a) Mine REAL sentences from the 650k DCS corpus (verified by
+              Paninian rules + frontier teacher, NEVER v3/v4 self-distillation),
+          (b) Sample across ALL 9,793 Amarakosha stems x ALL 500+ Tier-A Dhatus
+              using real root-specific selectional frames (zero repeated
+              8-tuple templates!), AND
+          (c) Be evaluated against a disjoint-vocabulary held-out split where
+              NONE of the synthetic generator stems overlap with eval stems!
+
+  LIM-2 [STRUCTURAL & REPRESENTATIONAL CAPS IN ARCHITECTURE]:
+        Document and prioritize lifting these hard caps cleanly without
+        breaking the 55M-85M parameter budget:
+          - `MAX_TOKS = 36` truncates long Shastra/Bhashya commentary sentences
+            -> raise to `MAX_TOKS = 64` (dynamic ONNX seq_len already supports
+            arbitrary T!) and `max_rel_pos = 32`.
+          - `KRT_CLASS_LIST` collapses ~115 Paninian Kridanta pratyayas into
+            12 coarse buckets (`OTHER_KRIT`); `is_taddhitanta` is only a 1-bit
+            flag; `sanadi_chain` encodes only `sanadi_chain[0]` -> plan finer
+            Kridanta/Taddhita suffix embeddings (backward-compatible or v5
+            schema bump if needed, keeping ONNX latency <= 6 ms).
+          - Single isolated sentence only (no multi-sentence discourse window
+            yet) -> cross-sentence pronouns (`sah/tat/sva`) and prior-verse
+            dropped Karma remain Class-III until multi-sentence context is
+            added; keep them honestly calibrated rather than forced argmax!
+          - Input canonicalization: normalize word-final SLP1 anusvara `M$` ->
+            `m` and `AN` -> `A` uniformly in BOTH training/eval featurization
+            and `pipeline/inference.py` so Devanagari anusvara (`izwiM`) and
+            final `m` (`izwim`) produce identical CharCNN features.
 
 REMAINING GAPS IDENTIFIED FOR V5.0 (5 HIGH-ROI REQUIREMENTS)
 ------------------------------------------------------------
