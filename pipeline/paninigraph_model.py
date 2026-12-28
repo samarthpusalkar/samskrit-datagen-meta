@@ -815,6 +815,47 @@ class PaninianConstraintDecoder:
             sel_cands.append((best_k, cands[best_k], probs_i.tolist()))
             unary_probs_top2.append((best_k, int(topk.indices[1].item()) if len(topk.indices) > 1 else best_k, p1, p2))
 
+        # 1b. Sentence-Level Passive / Non-Dvikarmaka V2 Syncretism Guard (INV-01/02/07/19)
+        # If the sentence has ONLY passive/impersonal non-Dvikarmaka Kriya(s) (no active Sakarmaka verb
+        # or live Kridanta taking V2 Karma) and an overt V1 candidate already exists, then a syncretic
+        # V2 reading (e.g. 'nagare' V2 du vs V7 sg) cannot serve as Karma -> promote best legal non-V2 reading.
+        overridden_tokens = set()
+        has_coord_particle = any((t.get("surface_slp1") or "").strip() in ("ca", "vA", "aTavA") for t in tokens)
+        if not is_arsha:
+            has_v2_karma_governor = False
+            has_passive_non_dvik = False
+            has_overt_v1 = False
+            for idx_t, (_, c_sel, _) in enumerate(sel_cands):
+                if c_sel["pada_kind"] == "TINANTA" and c_sel.get("tinanta"):
+                    tin = c_sel["tinanta"]
+                    if tin["abhihita_slot"] == "KARTA" and tin["karmakatva"] != "AKARMAKA":
+                        has_v2_karma_governor = True
+                    elif tin["karmakatva"] == "DVIKARMAKA":
+                        has_v2_karma_governor = True
+                    elif tin["abhihita_slot"] in ("KARMA", "BHAVA"):
+                        has_passive_non_dvik = True
+                elif c_sel["pada_kind"] == "SUBANTA" and c_sel.get("subanta"):
+                    sub = c_sel["subanta"]
+                    vf = sub.get("vritti_flags") or {}
+                    ks = sub.get("kridanta_spec") or {}
+                    if vf.get("is_kridanta") and ks.get("kridanta_class") in ("KTVA_LYAP", "TUMUN", "KTAVATU", "SHATRI", "SHANAC"):
+                        has_v2_karma_governor = True
+                    if sub.get("pada_vibhakti") == 1 and len(tokens[idx_t]["candidates"]) == 1:
+                        has_overt_v1 = True
+            if has_passive_non_dvik and not has_v2_karma_governor and has_overt_v1:
+                for idx_t, (bk, c_sel, probs_list) in enumerate(sel_cands):
+                    if c_sel["pada_kind"] == "SUBANTA" and (c_sel.get("subanta") or {}).get("pada_vibhakti") == 2:
+                        cands = tokens[idx_t]["candidates"]
+                        alt_idxs = [
+                            k for k, cc in enumerate(cands)
+                            if cc["pada_kind"] == "SUBANTA"
+                            and (cc.get("subanta") or {}).get("pada_vibhakti") in (7, 3, 5, 4, 6)
+                        ]
+                        if alt_idxs:
+                            best_alt = max(alt_idxs, key=lambda k: probs_list[k] if k < len(probs_list) else 0.0)
+                            sel_cands[idx_t] = (best_alt, cands[best_alt], probs_list)
+                            overridden_tokens.add(idx_t)
+
         # 2. Cycle-Free CLE MST + Secondary Multi-Parent DAG Decoding (INV-01..INV-10)
         head_log = arc_head_logits[:T + 1, :T].float().clone()
         for d in range(T):
@@ -837,22 +878,44 @@ class PaninianConstraintDecoder:
             h_best = primary_heads[d]
             if h_best > 0:
                 s = h_best - 1
-                chosen_pairs.append((float(head_probs[h_best, d].item()), s, d))
+                chosen_pairs.append((float(head_probs[h_best, d].item()), s, d, False))
             for s2 in range(T):
                 if s2 == d or (h_best > 0 and s2 == h_best - 1):
                     continue
                 dp_val = float(dag_probs[s2, d].item())
                 if dp_val >= self.secondary_dag_threshold and float(head_probs[s2 + 1, d].item()) >= 0.25:
-                    chosen_pairs.append((dp_val, s2, d))
+                    chosen_pairs.append((dp_val, s2, d, True))
 
-        chosen_pairs.sort(reverse=True)
+        # Decode primary tree edges before secondary DAG edges so uniqueness invariants apply cleanly
+        chosen_pairs.sort(key=lambda x: (x[3], -x[0]))
         pred_edges = []
         abh_v1_assigned = set()
+        karma_assigned = set()
 
-        for ap, s, d in chosen_pairs:
+        for ap, s, d, is_secondary in chosen_pairs:
+            src_c = sel_cands[s][1]
             dep_c = sel_cands[d][1]
-            dep_vib = dep_c["subanta"]["pada_vibhakti"] if (dep_c["pada_kind"] == "SUBANTA" and dep_c.get("subanta")) else 0
-            allowed = VIBHAKTI_ALLOWED_KARAKAS.get(dep_vib, set(EDGE_LABELS) - {"NO_EDGE"})
+            dep_sub = dep_c.get("subanta") if dep_c["pada_kind"] == "SUBANTA" else None
+            dep_vib = dep_sub["pada_vibhakti"] if dep_sub else 0
+            allowed = set(VIBHAKTI_ALLOWED_KARAKAS.get(dep_vib, set(EDGE_LABELS) - {"NO_EDGE"}))
+
+            # Deterministic Paninian morphological relation constraints (zero retraining!)
+            if not is_arsha and dep_sub:
+                dep_vf = dep_sub.get("vritti_flags") or {}
+                dep_ks = dep_sub.get("kridanta_spec") or {}
+                dep_surf = (tokens[d].get("surface_slp1") or "").strip()
+                kcls = dep_ks.get("kridanta_class", "")
+                if dep_vf.get("is_kridanta") and kcls == "TUMUN":
+                    allowed &= {"KRIYA_SUBORDINATION_HETU_TUMUN", "TADARTHYA_PRAYOJANA"}
+                elif dep_vf.get("is_kridanta") and kcls == "KTVA_LYAP":
+                    allowed &= {"KRIYA_SUBORDINATION_PURVAKALA"}
+                elif dep_vf.get("is_avyaya") and dep_surf in ("na", "mA", "no", "naHi"):
+                    allowed &= {"NEGATION_PRASAJYA", "NEGATION_PARYUDASA"}
+                if not has_coord_particle:
+                    allowed.discard("COORDINATION_CA_VA")
+                # If V2->V7 syncretism guard flipped this token to V7 attaching to a Kriya, prefer Adhikarana (2.3.36)
+                if d in overridden_tokens and dep_vib == 7 and src_c["pada_kind"] == "TINANTA":
+                    allowed &= {"ADHIKARANA_AUPASHLESHIKA", "ADHIKARANA_VAISHAYIKA", "ADHIKARANA_ABHIVYAPAKA", "SATI_SAPTAMI_FRAME"}
 
             rp = rel_probs[s, d].clone()
             rp[0] = -1.0
@@ -861,8 +924,18 @@ class PaninianConstraintDecoder:
                 for lbl in allowed:
                     if lbl in EDGE_LABEL_TO_ID:
                         mask[EDGE_LABEL_TO_ID[lbl]] = True
+                src_is_dvik = (
+                    src_c["pada_kind"] == "TINANTA"
+                    and (src_c.get("tinanta") or {}).get("karmakatva") == "DVIKARMAKA"
+                )
+                # INV-01/04/07: Non-Dvikarmaka passive/impersonal Tinanta cannot take a V2 Anabhihita KARMA
+                if dep_vib == 2 and src_c["pada_kind"] == "TINANTA" and not src_is_dvik:
+                    src_abh = (src_c.get("tinanta") or {}).get("abhihita_slot")
+                    if src_abh in ("KARMA", "BHAVA"):
+                        for k_lbl in ("KARMA", "PRADHANA_KARMA", "GAUNA_KARMA"):
+                            if k_lbl in EDGE_LABEL_TO_ID:
+                                mask[EDGE_LABEL_TO_ID[k_lbl]] = False
                 if dep_vib == 1 and s in abh_v1_assigned:
-                    src_c = sel_cands[s][1]
                     if src_c["pada_kind"] == "TINANTA":
                         abh_slot = src_c["tinanta"]["abhihita_slot"]
                         if abh_slot == "KARTA" and "KARTA" in EDGE_LABEL_TO_ID:
@@ -874,11 +947,31 @@ class PaninianConstraintDecoder:
 
             best_r = int(rp.argmax().item())
             lbl = ID_TO_EDGE_LABEL[best_r]
+            # INV-19: Drop duplicate secondary DAG KARMA onto a non-Dvikarmaka Kriya that already has a KARMA
+            if is_secondary and lbl in ("KARMA", "PRADHANA_KARMA", "GAUNA_KARMA") and s in karma_assigned:
+                src_is_dvik = (
+                    src_c["pada_kind"] == "TINANTA"
+                    and (src_c.get("tinanta") or {}).get("karmakatva") == "DVIKARMAKA"
+                )
+                if not src_is_dvik:
+                    continue
             if dep_vib == 1 and lbl in ("KARTA", "KARMA"):
                 abh_v1_assigned.add(s)
+            if lbl in ("KARMA", "PRADHANA_KARMA"):
+                karma_assigned.add(s)
+            rel_p = float(rel_probs[s, d, best_r].item())
+            if rel_p < 0.25 or ap < 0.55:
+                ambiguity_chips.append({
+                    "kind": "LOW_CONF_EDGE",
+                    "src_token_id": tokens[s]["token_id"],
+                    "dst_token_id": tokens[d]["token_id"],
+                    "label": lbl,
+                    "arc_prob": round(ap, 4),
+                    "rel_prob": round(rel_p, 4),
+                })
             pred_edges.append({
                 "src": s, "dst": d, "label": lbl, "arc_prob": round(ap, 4),
-                "rel_prob": round(float(rel_probs[s, d, best_r].item()), 4),
+                "rel_prob": round(rel_p, 4),
             })
 
         # 3. Samasa Decoding with Paninian Macro->Case Legal Mask (INV-20..INV-22)

@@ -1,0 +1,133 @@
+================================================================================
+V4 UPGRADE PROMPT FOR REMOTE GPU WORKSTATION / AUTONOMOUS AGENT
+Base Release: CodeIsAbstract/PaniniGraph-70M (v3, commit e2e7b2e)
+Spec Repo:    https://github.com/samarthpusalkar/samskrit-datagen-meta.git
+================================================================================
+
+CONTEXT & AUDIT SUMMARY OF V3 (READ FIRST)
+------------------------------------------
+v3 (84.26M params, 83 MB INT8 ONNX, ~6.5 ms/sent CPU) achieved strong wins:
+  - 0.00% Paninian invariant violations across all 11,942 test + OOD sentences
+  - 98.82% Unary disambiguation accuracy (98.04% OOD Shloka / 97.76% OOD Shastra)
+  - 99.95% Class-III Top-2 Recall & 0.0029 ECE
+  - 77.80% zero-shot accuracy on unseen (pratipadika, vibhakti) pairs
+  - Live benchmark wins: solved 3rd Karta vs Karana regardless of word order
+    (banena ravanah ramena hanyate), passive Ktva (ramena ravanam hatva sita
+    aniyate), and 3/3 real compounds in PyTorch FP16 (devalaya TP V6, maharaja
+    Karmadharaya, putralabha TP V6).
+
+HOWEVER, our live audit + traceability_summary.json exposed 6 exact gaps that
+MUST be closed in v4 before full autonomous release:
+
+  GAP-1 [DEPLOYMENT]: paninigraph_70m_int8.onnx does NOT export the Samasa CKY
+        v3 head (sm_map=None in ONNX mode!), AND INT8 quantization (MatMul+Gemm+
+        Gather, max_abs_diff=0.357) was NEVER re-evaluated on test.jsonl or
+        verified in onnxruntime-web (WASM/WebGPU often rejects quantized Gather).
+  GAP-2 [RC6 - 71.9% of errors]: Divergent particle & pronoun annotation rules
+        across DCS vs UD-Vedic vs UoH STBC dominate the top error slices:
+        iti (19.4% err), ca (35.3% err), iva (40.1% err), tad/yad (22-27% err),
+        na (14.2% err — mislabeled PARTICLE_FOCUS instead of NEGATION_PRASAJYA).
+  GAP-3 [LIVE KRIDANTA & MULTI-KRIYA]: In "ApadAm apahartAram SrIrAmam namAmi",
+        Trin/Nvul Kridanta apahartAram was NOT treated as a live Kriya taking
+        ApadAm as 2.3.65 Karma (AMB-21 worst test slice = 69.86%; AMB-28 DAG
+        bridge). In "daSaraTaH putralABAya izwim kartum fzIn AhUtavAn",
+        putralABAya attached as SAMPRADANA on AhUtavAn instead of TADARTHYA on
+        kartum (AMB-19 = 74.44%), and Tumun kartum was labeled PURVAKALA.
+  GAP-4 [OOD DOMAIN GAP]: Only 97 SHASTRA_BHASHYA sentences in training ->
+        ood_shastra LAS = 56.77%, ood_shloka LAS = 57.46%, AMB-25 (Karmani vs
+        Bhave) = 42.86% OOD Shloka / 0.0% OOD Shastra.
+  GAP-5 [COVERAGE TAIL]: RC1_ZERO_SUPPORT (17.24%) + RC2_LOW_SUPPORT (2.52%) =
+        19.76% of test errors (gate <= 1.0%); only 1,178 / 2,229 Dhatus seen.
+  GAP-6 [ADHYAHARA HEAD]: Dropped-Karta/Copula head under-fires on clear
+        Uttama/Madhyama active verbs (e.g. "namAmi" without overt "aham").
+
+NOTE: We already patched PaninianConstraintDecoder in pipeline/paninigraph_model.py
+and pipeline/inference.py (zero-retraining fixes for passive V2 syncretism guard
+on 'nagare', TUMUN->HETU_TUMUN, na/ma->NEGATION, secondary DAG KARMA uniqueness,
+low-conf edge Ambiguity Chips, and Uttama/Madhyama 1.4.105 Adhyahara fallback).
+Pull origin/main FIRST to preserve those decoder fixes before starting v4!
+
+
+MANDATORY V4 WORKSTREAMS (EXECUTE IN ORDER)
+-------------------------------------------
+
+1. HARMONIZE TREEBANK CONVENTIONS (RC6 #1 LEVER -> TARGET LAS >= 88-93%):
+   - In pipeline/stage2_ingest_p1.py, normalize ALL particle/correlative edges
+     across DCS, UD-Vedic, UD-UFAL, and UoH STBC into ONE canonical scheme:
+       * na / mA -> NEGATION_PRASAJYA (when head is Kriya) or NEGATION_PARYUDASA
+         (when head is nominal) — NEVER PARTICLE_FOCUS.
+       * ca / vA / aTavA -> COORDINATION_CA_VA attached to the coordinated head.
+       * iti -> QUOTATION_ITI attached to the quoted predicate/clause head.
+       * eva / hi / tu / api / vE / Kalu -> PARTICLE_FOCUS attached to immediately
+         preceding focused host word.
+       * Tumun -> KRIYA_SUBORDINATION_HETU_TUMUN (never PURVAKALA).
+       * Ktva / Lyap -> KRIYA_SUBORDINATION_PURVAKALA.
+   - Re-verify zero group & surface leakage after harmonization.
+
+2. LIVE-KRIDANTA, PURPOSE-DATIVE, SHASTRA & KAVYA DATA EXPANSION:
+   - Live Kridanta & AMB-21/28 (Trin/Nvul/Shatri/Kta/Kritya taking 2.3.65/2.3.66
+     Shashthi Karma + shared-entity Samanadhikarana bridge):
+     Mine DCS & STBC + construct >= 4,000 semantic-preserving Pillar-2/4 records
+     covering patterns like "ApadAm apahartAram SrIrAmam namAmi",
+     "dAtAram sampadAm SrIrAmam namAmi", "kfzRasya kftiH", "gAvAm dohaH".
+   - AMB-19 (4th Tadarthya/Purpose vs Sampradana):
+     Add >= 2,500 contrastive minimal pairs contrasting O13_ABSTRACT_VALUE_GOAL /
+     O11_ACTION_BHAVA Datives (putralABAya, mokzAya, jYAnAya -> TADARTHYA on
+     Tumun/Kriya) against O1_HUMAN_DEVA Datives (aDyApakAya, brAhmaRAya ->
+     SAMPRADANA on dA/yaj/ruc verbs).
+   - AMB-25 (Karmani vs Bhave, OOD Shloka 42.9% / Shastra 0.0%):
+     Add >= 3,000 real + Pillar-2 records covering Akarmaka Bhave (suptam,
+     Bavitate/BUyate, sTIyate) vs Sakarmaka Karmani with overt & dropped Karma.
+   - OOD Domain Expansion (STRICTLY EXCLUDING the 27 held-out OOD works!):
+     Ingest >= 3,000 additional SHASTRA_BHASHYA sentences (from non-held-out
+     commentaries, Upanishad/Sutra/Vyakarana prose) and >= 5,000 additional
+     KAVYA_VERSE sentences (from non-held-out Mahakavya/Stotra/Subhashita) so
+     ood_shloka and ood_shastra LAS jump from ~57% to >= 80%.
+   - Backfill Unobserved Dhatus (1,178 -> >= 1,900+ of 2,229 Dhatus) via DCS
+     concordance mining + Pillar-2 voice/kridanta rewrites (respecting <= 25%
+     ontology-constrained synth cap) to drive RC1+RC2 error share down from
+     19.76% to <= 3.0%.
+   - Adhyahara Class Weighting: add positive class weight (3.0x) on DROPPED_KARTA,
+     DROPPED_KARMA, DROPPED_COPULA in stage6_train_paninigraph.py.
+
+3. ARCHITECTURAL & DECODER UPGRADES (STAY WITHIN 55M-85M PARAMS):
+   - Add 2nd-order sibling/agreement features (vibhakti+linga+vacana match bias
+     between token pairs (i, j)) into the Post-Unary Token-Graph layer & Biaffine
+     head — directly boosts Samanadhikarana (AMB-28, AMB-35, AMB-37) and Shloka
+     long-distance hyperbaton (AMB-52)!
+   - Keep QK-Norm + std=0.02 init + 450k DCS MLM warm-start + Greedy Model Soup.
+   - Keep all patched PaninianConstraintDecoder invariants from origin/main.
+
+4. BROWSER-READY DUAL ONNX EXPORT & INT8 EVALUATION GATE (CRITICAL!):
+   - Export TWO browser-compatible ONNX graphs for onnxruntime-web (WASM/WebGPU):
+       (a) paninigraph_70m_int8.onnx (main backbone + Unary/DAG/Adhyahara + ALSO
+           output pooled token states z_tokens (B, T, 512)!)
+       (b) paninigraph_70m_samasa_int8.onnx (Samasa CKY v3 head taking z_tokens
+           + component inputs -> samasa_macro_logits, samasa_case_logits,
+           samasa_split_logits!)
+   - Export a WebGPU/WASM-safe quantization variant: test BOTH MatMul+Gemm+Gather
+     AND MatMul+Gemm-only INT8 (or FP16 ONNX), and verify zero unsupported-op
+     errors in onnxruntime-web.
+   - MANDATORY GATE: Run full eval_scorecard.json on paninigraph_70m_int8.onnx
+     (NOT just PyTorch FP32!) and log int8_vs_fp32_las_delta in export_manifest.json
+     (must be <= 0.5% LAS drop and <= 0.005 ECE drift!).
+
+5. RELEASE & PUSH TO BOTH GIT AND HUGGINGFACE:
+   - Push updated pipeline code, reports/eval_scorecard.json (including INT8
+     scores), reports/traceability_summary.json, and updated technical report to
+     https://github.com/samarthpusalkar/samskrit-datagen-meta.git (main).
+   - Upload ALL artifacts (paninigraph_70m_int8.onnx,
+     paninigraph_70m_samasa_int8.onnx, paninigraph_70m_fp16.pt, dhatu_vocab.json,
+     prat_vocab.json, export_manifest.json, config.json, inference.py,
+     paninigraph_model.py, README.md) to CodeIsAbstract/PaniniGraph-70M (tag v4).
+
+V4 TARGET SCORECARD GATES
+-------------------------
+- Paninian Invariant Violations:  0.00% (all splits, verified on INT8 ONNX!)
+- Unary Accuracy:                 >= 98.5% test / >= 96.5% OOD
+- DAG LAS F1:                     >= 90.0% test / >= 78.0% ood_shloka / >= 78.0% ood_shastra
+- Samasa Full (Macro+Case) F1:    >= 86.0% test / >= 75.0% OOD (exported in ONNX!)
+- Worst Class-II AMB Slice:       >= 82.0% test / >= 70.0% OOD
+- INT8 vs FP32 LAS Drop:          <= 0.50%
+- RC1 + RC2 Error Share:          <= 3.0% on test
+================================================================================

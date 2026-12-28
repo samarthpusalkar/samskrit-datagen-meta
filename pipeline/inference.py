@@ -319,10 +319,32 @@ class PaniniGraphPipeline:
 
         dec = self.decoder.decode_sentence(rec, u_log, ah_log, ad_log, r_log, sm_map, sc_map)
         adh_ids = adh_log.argmax(dim=-1).tolist()
-        dec["adhyahara_predictions"] = [
+        adh_list = [
             {"token_index": i, "surface_slp1": rec["tokens"][i]["surface_slp1"], "slot": ADHYAHARA_LIST[aid]}
             for i, aid in enumerate(adh_ids[:len(rec["tokens"])]) if aid > 0
         ]
+        # Deterministic Paninian Adhyahara (SUTRA:1.4.105): Uttama (purusha=3) / Madhyama (purusha=2)
+        # active Tinanta without an overt KARTA edge implies [aham/avam/vayam] or [tvam/yuvam/yuyam]
+        adh_seen = {(a["token_index"], a["slot"]) for a in adh_list}
+        karta_srcs = {e["src"] for e in dec["edges"] if e["label"] in ("KARTA", "PRAYOJAKA_KARTA")}
+        for i, tok in enumerate(rec["tokens"]):
+            c = tok["candidates"][dec["selected_cand_indices"][i]]
+            if c["pada_kind"] == "TINANTA" and c.get("tinanta"):
+                tin = c["tinanta"]
+                if tin["abhihita_slot"] == "KARTA" and tin["purusha"] in (2, 3) and i not in karta_srcs:
+                    if (i, "DROPPED_KARTA") not in adh_seen:
+                        pron = {
+                            (3, 1): "aham", (3, 2): "AvAm", (3, 3): "vayam",
+                            (2, 1): "tvam", (2, 2): "yuvAm", (2, 3): "yUyam",
+                        }.get((tin["purusha"], tin["vacana"]), "aham/tvam")
+                        adh_list.append({
+                            "token_index": i,
+                            "surface_slp1": tok["surface_slp1"],
+                            "slot": "DROPPED_KARTA",
+                            "implied_slp1": pron,
+                            "sutra_id": "SUTRA:1.4.105",
+                        })
+        dec["adhyahara_predictions"] = adh_list
         # Attach human-readable SLP1 surfaces to predicted edges
         toks = rec["tokens"]
         for e in dec["edges"]:
