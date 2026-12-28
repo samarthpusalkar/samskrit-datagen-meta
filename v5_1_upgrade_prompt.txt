@@ -1,0 +1,107 @@
+================================================================================
+PANINIGRAPH-70M v5.1 UPGRADE SPECIFICATION (POST v5.0 FINAL AUDIT)
+================================================================================
+FIRST — CONGRATULATIONS ON v5.0 FINAL:
+  - LIM-1 open-vocab leap (`58.27% -> 97.50%` INT8 LAS on 1,200 zero-overlap
+    `disjoint_vocab_eval` sentences, 2,141/2,229 Dhatus, 0% leakage) is massive.
+  - LIM-2 (`MAX_TOKS=64`, `max_rel_pos=32`, `M->m`), `0.00%` INV violations,
+    `4.26 ms/sent` latency, `CodeIsAbstract/PaniniGraph-Vakya` dataset upload,
+    and live `GAP-V5-A` + `GAP-V5-B` fixes all verified working cleanly!
+
+HOWEVER, OUR INDEPENDENT OUT-OF-DISTRIBUTION BLIND BENCHMARK SUITE REVEALED A
+SPECIFIC REGRESSION FROM v5.0-rc1 -> v5.0 FINAL (BOTH-ORDER EXACT DROPPED ON 4
+UNSEEN PATTERNS). FORENSIC ROOT-CAUSE AUDIT IDENTIFIED 3 CONCRETE, FIXABLE BUGS
+FOR v5.1 (DO NOT MEMORIZE — FIX AT THE ROOT DATA + DECODER LEVEL):
+
+================================================================================
+ISSUE 1 [CRITICAL]: NOISY / OVER-POLYSEMOUS `amarakosha_ontology.json`
+================================================================================
+Forensic inspection of `amarakosha_ontology.json` (55,899 stems) shows severe
+polysemy pollution and outright misclassifications that poisoned BOTH v5.0
+open-vocab training (18,591 new rows) AND runtime `inference.py` lookup:
+
+Observed concrete misclassifications in `amarakosha_ontology.json`:
+  - `OzaDa`  ("medicine/herb") -> `[0]` = `['O1_HUMAN_DEVA']`  (WRONG! Should be O9_SUBSTANCE_DRAVYA / O3_PLANT_FLORA)
+  - `Arogya` ("health")        -> `[0]` = `['O1_HUMAN_DEVA']`  (WRONG! Should be O13_ABSTRACT_VALUE_GOAL / O11_ACTION_BHAVA)
+  - `go`     ("cow")           -> `[5, 7, 0, 8, 12, 1]`        (6 tags including `O8_PATH_ADHVA` & `O6_PLACE_SPACE`!)
+  - `manda`  ("slow/slowly")   -> `[9, 12, 4, 0]`              (tagged `O1_HUMAN_DEVA` & `O5_TOOL_WEAPON_ARTIFACT`!)
+  - `rAjan`  ("king")          -> `[10, 12, 0, 4]`             (tagged `O11_ACTION_BHAVA` & `O5_TOOL_WEAPON_ARTIFACT`!)
+  - `SUra`   ("brave/hero")    -> `[12, 4, 9]`                 (tagged `O5_TOOL_WEAPON_ARTIFACT`, missing `O1_HUMAN_DEVA`!)
+
+Why this hurts real parsing badly:
+  1. Tagging `go` with `O8_PATH_ADHVA` caused the model to label `gAm` ("cow")
+     as `ATYANTASAMYOGA_KALA_ADHVA` (2.3.5 continuous time/path!) on a
+     Dvikarmaka verb (`duh`, 1.4.51)!
+  2. Tagging `OzaDa` ("medicine") and `Arogya` ("health") as `O1_HUMAN_DEVA`
+     destroyed animacy / Yogyata contrast between humans and inanimate objects!
+  3. Overwriting `sub["ontology_classes"]` unconditionally in `inference.py`
+     replaces clean context/dictionary ontologies with all 4-6 noisy Amarakosha
+     polysemy tags!
+
+REQUIRED FIX FOR v5.1:
+  A. Rebuild `amarakosha_ontology.json` using **Primary-Sense Grounding**
+     (Amarakosha Kanda/Varga primary-kanda priority + Monier-Williams/Apte
+     first-sense filter, NOT an unfiltered union of every homonym/metaphor):
+     - Strictly reserve `O7_TIME_KALA` and `O8_PATH_ADHVA` for true temporal /
+       distance nouns (`kAla, mAsa, varza, dina, kzaRa, rAtri, kroSa, yojana,
+       mArga, paTin, aDvan`, etc.) — NEVER polysemous nouns like `go`.
+     - Audit `O1_HUMAN_DEVA` so inanimate substances/abstracts (`OzaDa`,
+       `Arogya`, `manda`, `jala`, `Bojana`) are NEVER tagged `O1_HUMAN_DEVA`.
+     - Cap typical stems to 1-2 primary ontology classes (instead of 4-6 noisy
+       classes that wash out the 14-dim ontology signal).
+  B. In `inference.py`, NEVER overwrite an already-specific caller-provided
+     `sub["ontology_classes"]` with `amarakosha_ontology.json` — only fill
+     when the caller's ontology is empty or generic default (`O9`/`O13`).
+
+================================================================================
+ISSUE 2 [DECODER + TRAINING]: 3 MISSING PANINIAN ZERO-PARAM LEGALITY GUARDS
+================================================================================
+Add these 3 strictly universal Paninian guards to `PaninianConstraintDecoder`
+(and align training data):
+
+  A. `SUTRA:2.3.5` (`ATYANTASAMYOGA_KALA_ADHVA`) Guard:
+     - Mask out `ATYANTASAMYOGA_KALA_ADHVA` whenever:
+       1. `src` is a **Dvikarmaka** verb (`karmakatva == "DVIKARMAKA"`, 1.4.51), OR
+       2. `dep` does NOT carry `O7_TIME_KALA` or `O8_PATH_ADHVA`.
+     - This eliminates false `2.3.5` predictions on Dvikarmaka double-objects.
+
+  B. `SUTRA:2.3.46` Active V1 Nominative Legality Guard:
+     - When `src` is a `KARTA`-abhihita active `TINANTA`, a `V1` nominative
+       dependent (`dep_vib == 1`) CANNOT be labeled `KARMA`, `PRADHANA_KARMA`,
+       or `GAUNA_KARMA` (only `KARTA`, `VIDHEYA_VISHESHANA`, `VISHESHANA_ATTRIBUTIVE`,
+       or `APPOSITION`).
+     - A non-Kriya `V2` noun CANNOT be the head of a `V1` `KARMA` or `KARTA`.
+     - When a sentence has a finite `KARTA`-abhihita `TINANTA` AND a `TUMUN`
+       infinitive, a sole `V1` nominative `KARTA` should attach to the finite
+       `TINANTA` (not be stolen by `TUMUN` as its sole head while leaving the
+       finite `TINANTA` without a `KARTA`!).
+
+  C. Balance `AMB-38` (Neuter Singular Manner Adverbs, `2.3.2`) vs
+     `VISHESHANA_ATTRIBUTIVE`:
+     - In v5.0, adding `3,500` `req3_long_kavya_visheshana` vs `2,600` `req2b_amb38`
+       caused neuter singular manner adverbs (`mandam`, `SIGram`, `mfdu`, etc.
+       immediately preceding a neuter object noun) to mis-attach as
+       `VISHESHANA_ATTRIBUTIVE` on the noun instead of `KRIYA_VISHESHANA` on
+       the verb.
+     - Add contrastive minimal pairs in open-vocab training:
+       `[N:V1] [MannerAdv:N.V2.sg] [Obj:N.V2.sg] [V:Tin]` (both adjacent and
+       scrambled!) where true manner adverbs (`manda, SIGra, druta, mfdu, suKa,
+       satata, nitya`) attach to the verb as `KRIYA_VISHESHANA`, while physical
+       color/size adjectives (`nIla, rakta, Sveta, pIta, mahat, dIrGa`) attach
+       to the noun as `VISHESHANA_ATTRIBUTIVE`!
+
+================================================================================
+ISSUE 3 [OOD KAVYA & SHASTRA CEILING — STILL ~55.5% LAS]:
+================================================================================
+`ood_shloka` (`55.96%`) and `ood_shastra` (`55.38%`) remain ~23 points below
+`test` (`78.76%`). For v5.1, prioritize:
+  1. Fixing Issue 1 (`amarakosha_ontology.json` cleanup) + Issue 2 (3 guards +
+     `AMB-38` contrastive pairs) first and re-verifying NO regression on
+     locked `test` (`>= 79.5%`), `disjoint_vocab_eval` (`>= 97.5%`), and
+     `scrambled_multikriya_stress` (`>= 60%`).
+  2. Ingesting real non-held-out Bhashya/Shastra & Kavya gold dependency trees
+     (per `REQ-3`) to lift `ood_shloka` & `ood_shastra` from `~55.5% -> >= 68%+`.
+
+Keep all Dual ONNX signatures (20 main inputs / 6 outputs, 9 Samasa inputs / 3
+outputs, `MAX_TOKS=64`, `max_rel_pos=32`) 100% backward-compatible.
+================================================================================
