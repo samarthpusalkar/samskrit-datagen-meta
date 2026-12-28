@@ -1,0 +1,29 @@
+{
+  "model_type": "paninigraph-70m",
+  "version": "5.0-rc1",
+  "arch_version": "v5",
+  "trainable_params": 84260677,
+  "max_rel_pos": 24,
+  "max_toks": 64,
+  "d_model": 512,
+  "n_layers": 12,
+  "n_heads": 8,
+  "d_ff": 2048,
+  "pairwise_morph_features": 16,
+  "num_dhatus": 2500,
+  "num_prats": 25000,
+  "num_edge_labels": 44,
+  "num_samasa_macros": 12,
+  "num_samasa_cases": 11,
+  "amarakosha_ontology_entries": 55899,
+  "temperatures": {
+    "unary": 1.3,
+    "c3": 0.08,
+    "rel": 1.0,
+    "samasa": 1.25
+  },
+  "onnx_signatures_unchanged_from_v4": true,
+  "companion_dataset": "CodeIsAbstract/PaniniGraph-Vakya",
+  "source_repo": "samarthpusalkar/samskrit-datagen-meta",
+  "previous_immutable_tags": ["v3.0", "v4.0", "v4"]
+}

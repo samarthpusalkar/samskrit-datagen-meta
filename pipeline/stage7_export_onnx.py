@@ -364,12 +364,26 @@ def evaluate_split_onnx_dual(
                 las_pred += len(pred_edges_las)
                 las_gold += len(gold_edges_las)
 
-            sent_edge_ok = (len(gold_edges_las & pred_edges_las) == len(gold_edges_las)) if gold_edges_las else True
-            sent_unary_ok = all(pred_cands[ti] == gold_cands[ti] for ti in range(T) if gold_cands[ti] >= 0)
-            sent_exact = int(sent_edge_ok and sent_unary_ok)
-            for ac in rec.get("audit_tags", {}).get("ambiguity_codes", []):
-                amb_slice_stats[ac]["tot"] += 1
-                amb_slice_stats[ac]["ok"] += sent_exact
+            # Per-AMB slice accuracy aligned 1-to-1 with stage6_train_paninigraph.evaluate_split() (REQ-4!)
+            amb_codes = rec.get("audit_tags", {}).get("ambiguity_codes", [])
+            pred_edge_by_pair = {(e["src"], e["dst"]): e["label"] for e in dec["edges"]}
+            if item["has_edges"]:
+                for s_p, d_p, r_id in item["edges"]:
+                    g_lbl = EDGE_LABELS[r_id]
+                    p_lbl = pred_edge_by_pair.get((s_p, d_p), "NO_EDGE")
+                    e_ok = int(g_lbl == p_lbl)
+                    for ac in amb_codes:
+                        amb_slice_stats[ac]["tot"] += 1
+                        amb_slice_stats[ac]["ok"] += e_ok
+            elif item["samasas"]:
+                for sm in item["samasas"]:
+                    g_lbl = f"{SAMASA_MACRO_LIST[sm['macro_id']]}/{SAMASA_CASE_LIST[sm['case_id']]}"
+                    pr = dec["samasa"].get(sm["tok_pos"])
+                    p_lbl = f"{pr['macro_class']}/{pr['case']}" if pr else "NONE"
+                    s_ok = int(g_lbl == p_lbl)
+                    for ac in amb_codes:
+                        amb_slice_stats[ac]["tot"] += 1
+                        amb_slice_stats[ac]["ok"] += s_ok
 
             for sm in item["samasas"]:
                 ti = sm["tok_pos"]
@@ -436,8 +450,16 @@ def main():
 
     ck = torch.load(args.checkpoint, map_location="cpu", weights_only=False)
     sd = ck["model"]
-    arch_v = ck.get("arch_version", "v4" if "pair_arc_bias.weight" in sd else ("v3" if "token_norm.weight" in sd else "v2"))
-    model = PaniniGraph70M(num_dhatus=2500, num_prats=25000, arch_version=arch_v)
+    if "arch_version" in ck:
+        arch_v = ck["arch_version"]
+    elif "pair_arc_bias.weight" in sd:
+        arch_v = "v5" if sd["pair_arc_bias.weight"].shape[-1] >= 16 else "v4"
+    elif "token_norm.weight" in sd:
+        arch_v = "v3"
+    else:
+        arch_v = "v2"
+    mrp = (sd["rel_pos_bias.weight"].shape[0] - 1) // 2 if "rel_pos_bias.weight" in sd else (32 if arch_v == "v5" else 24)
+    model = PaniniGraph70M(num_dhatus=2500, num_prats=25000, arch_version=arch_v, max_rel_pos=mrp)
     model.load_state_dict(sd)
     model.eval()
     n_params = model.count_parameters()
@@ -561,11 +583,16 @@ def main():
     print(f"  Latency Main (T=10,K=4): FP32={fp32_lat}ms (diff={fp32_diff}) | INT8={int8_lat}ms (diff={int8_diff}) | WEB_INT8={web_lat}ms (diff={web_diff}) | GPU-BF16={gpu_lat_ms}ms", flush=True)
     print(f"  Latency Samasa (S=2,M=3): FP32={sfp32_lat}ms (diff={sfp32_diff}) | INT8={sint8_lat}ms (diff={sint8_diff}) | WEB_INT8={sweb_lat}ms (diff={sweb_diff})", flush=True)
 
-    # 5. Copy vocabularies
+    # 5. Copy vocabularies & export Stage-1 Amarakosha Ontology table (REQ-1)
     for fn in ("dhatu_vocab.json", "prat_vocab.json"):
         src = CACHE_DIR / fn
         if src.exists():
             shutil.copy2(src, out_dir / fn)
+    try:
+        from export_amarakosha_ontology import export_ontology
+        export_ontology(out_dir / "amarakosha_ontology.json")
+    except Exception as e_ont:
+        print(f"  WARN: amarakosha_ontology.json export skipped ({e_ont})", flush=True)
 
     # 6. Mandatory Dual-INT8 ONNX Eval Gate across locked splits!
     int8_eval = {}
@@ -586,14 +613,19 @@ def main():
                 d_las = round(m["dag_las_f1_pct"] - f_m["dag_las_f1_pct"], 3)
                 d_sam = round(m["samasa_full_f1_pct"] - f_m["samasa_full_f1_pct"], 3)
                 d_ece = round(m["class_iii_ece"] - f_m["class_iii_ece"], 4)
+                d_c2w = round(m["worst_class_ii_amb_acc_pct"] - f_m["worst_class_ii_amb_acc_pct"], 3)
+                d_c2m = round(m["mean_class_ii_amb_acc_pct"] - f_m["mean_class_ii_amb_acc_pct"], 3)
                 int8_vs_fp32_deltas[sp] = {
                     "las_delta_pct": d_las,
                     "samasa_delta_pct": d_sam,
                     "ece_delta": d_ece,
+                    "worst_c2_amb_delta_pct": d_c2w,
+                    "mean_c2_amb_delta_pct": d_c2m,
                     "las_drop_within_0_50pct": (d_las >= -0.50),
                     "ece_drift_within_0_005": (abs(d_ece) <= 0.005),
+                    "c2_amb_parity_within_0_50pct": (abs(d_c2w) <= 0.50 and abs(d_c2m) <= 0.50),
                 }
-                delta_str = f" | dLAS={d_las:+.2f}% dSam={d_sam:+.2f}% dECE={d_ece:+.4f}"
+                delta_str = f" | dLAS={d_las:+.2f}% dSam={d_sam:+.2f}% dC2w={d_c2w:+.2f}% dECE={d_ece:+.4f}"
             print(
                 f"  [INT8-ONNX-DUAL {sp}] ({time.time()-t_ev:.1f}s) unary={m['unary_acc_pct']}% | "
                 f"UAS={m['dag_uas_f1_pct']}% LAS={m['dag_las_f1_pct']}% | "
@@ -618,6 +650,10 @@ def main():
             "samasa_fp32_onnx": {"path": str(sam_fp32_onnx), "size_mb": round(sam_fp32_onnx.stat().st_size / 1e6, 2), "cpu_latency_ms": sfp32_lat, "max_abs_diff": sfp32_diff},
             "samasa_int8_onnx": {"path": str(sam_int8_onnx), "size_mb": round(sam_int8_onnx.stat().st_size / 1e6, 2), "quant_ops": sam_qmode, "cpu_latency_ms": sint8_lat, "max_abs_diff": sint8_diff},
             "samasa_web_int8_onnx": {"path": str(sam_web_int8_onnx), "size_mb": round(sam_web_int8_onnx.stat().st_size / 1e6, 2), "quant_ops": "MatMul+Gemm", "cpu_latency_ms": sweb_lat, "max_abs_diff": sweb_diff},
+            "amarakosha_ontology": (
+                {"path": str(out_dir / "amarakosha_ontology.json"), "size_mb": round((out_dir / "amarakosha_ontology.json").stat().st_size / 1e6, 3)}
+                if (out_dir / "amarakosha_ontology.json").exists() else None
+            ),
         },
         "int8_eval_gate": {
             "scores": int8_eval,
@@ -631,7 +667,7 @@ def main():
         },
     }
     atomic_write_json(out_dir / "export_manifest.json", manifest)
-    print("[PASS] V4 DUAL-ONNX EXPORT & INT8 GATE COMPLETE!", flush=True)
+    print(f"[PASS] {arch_v.upper()} DUAL-ONNX EXPORT & INT8 GATE COMPLETE!", flush=True)
 
 
 if __name__ == "__main__":

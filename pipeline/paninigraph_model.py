@@ -240,7 +240,7 @@ class Biaffine(nn.Module):
 
 
 class PaniniGraph70M(nn.Module):
-    """PaniniGraph-70M v3/v4 (~84.26M trainable params, strictly within 55M-85M Spec 06 budget)."""
+    """PaniniGraph-70M v3/v4/v5 (~84.26M trainable params, strictly within 55M-85M Spec 06 budget)."""
     def __init__(
         self,
         num_dhatus: int = 2500,
@@ -251,19 +251,22 @@ class PaniniGraph70M(nn.Module):
         d_ff: int = 2048,
         dropout: float = 0.18,
         p_drop_pos: float = 0.25,
-        max_rel_pos: int = 24,
-        arch_version: str = "v4",
+        max_rel_pos: Optional[int] = None,
+        arch_version: str = "v5",
         p_drop_reg: float = 0.20,
     ):
         super().__init__()
         self.d_model = d_model
         self.n_heads = n_heads
         self.p_drop_pos = p_drop_pos
+        if max_rel_pos is None:
+            max_rel_pos = 32 if arch_version == "v5" else 24
         self.max_rel_pos = max_rel_pos
         self.arch_version = arch_version
         self.p_drop_reg = p_drop_reg
-        self.is_v3_plus = arch_version in ("v3", "v4")
-        self.is_v4 = arch_version == "v4"
+        self.is_v3_plus = arch_version in ("v3", "v4", "v5")
+        self.is_v4 = arch_version in ("v4", "v5")
+        self.is_v5 = arch_version == "v5"
 
         # --- 1.1 Factored Paninian Input Encoder ---
         self.e_dhatu = nn.Embedding(num_dhatus, 512, padding_idx=0)
@@ -325,11 +328,12 @@ class PaniniGraph70M(nn.Module):
             self.token_layer_scale = nn.Parameter(torch.ones(d_model) * 0.25)
             self.token_norm = RMSNorm(d_model)
 
-        # V4 2nd-Order Pairwise Morphological Agreement & Role Compatibility Biases (636 params, std=0.02 init)
+        # V4/V5 2nd-Order Pairwise Morphological Agreement & Role Compatibility Biases (std=0.02 init)
         if self.is_v4:
-            self.pair_tok_bias = nn.Linear(12, n_heads, bias=False)
-            self.pair_arc_bias = nn.Linear(12, 1, bias=False)
-            self.pair_rel_bias = nn.Linear(12, len(EDGE_LABELS), bias=False)
+            p_dim = 16 if self.is_v5 else 12
+            self.pair_tok_bias = nn.Linear(p_dim, n_heads, bias=False)
+            self.pair_arc_bias = nn.Linear(p_dim, 1, bias=False)
+            self.pair_rel_bias = nn.Linear(p_dim, len(EDGE_LABELS), bias=False)
             nn.init.normal_(self.pair_tok_bias.weight, mean=0.0, std=0.02)
             nn.init.normal_(self.pair_arc_bias.weight, mean=0.0, std=0.02)
             nn.init.normal_(self.pair_rel_bias.weight, mean=0.0, std=0.02)
@@ -557,11 +561,27 @@ class PaniniGraph70M(nn.Module):
         dst_v4_hum = v4_hum.unsqueeze(1).expand(B, T, T)
         dst_v6 = tok_vib[:, :, 6].unsqueeze(1).expand(B, T, T)
 
-        return torch.stack([
+        feats = [
             same_vib, same_lin, same_vac, full_sam,
             src_tin, src_krd, dst_v1, dst_v2, dst_v3,
             dst_v4_abs, dst_v4_hum, dst_v6,
-        ], dim=-1)  # (B, T, T, 12)
+        ]
+        if self.is_v5:
+            # V5 REQ-2 pairwise semantic features (0 new ONNX inputs, 100% WebGPU-safe!)
+            # f12: AMB-14 O7_TIME_KALA(6) / O8_PATH_ADHVA(7) in V2
+            v2_tp = tok_vib[:, :, 2] * (tok_ont[:, :, 6] + tok_ont[:, :, 7]).clamp(max=1.0)
+            dst_v2_tp = v2_tp.unsqueeze(1).expand(B, T, T)
+            # f13: AMB-38 frozen neuter n.2.1 O10_QUALITY_GUNA(9) manner adverb
+            v2_ng = tok_vib[:, :, 2] * tok_lin[:, :, 3] * tok_vac[:, :, 1] * tok_ont[:, :, 9]
+            dst_v2_ng = v2_ng.unsqueeze(1).expand(B, T, T)
+            # f14/f15: AMB-35/52 Dravya (O1/O2/O3/O6/O9) vs Guna (O10) head-modifier directionality under hyperbaton!
+            is_dravya = (tok_ont[:, :, 0] + tok_ont[:, :, 1] + tok_ont[:, :, 2] + tok_ont[:, :, 5] + tok_ont[:, :, 8]).clamp(max=1.0)
+            is_guna = tok_ont[:, :, 9]
+            src_dr_dst_gu = full_sam * is_dravya.unsqueeze(2) * is_guna.unsqueeze(1)
+            src_gu_dst_dr = full_sam * is_guna.unsqueeze(2) * is_dravya.unsqueeze(1)
+            feats.extend([dst_v2_tp, dst_v2_ng, src_dr_dst_gu, src_gu_dst_dr])
+
+        return torch.stack(feats, dim=-1)  # (B, T, T, 12 or 16)
 
     def forward_samasa(
         self,
@@ -965,6 +985,82 @@ class PaninianConstraintDecoder:
                             sel_cands[idx_t] = (best_alt, cands[best_alt], probs_list)
                             overridden_tokens.add(idx_t)
 
+            # 1c. V5 REQ-2d: Passive Neuter V1/V2 Syncretism Promotion Guard
+            # If a Karmani passive Tinanta exists and NO V1 reading is currently selected,
+            # promote any Neuter V1/V2 syncretic candidate from V2 -> V1 so it serves as Abhihita KARMA!
+            has_karmani_verb = any(
+                c_sel["pada_kind"] == "TINANTA" and (c_sel.get("tinanta") or {}).get("abhihita_slot") == "KARMA"
+                for _, c_sel, _ in sel_cands
+            )
+            has_any_v1 = any(
+                c_sel["pada_kind"] == "SUBANTA" and (c_sel.get("subanta") or {}).get("pada_vibhakti") == 1
+                for _, c_sel, _ in sel_cands
+            )
+            if has_karmani_verb and not has_any_v1:
+                for idx_t, (bk, c_sel, probs_list) in enumerate(sel_cands):
+                    sub = c_sel.get("subanta") if c_sel["pada_kind"] == "SUBANTA" else None
+                    if sub and sub.get("pada_vibhakti") == 2 and sub.get("pada_linga") == "N":
+                        cands = tokens[idx_t]["candidates"]
+                        v1_alts = [
+                            k for k, cc in enumerate(cands)
+                            if cc["pada_kind"] == "SUBANTA"
+                            and (cc.get("subanta") or {}).get("pada_vibhakti") == 1
+                            and (cc.get("subanta") or {}).get("pada_linga") == "N"
+                        ]
+                        if v1_alts:
+                            best_v1 = max(v1_alts, key=lambda k: probs_list[k] if k < len(probs_list) else 0.0)
+                            sel_cands[idx_t] = (best_v1, cands[best_v1], probs_list)
+                            overridden_tokens.add(idx_t)
+                            break
+
+            # 1d. V5 REQ-2d (LIVE-2): Ktva (-tvA/-wvA/-DvA) Avyaya Kridanta Disambiguation Guard
+            # When a surface ending in -tvA/-wvA/-DvA has a KTVA_LYAP candidate alongside a rare V3 noun homonym
+            # (e.g. 'hatvA' = han+ktvA vs rare V3 of 'hatva') in a sentence with a finite Tinanta, prefer KTVA_LYAP!
+            has_tinanta = any(c_sel["pada_kind"] == "TINANTA" for _, c_sel, _ in sel_cands)
+            if has_tinanta:
+                for idx_t, (bk, c_sel, probs_list) in enumerate(sel_cands):
+                    surf_t = (tokens[idx_t].get("surface_slp1") or "").strip()
+                    if surf_t.endswith(("tvA", "wvA", "DvA")):
+                        sub = c_sel.get("subanta") if c_sel["pada_kind"] == "SUBANTA" else None
+                        ks_cur = (sub.get("kridanta_spec") or {}) if sub else {}
+                        if ks_cur.get("kridanta_class") != "KTVA_LYAP":
+                            cands = tokens[idx_t]["candidates"]
+                            ktva_alts = [
+                                k for k, cc in enumerate(cands)
+                                if cc["pada_kind"] == "SUBANTA"
+                                and ((cc.get("subanta") or {}).get("kridanta_spec") or {}).get("kridanta_class") == "KTVA_LYAP"
+                            ]
+                            if ktva_alts:
+                                best_kt = max(ktva_alts, key=lambda k: probs_list[k] if k < len(probs_list) else 0.0)
+                                p_kt = probs_list[best_kt] if best_kt < len(probs_list) else 0.0
+                                if p_kt >= 0.03:
+                                    sel_cands[idx_t] = (best_kt, cands[best_kt], probs_list)
+                                    overridden_tokens.add(idx_t)
+
+            # 1e. V5 Tinanta vs V7-Shatri Zero-Verb Promotion Guard (e.g., paWati / gacCati / gAyati)
+            # In Vidyut Kosha, every -ati present verb also parses as a V7 sg Shatri participle!
+            # If the sentence has NO selected Tinanta, and a token selected as a V7 Kridanta ALSO has a
+            # legal Tinanta candidate (p >= 0.005), promote the best Tinanta candidate to main verb!
+            if not any(c_sel["pada_kind"] == "TINANTA" for _, c_sel, _ in sel_cands):
+                best_promote = None
+                for idx_t, (bk, c_sel, probs_list) in enumerate(sel_cands):
+                    sub = c_sel.get("subanta") if c_sel["pada_kind"] == "SUBANTA" else None
+                    if sub and sub.get("pada_vibhakti") == 7 and (sub.get("vritti_flags") or {}).get("is_kridanta"):
+                        cands = tokens[idx_t]["candidates"]
+                        tin_alts = [
+                            (probs_list[k] if k < len(probs_list) else 0.0, k)
+                            for k, cc in enumerate(cands)
+                            if cc["pada_kind"] == "TINANTA"
+                        ]
+                        if tin_alts:
+                            p_tin, k_tin = max(tin_alts)
+                            if p_tin >= 0.005 and (best_promote is None or p_tin > best_promote[0]):
+                                best_promote = (p_tin, idx_t, k_tin, cands[k_tin], probs_list)
+                if best_promote is not None:
+                    _, idx_t, k_tin, c_tin, pl = best_promote
+                    sel_cands[idx_t] = (k_tin, c_tin, pl)
+                    overridden_tokens.add(idx_t)
+
         # 2. Cycle-Free CLE MST + Secondary Multi-Parent DAG Decoding (INV-01..INV-10)
         head_log = arc_head_logits[:T + 1, :T].float().clone()
         for d in range(T):
@@ -998,6 +1094,25 @@ class PaninianConstraintDecoder:
                         )
                         if (not is_live_pred_krd) and sub_d.get("pada_vibhakti") in (2, 3, 4, 5, 6):
                             head_log[0, d] = -1e4
+
+            # V5 REQ-2d (LIVE-5): Non-Kriya oblique Subantas (V3/V4/V5/V7) CANNOT head a V1 noun when a finite Tinanta exists!
+            has_finite_tin = any(c_sel["pada_kind"] == "TINANTA" for _, c_sel, _ in sel_cands)
+            if has_finite_tin:
+                non_kriya_obliques = []
+                for s_i in range(T):
+                    cs = sel_cands[s_i][1]
+                    if cs["pada_kind"] == "SUBANTA" and cs.get("subanta"):
+                        subs = cs["subanta"]
+                        vfs = subs.get("vritti_flags") or {}
+                        if (not vfs.get("is_kridanta")) and subs.get("pada_vibhakti") in (3, 4, 5, 7):
+                            non_kriya_obliques.append(s_i)
+                if non_kriya_obliques:
+                    for d in range(T):
+                        cd = sel_cands[d][1]
+                        if cd["pada_kind"] == "SUBANTA" and (cd.get("subanta") or {}).get("pada_vibhakti") == 1:
+                            for s_i in non_kriya_obliques:
+                                if s_i != d:
+                                    head_log[s_i + 1, d] = -1e4
 
         head_probs = F.softmax(head_log, dim=0)  # (T+1, T)
         dag_probs = torch.sigmoid(arc_dag_logits[:T, :T].float())
@@ -1046,7 +1161,7 @@ class PaninianConstraintDecoder:
                 kcls = dep_ks.get("kridanta_class", "")
                 if dep_vf.get("is_kridanta") and kcls == "TUMUN":
                     allowed &= {"KRIYA_SUBORDINATION_HETU_TUMUN", "TADARTHYA_PRAYOJANA"}
-                elif dep_vf.get("is_kridanta") and kcls == "KTVA_LYAP":
+                elif (dep_vf.get("is_kridanta") and kcls == "KTVA_LYAP") or (dep_vf.get("is_avyaya") and dep_surf.endswith(("tvA", "wvA", "DvA"))):
                     allowed &= {"KRIYA_SUBORDINATION_PURVAKALA"}
                 elif dep_vf.get("is_avyaya") and dep_surf in ("na", "mA", "no", "naHi"):
                     allowed &= {"NEGATION_PRASAJYA", "NEGATION_PARYUDASA"}
@@ -1055,6 +1170,12 @@ class PaninianConstraintDecoder:
                 # If V2->V7 syncretism guard flipped this token to V7 attaching to a Kriya, prefer Adhikarana (2.3.36)
                 if d in overridden_tokens and dep_vib == 7 and src_c["pada_kind"] == "TINANTA":
                     allowed &= {"ADHIKARANA_AUPASHLESHIKA", "ADHIKARANA_VAISHAYIKA", "ADHIKARANA_ABHIVYAPAKA", "SATI_SAPTAMI_FRAME"}
+                # SUTRA:2.3.37 Sati-Saptami subject (V7 Subanta attaching to a V7 live Kridanta, e.g. sUrye udite):
+                # allow KARTA (locative absolute agent) in addition to VISHESHANA_ATTRIBUTIVE!
+                if dep_vib == 7 and src_c["pada_kind"] == "SUBANTA" and src_c.get("subanta"):
+                    src_sub_s = src_c["subanta"]
+                    if src_sub_s.get("pada_vibhakti") == 7 and (src_sub_s.get("vritti_flags") or {}).get("is_kridanta"):
+                        allowed.add("KARTA")
 
             rp = rel_probs[s, d].clone()
             rp[0] = -1.0
@@ -1086,6 +1207,9 @@ class PaninianConstraintDecoder:
 
             best_r = int(rp.argmax().item())
             lbl = ID_TO_EDGE_LABEL[best_r]
+            # Prevent bidirectional 2-cycles on secondary DAG edges
+            if is_secondary and any(pe["src"] == d and pe["dst"] == s for pe in pred_edges):
+                continue
             # INV-19: Drop duplicate secondary DAG KARMA onto a non-Dvikarmaka Kriya that already has a KARMA
             if is_secondary and lbl in ("KARMA", "PRADHANA_KARMA", "GAUNA_KARMA") and s in karma_assigned:
                 src_is_dvik = (
@@ -1188,6 +1312,36 @@ class PaninianConstraintDecoder:
                                 pred_edges[ei]["arc_prob"] = round(float(head_probs[new_k + 1, d_idx].item()), 4)
                                 pred_edges[ei]["rel_prob"] = round(float(rel_probs[new_k, d_idx, karma_rid].item()), 4)
 
+        # V5 REQ-2a: AMB-14 (SUTRA:2.3.5) ATYANTASAMYOGA_KALA_ADHVA vs V2 KARMA Guard (0 params)
+        # When a non-Dvikarmaka Kriya receives >= 2 V2 KARMA edges (no coordination particle) and one of them
+        # has O7_TIME_KALA / O8_PATH_ADHVA ontology while another is a non-time/path object, re-label the
+        # time/path V2 edge as ATYANTASAMYOGA_KALA_ADHVA!
+        if not is_arsha and not has_coord_particle and len(pred_edges) >= 2:
+            karma_by_src: Dict[int, List[int]] = {}
+            for ei, e in enumerate(pred_edges):
+                if e["label"] in ("KARMA", "PRADHANA_KARMA"):
+                    sc_k = sel_cands[e["src"]][1]
+                    is_dvik = (sc_k["pada_kind"] == "TINANTA" and (sc_k.get("tinanta") or {}).get("karmakatva") == "DVIKARMAKA")
+                    if not is_dvik:
+                        dc_k = sel_cands[e["dst"]][1]
+                        if dc_k["pada_kind"] == "SUBANTA" and (dc_k.get("subanta") or {}).get("pada_vibhakti") == 2:
+                            karma_by_src.setdefault(e["src"], []).append(ei)
+            for src_k, e_idxs in karma_by_src.items():
+                if len(e_idxs) >= 2:
+                    tp_idxs, obj_idxs = [], []
+                    for ei in e_idxs:
+                        onts = set((sel_cands[pred_edges[ei]["dst"]][1].get("subanta") or {}).get("ontology_classes") or [])
+                        if onts & {"O7_TIME_KALA", "O8_PATH_ADHVA"}:
+                            tp_idxs.append(ei)
+                        else:
+                            obj_idxs.append(ei)
+                    if tp_idxs and obj_idxs:
+                        aty_rid = EDGE_LABEL_TO_ID["ATYANTASAMYOGA_KALA_ADHVA"]
+                        for ei in tp_idxs:
+                            s_e, d_e = pred_edges[ei]["src"], pred_edges[ei]["dst"]
+                            pred_edges[ei]["label"] = "ATYANTASAMYOGA_KALA_ADHVA"
+                            pred_edges[ei]["rel_prob"] = round(float(rel_probs[s_e, d_e, aty_rid].item()), 4)
+
         # 3. Samasa Decoding with Paninian Macro->Case Legal Mask (INV-20..INV-22)
         pred_samasa = {}
         if samasa_macro_logits and samasa_case_logits:
@@ -1218,9 +1372,9 @@ class PaninianConstraintDecoder:
 
 
 if __name__ == "__main__":
-    for ver in ("v2", "v3", "v4"):
+    for ver in ("v2", "v3", "v4", "v5"):
         m = PaniniGraph70M(arch_version=ver)
         n_params = m.count_parameters()
         print(f"PaniniGraph70M {ver} trainable params: {n_params:,} ({n_params/1e6:.2f}M)")
         assert 55_000_000 <= n_params <= 85_000_000, f"Param count {n_params} outside 55M-85M!"
-    print("[PASS] Parameter budget verified (55M-85M) for v2, v3, and v4.")
+    print("[PASS] Parameter budget verified (55M-85M) for v2, v3, v4, and v5.")

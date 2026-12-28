@@ -66,10 +66,22 @@ from paninigraph_model import (
     UPASARGA_TO_ID,
 )
 
-MAX_TOKS = 36
+MAX_TOKS = 64
 MAX_CANDS = 8
 MAX_CHARS = 20
 MAX_COMPS = 8
+
+
+def canonicalize_slp1_surface(s: str) -> str:
+    """LIM-2 Input Canonicalization: normalize word-final SLP1 anusvara M$ -> m and AN -> A."""
+    t = (s or "").strip()
+    if not t:
+        return t
+    if t.endswith("M"):
+        t = t[:-1] + "m"
+    if t == "AN":
+        t = "A"
+    return t
 
 
 def atomic_torch_save(obj, path: Path):
@@ -85,7 +97,8 @@ def atomic_write_json(path: Path, obj):
 
 
 def encode_chars(s: str, max_len: int = MAX_CHARS) -> List[int]:
-    ids = [min(127, ord(ch)) if 0 < ord(ch) < 128 else 1 for ch in (s or "")[:max_len]]
+    cs = canonicalize_slp1_surface(s)
+    ids = [min(127, ord(ch)) if 0 < ord(ch) < 128 else 1 for ch in cs[:max_len]]
     if len(ids) < max_len:
         ids.extend([0] * (max_len - len(ids)))
     return ids
@@ -352,20 +365,25 @@ def featurize_record(
     pillar = rec["meta"].get("provenance_pillar", "")
     if pillar == "P1_GOLD":
         if "-STBC" in sid:
-            s_weight = 1.50
+            s_weight = 2.40
+        elif T >= 10:
+            s_weight = 1.85
         else:
-            s_weight = 1.35
+            s_weight = 1.45
     elif pillar == "P3_SILVER":
         s_weight = 0.65
     elif pillar == "P2_AUGMENTED":
         if "-DEPSUB-" in sid:
-            s_weight = 0.75
-        elif "-MKSC4-" in sid:
-            s_weight = 0.85
+            s_weight = 0.70
+        elif "-MKSC" in sid or "-SHAS5-" in sid or "-KAVY5-" in sid:
+            s_weight = 1.05
         else:
             s_weight = 1.00
     else:
-        s_weight = 0.90
+        if any(tag in sid for tag in ("-AMB14-", "-AMB38-", "-AMB35-", "-NEUT5-", "-SATI5-")):
+            s_weight = 1.15
+        else:
+            s_weight = 0.90
 
     is_enclitic = [1 if (t.get("surface_slp1") or "").strip() in ENCLITIC_SURFACES else 0 for t in tokens]
 
@@ -396,10 +414,10 @@ _COMP_CACHE = {}
 def load_or_build_cache(split_name: str, d_vocab: Dict[str, int], p_vocab: Dict[str, int]) -> Tuple[List[dict], Path]:
     global _SHARED_ENGINE
     jsonl_p = SPLITS_DIR / f"{split_name}.jsonl"
-    cache_p = CACHE_DIR / f"{split_name}_featurized_v4.pt"
+    cache_p = CACHE_DIR / f"{split_name}_featurized_v5lim2.pt"
     if cache_p.exists() and cache_p.stat().st_mtime >= jsonl_p.stat().st_mtime:
         items = torch.load(cache_p, weights_only=False)
-        print(f"  Loaded cached v4 {split_name}: {len(items)} items from {cache_p.name}")
+        print(f"  Loaded cached v5 {split_name}: {len(items)} items from {cache_p.name}")
         return items, jsonl_p
 
     t0 = time.time()
@@ -415,7 +433,7 @@ def load_or_build_cache(split_name: str, d_vocab: Dict[str, int], p_vocab: Dict[
             if feat is not None:
                 items.append(feat)
     atomic_torch_save(items, cache_p)
-    print(f"  Built & cached v4 {split_name}: {len(items)} items in {time.time()-t0:.1f}s")
+    print(f"  Built & cached v5 {split_name}: {len(items)} items in {time.time()-t0:.1f}s")
     return items, jsonl_p
 
 
@@ -1132,8 +1150,8 @@ def update_ema(ema_model: nn.Module, model: nn.Module, decay: float = 0.998):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--run-id", type=str, default="paninigraph_70m_v4_s1")
-    ap.add_argument("--arch-version", type=str, default="v4", choices=["v2", "v3", "v4"])
+    ap.add_argument("--run-id", type=str, default="paninigraph_70m_v5_s1")
+    ap.add_argument("--arch-version", type=str, default="v5", choices=["v2", "v3", "v4", "v5"])
     ap.add_argument("--epochs", type=int, default=26)
     ap.add_argument("--batch-size", type=int, default=64)
     ap.add_argument("--lr", type=float, default=2.8e-4)
@@ -1167,10 +1185,19 @@ def main():
     if args.eval_only:
         ckpt_p = Path(args.checkpoint) if args.checkpoint else (run_dir / "checkpoint_best.pt")
         ckpt = torch.load(ckpt_p, map_location=device, weights_only=False)
-        arch_v = ckpt.get("arch_version", "v4" if "pair_arc_bias.weight" in ckpt["model"] else ("v3" if "token_norm.weight" in ckpt["model"] else "v2"))
+        sd_e = ckpt["model"]
+        arch_v = ckpt.get("arch_version")
+        if not arch_v:
+            if "pair_arc_bias.weight" in sd_e:
+                arch_v = "v5" if sd_e["pair_arc_bias.weight"].shape[-1] == 16 else "v4"
+            elif "token_norm.weight" in sd_e:
+                arch_v = "v3"
+            else:
+                arch_v = "v2"
+        mrp_e = (sd_e["rel_pos_bias.weight"].shape[0] - 1) // 2 if "rel_pos_bias.weight" in sd_e else (32 if arch_v == "v5" else 24)
         model = PaniniGraph70M(
             num_dhatus=2500, num_prats=25000, dropout=args.dropout,
-            p_drop_pos=args.p_drop_pos, arch_version=arch_v,
+            p_drop_pos=args.p_drop_pos, arch_version=arch_v, max_rel_pos=mrp_e,
         ).to(device)
         model.load_state_dict(ckpt["model"])
         n_params = model.count_parameters()
@@ -1303,12 +1330,33 @@ def main():
     elif args.init_from and Path(args.init_from).exists():
         print(f"[WARM-START] Loading weights from {args.init_from}")
         ck = torch.load(args.init_from, map_location=device, weights_only=False)
-        # Filter out shape-mismatched keys (e.g. v2 -> v3 upgraded Samasa heads!)
         src_sd = ck["model"]
         cur_sd = model.state_dict()
-        compat_sd = {k: v for k, v in src_sd.items() if k in cur_sd and cur_sd[k].shape == v.shape}
+        compat_sd = {}
+        partial_copied = 0
+        for k, v in src_sd.items():
+            if k not in cur_sd:
+                continue
+            if cur_sd[k].shape == v.shape:
+                compat_sd[k] = v
+            elif k in ("pair_tok_bias.weight", "pair_arc_bias.weight", "pair_rel_bias.weight") and cur_sd[k].shape[0] == v.shape[0] and cur_sd[k].shape[1] > v.shape[1]:
+                # Seamlessly preserve learned v4 12-d pairwise weights inside v5 16-d projections!
+                merged = cur_sd[k].clone()
+                merged[:, :v.shape[1]] = v.to(merged.dtype)
+                compat_sd[k] = merged
+                partial_copied += 1
+            elif k in ("rel_pos_bias.weight", "token_rel_pos_bias.weight") and cur_sd[k].shape[1] == v.shape[1] and cur_sd[k].shape[0] > v.shape[0]:
+                # LIM-2: Smoothly expand max_rel_pos (24 -> 32, i.e. 49 -> 65 buckets) by center-copy + edge clamp!
+                merged = cur_sd[k].clone()
+                off = (cur_sd[k].shape[0] - v.shape[0]) // 2
+                vd = v.to(merged.dtype)
+                merged[off:off + v.shape[0]] = vd
+                merged[:off] = vd[0:1].expand(off, -1)
+                merged[off + v.shape[0]:] = vd[-1:].expand(cur_sd[k].shape[0] - off - v.shape[0], -1)
+                compat_sd[k] = merged
+                partial_copied += 1
         missing, unexpected = model.load_state_dict(compat_sd, strict=False)
-        print(f"  Warm-started {len(compat_sd)}/{len(cur_sd)} tensors | newly initialized={len(missing)}")
+        print(f"  Warm-started {len(compat_sd)}/{len(cur_sd)} tensors ({partial_copied} partially expanded v4->v5) | newly initialized={len(missing)}")
         ema_model.load_state_dict(model.state_dict())
 
     t_start = time.time()

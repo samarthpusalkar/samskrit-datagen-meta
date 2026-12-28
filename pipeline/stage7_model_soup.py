@@ -77,15 +77,39 @@ def main():
     )
 
     first_ck, first_sd, _ = load_ckpt_state(args.checkpoints[0])
-    arch_v = first_ck.get("arch_version", "v4" if "pair_arc_bias.weight" in first_sd else ("v3" if "token_norm.weight" in first_sd else "v2"))
-    model = PaniniGraph70M(num_dhatus=2500, num_prats=25000, arch_version=arch_v).to(device)
+    if "arch_version" in first_ck:
+        arch_v = first_ck["arch_version"]
+    elif "pair_arc_bias.weight" in first_sd:
+        arch_v = "v5" if first_sd["pair_arc_bias.weight"].shape[-1] >= 16 else "v4"
+    elif "token_norm.weight" in first_sd:
+        arch_v = "v3"
+    else:
+        arch_v = "v2"
+    mrp = (first_sd["rel_pos_bias.weight"].shape[0] - 1) // 2 if "rel_pos_bias.weight" in first_sd else (32 if arch_v == "v5" else 24)
+    model = PaniniGraph70M(num_dhatus=2500, num_prats=25000, arch_version=arch_v, max_rel_pos=mrp).to(device)
     print(f"Model Soup initialized for arch={arch_v} ({model.count_parameters():,} params)")
+
+    def align_sd(raw_sd: dict) -> dict:
+        cur = model.state_dict()
+        out = {}
+        for k, v in cur.items():
+            if k in raw_sd and raw_sd[k].shape == v.shape:
+                out[k] = raw_sd[k].cpu().clone()
+            elif k in raw_sd and raw_sd[k].ndim == v.ndim and all(a <= b for a, b in zip(raw_sd[k].shape, v.shape)):
+                t = torch.zeros_like(v, device="cpu")
+                sl = tuple(slice(0, s) for s in raw_sd[k].shape)
+                t[sl] = raw_sd[k].cpu()
+                out[k] = t
+            else:
+                out[k] = v.cpu().clone()
+        return out
 
     # Evaluate each candidate individually & sort descending
     scored = []
     for cp in args.checkpoints:
-        ck, sd, label = load_ckpt_state(cp)
-        model.load_state_dict(sd, strict=False)
+        ck, raw_sd, label = load_ckpt_state(cp)
+        sd = align_sd(raw_sd)
+        model.load_state_dict(sd, strict=True)
         fit_temperature_scaling(model, val_loader, device)
         m = evaluate_split(model, "val", d_vocab, p_vocab, device, batch_size=32)
         sc = val_composite(m)

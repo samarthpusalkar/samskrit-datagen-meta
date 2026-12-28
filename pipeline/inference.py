@@ -43,7 +43,7 @@ from paninigraph_model import (
     UPASARGA_TO_ID,
 )
 
-MAX_TOKS = 36
+MAX_TOKS = 64
 MAX_CANDS = 8
 MAX_CHARS = 20
 MAX_COMPS = 8
@@ -63,8 +63,21 @@ SAMASA_ONNX_INPUT_NAMES = [
 SAMASA_ONNX_OUTPUT_NAMES = ["samasa_macro_logits", "samasa_case_logits", "samasa_split_logits"]
 
 
+def canonicalize_slp1_surface(s: str) -> str:
+    """LIM-2 Input Canonicalization: normalize word-final SLP1 anusvara M$ -> m and AN -> A."""
+    t = (s or "").strip()
+    if not t:
+        return t
+    if t.endswith("M"):
+        t = t[:-1] + "m"
+    if t == "AN":
+        t = "A"
+    return t
+
+
 def encode_chars(s: str, max_len: int = MAX_CHARS) -> List[int]:
-    ids = [min(127, ord(ch)) if 0 < ord(ch) < 128 else 1 for ch in (s or "")[:max_len]]
+    cs = canonicalize_slp1_surface(s)
+    ids = [min(127, ord(ch)) if 0 < ord(ch) < 128 else 1 for ch in cs[:max_len]]
     if len(ids) < max_len:
         ids.extend([0] * (max_len - len(ids)))
     return ids
@@ -74,6 +87,7 @@ def featurize_vakya_record(
     rec: dict,
     d_vocab: Dict[str, int],
     p_vocab: Dict[str, int],
+    ontology_map: Optional[Dict[str, List[int]]] = None,
 ) -> Dict[str, torch.Tensor]:
     """Converts a canonical Vakya JSON record (schema: vakya_sample.schema.json) into model tensors."""
     tokens = rec["tokens"][:MAX_TOKS]
@@ -131,9 +145,20 @@ def featurize_vakya_record(
                 ks = sub.get("kridanta_spec") or {}
                 dhatu_id[0, ti, ki] = d_vocab.get(ks.get("dhatu_id", ""), 0) if ks else 0
                 prat_id[0, ti, ki] = p_vocab.get(sub.get("pratipadika_id", ""), 1)
-                for o in (sub.get("ontology_classes") or []):
+                ont_cls = sub.get("ontology_classes") or []
+                for o in ont_cls:
                     if o in ONTOLOGY_TO_ID:
                         ontology_mh[0, ti, ki, ONTOLOGY_TO_ID[o]] = 1.0
+                if ontology_map and (not ont_cls or ont_cls == ["O13_ABSTRACT_VALUE_GOAL"]):
+                    pid = sub.get("pratipadika_id", "")
+                    stem = pid.split(":")[1] if pid.startswith("PRAT:") and len(pid.split(":")) >= 2 else (sub.get("pratipadika_slp1") or "")
+                    mapped = ontology_map.get(stem, ())
+                    if mapped:
+                        if ont_cls == ["O13_ABSTRACT_VALUE_GOAL"]:
+                            ontology_mh[0, ti, ki, :] = 0.0
+                        for oidx in mapped:
+                            if 0 <= oidx < len(ONTOLOGY_LIST):
+                                ontology_mh[0, ti, ki, oidx] = 1.0
                 upas = [UPASARGA_TO_ID.get(u, 0) for u in (ks.get("upasargas_slp1") or [])[:3]] if ks else []
                 upas += [0] * (3 - len(upas))
                 upasarga_ids[0, ti, ki] = torch.tensor(upas, dtype=torch.long)
@@ -222,6 +247,8 @@ class PaniniGraphPipeline:
         self.device = torch.device(device)
         self.d_vocab = json.loads((self.bundle_dir / "dhatu_vocab.json").read_text(encoding="utf-8"))
         self.p_vocab = json.loads((self.bundle_dir / "prat_vocab.json").read_text(encoding="utf-8"))
+        ont_p = self.bundle_dir / "amarakosha_ontology.json"
+        self.ontology_map = json.loads(ont_p.read_text(encoding="utf-8")) if ont_p.exists() else {}
         manifest_p = self.bundle_dir / "export_manifest.json"
         self.manifest = json.loads(manifest_p.read_text(encoding="utf-8")) if manifest_p.exists() else {}
         temps = self.manifest.get("temperatures", {"unary": 1.0, "c3": 0.08, "rel": 1.05, "samasa": 1.05})
@@ -264,8 +291,16 @@ class PaniniGraphPipeline:
                     p32 = self.bundle_dir / "checkpoint_best.pt"
                 ck = torch.load(p32, map_location="cpu", weights_only=False)
                 sd = ck["model"]
-            arch_v = ck.get("arch_version", "v4" if "pair_arc_bias.weight" in sd else ("v3" if "token_norm.weight" in sd else "v2"))
-            self.model = PaniniGraph70M(num_dhatus=2500, num_prats=25000, arch_version=arch_v)
+            if "arch_version" in ck:
+                arch_v = ck["arch_version"]
+            elif "pair_arc_bias.weight" in sd:
+                arch_v = "v5" if sd["pair_arc_bias.weight"].shape[-1] >= 16 else "v4"
+            elif "token_norm.weight" in sd:
+                arch_v = "v3"
+            else:
+                arch_v = "v2"
+            mrp = (sd["rel_pos_bias.weight"].shape[0] - 1) // 2 if "rel_pos_bias.weight" in sd else (32 if arch_v == "v5" else 24)
+            self.model = PaniniGraph70M(num_dhatus=2500, num_prats=25000, arch_version=arch_v, max_rel_pos=mrp)
             self.model.load_state_dict(sd)
             self.model.to(self.device).eval()
             self.decoder = PaninianConstraintDecoder(
@@ -302,19 +337,19 @@ class PaniniGraphPipeline:
         }
         if backend not in weight_map:
             raise ValueError(f"Unsupported backend: {backend}")
-        files = weight_map[backend] + ["dhatu_vocab.json", "prat_vocab.json", "export_manifest.json"]
+        files = weight_map[backend] + ["dhatu_vocab.json", "prat_vocab.json", "export_manifest.json", "amarakosha_ontology.json"]
         local_paths = []
         for fn in files:
             try:
                 local_paths.append(Path(hf_hub_download(repo_id=repo_id, filename=fn, revision=revision)))
             except Exception:
-                if "samasa" not in fn:
+                if "samasa" not in fn and "amarakosha_ontology" not in fn:
                     raise
         return cls(local_paths[0].parent, backend=backend, device=device, use_cle=use_cle)
 
     def parse_record(self, rec: dict) -> dict:
         """Runs neural scoring + deterministic Paninian Constraint Decoding on a Vakya JSON record."""
-        batch = featurize_vakya_record(rec, self.d_vocab, self.p_vocab)
+        batch = featurize_vakya_record(rec, self.d_vocab, self.p_vocab, self.ontology_map)
 
         if self.ort_session is not None:
             feed = {name: batch[name].numpy() for name in ONNX_INPUT_NAMES}
