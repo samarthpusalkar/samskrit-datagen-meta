@@ -27,7 +27,7 @@ EXPORT_DIR = ROOT / "exports/paninigraph-70m"
 STAGE_DIR = ROOT / "exports/paninigraph-vakya-hf-stage"
 
 REPO_ID = "CodeIsAbstract/PaniniGraph-Vakya"
-TAG_NAME = "v5.0"
+TAG_NAME = "v5.1"
 
 OOD_WORK_STEMS_NORM = {
     "meghaduta", "raghuvamsa", "kumarasambhava", "amarusataka",
@@ -58,7 +58,9 @@ def build_purified_train_and_audit(out_train_path: Path) -> tuple:
         (9 vs ood_shloka, 12 vs test, 5 vs val) -> 0 M<->m cross-split overlap!
     """
     eval_m_norm = set()
-    for sp in ("val", "test", "ood_shloka", "ood_shastra", "scrambled_multikriya_stress"):
+    for sp in ("val", "test", "ood_shloka", "ood_shastra", "scrambled_multikriya_stress", "disjoint_vocab_eval"):
+        if not (SPLITS_DIR / f"{sp}.jsonl").exists():
+            continue
         with open(SPLITS_DIR / f"{sp}.jsonl", "r", encoding="utf-8") as f:
             for line in f:
                 eval_m_norm.add(_anusvara_norm_surf(json.loads(line)))
@@ -79,8 +81,10 @@ def build_purified_train_and_audit(out_train_path: Path) -> tuple:
     print(f"  Purified HF train split: removed {removed_ood} NFKD-OOD rows + {removed_m} M<->m eval near-dups", flush=True)
 
     audit = {}
-    for sp in ("train", "val", "test", "ood_shloka", "ood_shastra", "scrambled_multikriya_stress"):
+    for sp in ("train", "val", "test", "ood_shloka", "ood_shastra", "scrambled_multikriya_stress", "disjoint_vocab_eval"):
         src_p = out_train_path if sp == "train" else (SPLITS_DIR / f"{sp}.jsonl")
+        if not src_p.exists():
+            continue
         pillars, regs, woms, prefixes = Counter(), Counter(), Counter(), Counter()
         n, toks, edges, sams, c3, negs = 0, 0, 0, 0, 0, 0
         with open(src_p, "r", encoding="utf-8") as f:
@@ -178,6 +182,8 @@ configs:
     path: data/ood_shastra.jsonl.gz
   - split: scrambled_multikriya_stress
     path: data/scrambled_multikriya_stress.jsonl.gz
+  - split: disjoint_vocab_eval
+    path: data/disjoint_vocab_eval.jsonl.gz
 ---
 
 # PaniniGraph-Vakya v5.0 — Paninian Sanskrit Vakya Graph, Morphology, Samasa & Ontology Dataset
@@ -337,6 +343,7 @@ def main():
         (SPLITS_DIR / "ood_shloka.jsonl", "ood_shloka", "ood_shloka", 1),
         (SPLITS_DIR / "ood_shastra.jsonl", "ood_shastra", "ood_shastra", 1),
         (SPLITS_DIR / "scrambled_multikriya_stress.jsonl", "scrambled_multikriya_stress", "scrambled_multikriya_stress", 1),
+        (SPLITS_DIR / "disjoint_vocab_eval.jsonl", "disjoint_vocab_eval", "disjoint_vocab_eval", 1),
     ]
     total_bytes = 0
     for src_path, src_sp, dst_stem, shards in split_specs:
@@ -352,6 +359,7 @@ def main():
         (EXPORT_DIR / "amarakosha_ontology.json", meta_dir / "amarakosha_ontology.json"),
         (EXPORT_DIR / "dhatu_vocab.json", meta_dir / "dhatu_vocab.json"),
         (EXPORT_DIR / "prat_vocab.json", meta_dir / "prat_vocab.json"),
+        (COV_DIR / "stage5_v5_open_vocab.done.json", meta_dir / "stage5_v5_open_vocab_summary.json"),
         (COV_DIR / "stage5_v5.done.json", meta_dir / "stage5_v5_summary.json"),
         (SPEC_ROOT / "schemas/vakya_sample.schema.json", meta_dir / "vakya_sample.schema.json"),
         (SPEC_ROOT / "schemas/ambiguity_registry.json", meta_dir / "ambiguity_registry.json"),

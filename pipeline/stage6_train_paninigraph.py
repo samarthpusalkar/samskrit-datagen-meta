@@ -365,25 +365,25 @@ def featurize_record(
     pillar = rec["meta"].get("provenance_pillar", "")
     if pillar == "P1_GOLD":
         if "-STBC" in sid:
-            s_weight = 2.40
+            s_weight = 2.30
         elif T >= 10:
-            s_weight = 1.85
+            s_weight = 1.95
         else:
-            s_weight = 1.45
+            s_weight = 1.60
     elif pillar == "P3_SILVER":
-        s_weight = 0.65
+        s_weight = 0.60
     elif pillar == "P2_AUGMENTED":
         if "-DEPSUB-" in sid:
-            s_weight = 0.70
+            s_weight = 0.85
         elif "-MKSC" in sid or "-SHAS5-" in sid or "-KAVY5-" in sid:
-            s_weight = 1.05
+            s_weight = 0.95
         else:
-            s_weight = 1.00
+            s_weight = 0.95
     else:
-        if any(tag in sid for tag in ("-AMB14-", "-AMB38-", "-AMB35-", "-NEUT5-", "-SATI5-")):
-            s_weight = 1.15
+        if any(tag in sid for tag in ("AMB14V5", "AMB38V5", "AMB35V5", "PASSNEUT5", "SATI5")):
+            s_weight = 0.95
         else:
-            s_weight = 0.90
+            s_weight = 0.88
 
     is_enclitic = [1 if (t.get("surface_slp1") or "").strip() in ENCLITIC_SURFACES else 0 for t in tokens]
 
@@ -1345,7 +1345,7 @@ def main():
                 merged[:, :v.shape[1]] = v.to(merged.dtype)
                 compat_sd[k] = merged
                 partial_copied += 1
-            elif k in ("rel_pos_bias.weight", "token_rel_pos_bias.weight") and cur_sd[k].shape[1] == v.shape[1] and cur_sd[k].shape[0] > v.shape[0]:
+            elif k in ("rel_pos_bias.weight", "token_rel_pos_bias.weight", "arc_dist_bias.weight", "rel_dist_bias.weight") and cur_sd[k].shape[1] == v.shape[1] and cur_sd[k].shape[0] > v.shape[0]:
                 # LIM-2: Smoothly expand max_rel_pos (24 -> 32, i.e. 49 -> 65 buckets) by center-copy + edge clamp!
                 merged = cur_sd[k].clone()
                 off = (cur_sd[k].shape[0] - v.shape[0]) // 2

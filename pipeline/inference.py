@@ -156,9 +156,13 @@ def featurize_vakya_record(
                     if mapped:
                         if ont_cls == ["O13_ABSTRACT_VALUE_GOAL"]:
                             ontology_mh[0, ti, ki, :] = 0.0
+                        resolved_names = []
                         for oidx in mapped:
                             if 0 <= oidx < len(ONTOLOGY_LIST):
                                 ontology_mh[0, ti, ki, oidx] = 1.0
+                                resolved_names.append(ONTOLOGY_LIST[oidx])
+                        if resolved_names:
+                            sub["ontology_classes"] = resolved_names
                 upas = [UPASARGA_TO_ID.get(u, 0) for u in (ks.get("upasargas_slp1") or [])[:3]] if ks else []
                 upas += [0] * (3 - len(upas))
                 upasarga_ids[0, ti, ki] = torch.tensor(upas, dtype=torch.long)
@@ -402,10 +406,10 @@ class PaniniGraphPipeline:
             {"token_index": i, "surface_slp1": rec["tokens"][i]["surface_slp1"], "slot": ADHYAHARA_LIST[aid]}
             for i, aid in enumerate(adh_ids[:len(rec["tokens"])]) if aid > 0
         ]
-        # Deterministic Paninian Adhyahara (SUTRA:1.4.105): Uttama (purusha=3) / Madhyama (purusha=2)
-        # active Tinanta without an overt KARTA edge implies [aham/avam/vayam] or [tvam/yuvam/yuyam]
+        # Deterministic Paninian Adhyahara (SUTRA:1.4.105 DROPPED_KARTA & GAP-V5-B Karmani DROPPED_KARMA)
         adh_seen = {(a["token_index"], a["slot"]) for a in adh_list}
         karta_srcs = {e["src"] for e in dec["edges"] if e["label"] in ("KARTA", "PRAYOJAKA_KARTA")}
+        karma_srcs = {e["src"] for e in dec["edges"] if e["label"] in ("KARMA", "PRADHANA_KARMA", "GAUNA_KARMA")}
         for i, tok in enumerate(rec["tokens"]):
             c = tok["candidates"][dec["selected_cand_indices"][i]]
             if c["pada_kind"] == "TINANTA" and c.get("tinanta"):
@@ -422,6 +426,16 @@ class PaniniGraphPipeline:
                             "slot": "DROPPED_KARTA",
                             "implied_slp1": pron,
                             "sutra_id": "SUTRA:1.4.105",
+                        })
+                elif tin["abhihita_slot"] == "KARMA" and tin.get("karmakatva") != "AKARMAKA" and i not in karma_srcs:
+                    if (i, "DROPPED_KARMA") not in adh_seen:
+                        pron = {1: "tat", 2: "te", 3: "tAni"}.get(int(tin.get("vacana", 1)), "tat")
+                        adh_list.append({
+                            "token_index": i,
+                            "surface_slp1": tok["surface_slp1"],
+                            "slot": "DROPPED_KARMA",
+                            "implied_slp1": pron,
+                            "sutra_id": "SUTRA:2.3.1",
                         })
         dec["adhyahara_predictions"] = adh_list
         # Attach human-readable SLP1 surfaces to predicted edges

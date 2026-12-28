@@ -6,38 +6,42 @@ This repository is the **single source of truth** designed to be copied or clone
 
 ---
 
-## Released Model: `PaniniGraph-70M` (`v4.0` — Dual Browser-Ready ONNX + Hard Paninian Decoder)
+## Released Model & Dataset: `PaniniGraph-70M` (`v5.0`) + `PaniniGraph-Vakya` (`v5.1`)
 
-- **Hugging Face Hub:** [`CodeIsAbstract/PaniniGraph-70M`](https://huggingface.co/CodeIsAbstract/PaniniGraph-70M) (`84,260,465` trainable params; **Dual INT8 ONNX: `83.03 MB` Main + `24.49 MB` Samasa CKY** at **`4.26 ms + 0.58 ms/sentence` CPU**; **Browser WASM/WebGPU-Safe `WEB_INT8`: `125.38 MB` Main + `62.96 MB` Samasa**; **`3.43 ms/sentence` RTX 5080 BF16**)
-- **Version Traceability & Rollback:** Both GitHub and Hugging Face maintain immutable release tags **`v4.0`** (latest) and **`v3.0`** (preserved baseline + [`reports/v3/`](./reports/v3/) archive). Load any version explicitly via `revision="v4.0"` or `revision="v3.0"`.
+- **Hugging Face Model:** [`CodeIsAbstract/PaniniGraph-70M`](https://huggingface.co/CodeIsAbstract/PaniniGraph-70M) (`84,261,653` trainable params; 4-member pure-`v5` Pareto Soup; `MAX_TOKS=64`, `max_rel_pos=32`, 16-dim pairwise morpho-semantic bias; **Dual INT8 ONNX: `83.03 MB` Main + `24.49 MB` Samasa CKY** at **`4.26 ms + 0.58 ms/sent` CPU**; **Browser WASM/WebGPU-Safe `WEB_INT8`: `125.39 MB` Main + `62.96 MB` Samasa**; **`amarakosha_ontology.json`: `55,899` Stage-1 Amarakosha SLP1 stems**; **`3.44 ms/sent` RTX 5080 BF16**)
+- **Hugging Face Dataset:** [`CodeIsAbstract/PaniniGraph-Vakya`](https://huggingface.co/datasets/CodeIsAbstract/PaniniGraph-Vakya) (`199,134` Paninian-verified Vakya graphs across 7 locked splits including `disjoint_vocab_eval`, full independent purity & provenance audit, `0/27` NFKD-OOD contamination, `0` exact & `M↔m` cross-split leakage)
+- **Version Traceability & Rollback:** Both GitHub and Hugging Face maintain immutable release tags **`v5.0`** (`v5`, latest), **`v5.0-rc1`**, **`v4.0`** (`v4`), and **`v3.0`** (with preserved [`reports/v3/`](./reports/v3/), [`reports/v4/`](./reports/v4/), [`reports/v5rc1/`](./reports/v5rc1/), and [`reports/v5/`](./reports/v5/) archives). Load any version explicitly via `revision="v5.0"`, `"v5.0-rc1"`, `"v4.0"`, or `"v3.0"`.
 - **Full Technical Report, Architecture, Ablations & Usage:** [`reports/PANINIGRAPH_70M_TECHNICAL_REPORT.md`](./reports/PANINIGRAPH_70M_TECHNICAL_REPORT.md)
 
-### Locked 5-Split Evaluation (`v4.0` PyTorch FP32 & Dual INT8 ONNX vs `v3.0` on Harmonized Splits)
+### Locked 6-Split Evaluation (`v5.0` FP32 & Dual INT8 ONNX vs `v4.0` & `v3.0`)
 
-| Split | Sentences | INV Viol (FP32 / INT8) | Unary Acc | DAG LAS F1 (`v3.0` -> **`v4.0 FP32`** / **`v4.0 INT8`**) | Samasa Full (Macro) | Class-II Worst AMB | Class-III Top-2 / ECE |
+| Split | Sentences | INV Viol (FP32 / INT8) | Unary Acc | DAG LAS F1 (`v3.0` -> `v4.0` -> **`v5.0 FP32`** / **`v5.0 INT8`**) | `v5.0` INT8 Samasa (Macro) | `v5.0` INT8 Worst C2 | `v5.0` INT8 Top-2 / ECE |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`test.jsonl` (LOCKED)** | `10,155` | **`0.00% / 0.00%`** | **`98.86%`** | `78.06%` -> **`78.95%`** / **`78.92%`** (`Δ=-0.03%`) | **`74.78% (80.31%)`** | **`69.02%`** | **`100.00% / 0.0023`** |
-| **`val.jsonl`** | `9,326` | **`0.00% / 0.00%`** | **`98.88%`** | `76.73%` -> **`77.65%`** / **`77.62%`** (`Δ=-0.03%`) | **`74.93% (81.61%)`** | **`64.91%`** | **`100.00% / 0.0028`** |
-| **`ood_shloka.jsonl` (LOCKED)** | `893` | **`0.00% / 0.00%`** | `97.90%` | `55.43%` -> **`56.49%`** / **`56.64%`** (`Δ=+0.15%`) | **`61.42% (68.12%)`** (INT8) | `42.86%` | **`100.00% / 0.0157`** |
-| **`ood_shastra.jsonl` (LOCKED)** | `894` | **`0.00% / 0.00%`** | `97.69%` | `55.83%` -> **`56.27%`** / **`56.10%`** (`Δ=-0.17%`) | **`64.51% (69.40%)`** (INT8) | **`50.26%`** | **`100.00% / 0.0203`** |
-| **`scrambled_multikriya_stress.jsonl`** | `600` | **`0.00% / 0.00%`** | `98.85%` | `48.36%` -> **`52.52%`** / **`52.36%`** (`Δ=-0.16%`) | **`95.92% (95.92%)`** | `23.08%` | **`100.00% / 0.0064`** |
+| **`test.jsonl` (LOCKED)** | `10,155` | **`0.00% / 0.00%`** | **`98.89%`** | `78.06%` -> `78.95%` -> **`78.72%`** / **`78.76%`** (`Δ=+0.04%`) | **`74.28% (80.21%)`** | **`68.08%`** | **`100.00% / 0.0012`** |
+| **`val.jsonl`** | `9,326` | **`0.00% / 0.00%`** | **`98.90%`** | `76.73%` -> `77.65%` -> **`77.65%`** / **`77.62%`** (`Δ=-0.03%`) | **`73.89% (80.55%)`** | **`65.33%`** | **`100.00% / 0.0028`** |
+| **`ood_shloka.jsonl` (LOCKED)** | `893` | **`0.00% / 0.00%`** | **`98.04%`** | `55.43%` -> `56.49%` -> **`55.84%`** / **`55.96%`** (`Δ=+0.12%`) | **`60.30% (67.72%)`** | **`47.62%`** | **`100.00% / 0.0181`** |
+| **`ood_shastra.jsonl` (LOCKED)** | `894` | **`0.00% / 0.00%`** | **`97.74%`** | `55.83%` -> `56.27%` -> **`55.80%`** / **`55.38%`** (`Δ=-0.42%`) | **`63.71% (69.04%)`** | **`48.85%`** | **`100.00% / 0.0195`** |
+| **`scrambled_multikriya_stress.jsonl`** | `600` | **`0.00% / 0.00%`** | **`98.88%`** | `48.36%` -> `52.52%` -> **`53.65%`** / **`53.53%`** (`Δ=-0.12%`) | **`94.90% (94.90%)`** | `15.38%` | **`100.00% / 0.0023`** |
+| **`disjoint_vocab_eval.jsonl` (NEW `LIM-1`)** | `1,200` | **`0.00% / 0.00%`** | **`99.61%`** | `—` -> `58.27%` -> **`97.45%`** / **`97.50%`** (`+39.23%` vs `v4.0`!) | — | **`96.15%`** | **`100.00% / 0.0029`** |
 
-- **Observed Dhatu Coverage:** **`2,098 / 2,229` (`94.1%`)** Ashtadhyayi Dhatupatha roots (up from `1,178` in `v3.0`).
-- **Mandatory INT8 Quantization Gate:** **PASS** on all 5 splits — max LAS drop `-0.17%` (gate `<= -0.50%`), max ECE drift `+0.0013` (gate `<= 0.005`), **`0.00%`** Paninian invariant violations verified directly on quantized Dual INT8 ONNX.
+- **Observed Lexical Coverage (`LIM-1` Open-Vocab):** **`2,141 / 2,229` (`96.1%`)** Ashtadhyayi Dhatupatha roots and **`47,275`** Pratipadikas (`17,075` open-vocab training stems × `987` Dhatus with **`0%` stem/Dhatu overlap** against `disjoint_vocab_eval`).
+- **Live Free-Word-Order & `REQ-1..5` + `GAP-V5-A/B` Gate:** **`29 / 29 (100.0%)`** on `LIVE-1..5` + `REQ-2a/b/c/d` (canonical & scrambled) on BOTH `onnx_int8` and `onnx_web_int8`, plus `GAP-V5-A` (`sidDe -> rAtriBojane: KARTA`) and `GAP-V5-B` (`DROPPED_KARMA`).
+- **Mandatory INT8 Quantization Gate (`REQ-4` Fixed):** **PASS** on all 6 splits — max LAS drop `-0.42%` (gate `<= -0.50%`), max ECE drift `+0.0005` (gate `<= 0.005`), **`0.00%`** Paninian invariant violations verified directly on Dual INT8 ONNX.
 
-### Quickstart Inference (Dual INT8 ONNX — Vakya + Samasa CKY)
+### Quickstart Inference (Dual INT8 ONNX + `amarakosha_ontology.json`)
 ```python
 from pipeline.inference import PaniniGraphPipeline
 
-# Compact Server/CPU Dual INT8 ONNX (83 MB Main + 24.5 MB Samasa CKY, ~4.8 ms/sent total):
-pipe = PaniniGraphPipeline.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_int8", revision="v4.0")
+# Compact Server/CPU Dual INT8 ONNX (83 MB Main + 24.5 MB Samasa CKY + amarakosha_ontology.json):
+pipe = PaniniGraphPipeline.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_int8", revision="v5.0")
 parsed = pipe.parse_record(vakya_record)
 print(parsed["edges"], parsed["samasa"], parsed["adhyahara_predictions"])
 
-# Browser WASM/WebGPU-safe Dual INT8 ONNX (MatMul+Gemm only, zero quantized Gather):
-pipe_web = PaniniGraphPipeline.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_web_int8", revision="v4.0")
+# Browser WASM/WebGPU-safe Dual INT8 ONNX (100% unchanged v4/v5 I/O signatures):
+pipe_web = PaniniGraphPipeline.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_web_int8", revision="v5.0")
 
-# Rollback to archived v3.0 release anytime:
+# Rollback to earlier immutable releases anytime:
+pipe_v4 = PaniniGraphPipeline.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_int8", revision="v4.0")
 pipe_v3 = PaniniGraphPipeline.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_int8", revision="v3.0")
 ```
 

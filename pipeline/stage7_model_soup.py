@@ -95,6 +95,14 @@ def main():
         for k, v in cur.items():
             if k in raw_sd and raw_sd[k].shape == v.shape:
                 out[k] = raw_sd[k].cpu().clone()
+            elif k in ("rel_pos_bias.weight", "token_rel_pos_bias.weight", "arc_dist_bias.weight", "rel_dist_bias.weight") and k in raw_sd and raw_sd[k].shape[1] == v.shape[1] and raw_sd[k].shape[0] < v.shape[0]:
+                t = torch.zeros_like(v, device="cpu")
+                off = (v.shape[0] - raw_sd[k].shape[0]) // 2
+                vd = raw_sd[k].cpu().to(v.dtype)
+                t[off:off + vd.shape[0]] = vd
+                t[:off] = vd[0:1].expand(off, -1)
+                t[off + vd.shape[0]:] = vd[-1:].expand(v.shape[0] - off - vd.shape[0], -1)
+                out[k] = t
             elif k in raw_sd and raw_sd[k].ndim == v.ndim and all(a <= b for a, b in zip(raw_sd[k].shape, v.shape)):
                 t = torch.zeros_like(v, device="cpu")
                 sl = tuple(slice(0, s) for s in raw_sd[k].shape)

@@ -131,12 +131,15 @@ def run_live(bundle_dir: str, backend: str = "onnx_int8", checkpoint: str = None
             adh_ids = out["adhyahara_logits"][0].argmax(dim=-1).tolist()
             adh_list = [{"token_index": i, "slot": ADHYAHARA_LIST[aid]} for i, aid in enumerate(adh_ids[:len(rec["tokens"])]) if aid > 0]
             karta_srcs = {e["src"] for e in dec["edges"] if e["label"] in ("KARTA", "PRAYOJAKA_KARTA")}
+            karma_srcs = {e["src"] for e in dec["edges"] if e["label"] in ("KARMA", "PRADHANA_KARMA", "GAUNA_KARMA")}
             for i, tok in enumerate(rec["tokens"]):
                 c = tok["candidates"][dec["selected_cand_indices"][i]]
                 if c["pada_kind"] == "TINANTA" and c.get("tinanta"):
                     tin = c["tinanta"]
                     if tin["abhihita_slot"] == "KARTA" and tin["purusha"] in (2, 3) and i not in karta_srcs:
                         adh_list.append({"token_index": i, "slot": "DROPPED_KARTA"})
+                    elif tin["abhihita_slot"] == "KARMA" and tin.get("karmakatva") != "AKARMAKA" and i not in karma_srcs:
+                        adh_list.append({"token_index": i, "slot": "DROPPED_KARMA"})
             dec["adhyahara_predictions"] = adh_list
             for e in dec["edges"]:
                 e["src_surface_slp1"] = rec["tokens"][e["src"]]["surface_slp1"]
@@ -181,6 +184,21 @@ def run_live(bundle_dir: str, backend: str = "onnx_int8", checkpoint: str = None
              ("gacCati->rAmaH:KARTA", lambda r, p: _has_edge(p, "gacCati", "rAmaH", "KARTA")),
              ("gacCati->grAmam:KARMA", lambda r, p: _has_edge(p, "gacCati", "grAmam", "KARMA")),
              ("udite->sUrye:KARTA", lambda r, p: _has_edge(p, "udite", "sUrye", "KARTA"))],
+        ),
+        (
+            "LIVE-6_FIELD_DOUBLE_SATI_KARMANI_LOT",
+            [
+                {"surf": "rAtriBojane", "stem": "rAtriBojana", "vib": 7, "linga": "N", "ont": ["O3_PLANT_NATURAL", "O11_ACTION_BHAVA"], "compound_split_slp1": ["rAtri", "Bojana"]},
+                {"surf": "sidDe"},
+                {"surf": "sati"},
+                {"surf": "atra"},
+                {"surf": "jYAyatAm"},
+            ],
+            "PROSE_KATHA",
+            [("jYAyatAm->sati:SATI_SAPTAMI", lambda r, p: _has_edge(p, "jYAyatAm", "sati", "SATI_SAPTAMI_FRAME")),
+             ("jYAyatAm->sidDe:SATI_SAPTAMI", lambda r, p: _has_edge(p, "jYAyatAm", "sidDe", "SATI_SAPTAMI_FRAME")),
+             ("sidDe/sati->rAtriBojane:KARTA/KARMA", lambda r, p: _has_edge(p, "sidDe", "rAtriBojane", "KARTA") or _has_edge(p, "sati", "rAtriBojane", "KARTA") or _has_edge(p, "sidDe", "rAtriBojane", "KARMA")),
+             ("ADHYAHARA=DROPPED_KARMA", lambda r, p: any("DROPPED_KARMA" in a.get("slot", "") for a in p.get("adhyahara_predictions", [])))],
         ),
         # --- REQ-2a: AMB-14 (2.3.5) Canonical & Scrambled ---
         (

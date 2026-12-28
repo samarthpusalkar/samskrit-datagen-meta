@@ -1,108 +1,108 @@
 {
-  "run_id": "paninigraph_70m_v4_final",
+  "run_id": "paninigraph_70m_v5_final",
   "eval_split": "test",
   "overall_metrics": {
     "total_predictions": 37476,
-    "total_errors": 7986,
-    "accuracy_pct": 78.69,
+    "total_errors": 8141,
+    "accuracy_pct": 78.28,
     "panini_invariant_violation_pct": 0.0
   },
   "root_cause_breakdown": {
     "RC1_ZERO_SUPPORT": {
-      "count": 1392,
-      "share_of_errors_pct": 17.43
+      "count": 1344,
+      "share_of_errors_pct": 16.51
     },
     "RC2_LOW_SUPPORT_TAIL": {
-      "count": 196,
-      "share_of_errors_pct": 2.45
+      "count": 190,
+      "share_of_errors_pct": 2.33
     },
     "RC3_DISTRIBUTION_SKEW": {
-      "count": 486,
-      "share_of_errors_pct": 6.09
+      "count": 472,
+      "share_of_errors_pct": 5.8
     },
     "RC4_SYNTHETIC_DOMAIN_GAP": {
-      "count": 840,
-      "share_of_errors_pct": 10.52
+      "count": 2207,
+      "share_of_errors_pct": 27.11
     },
     "RC5_IRREDUCIBLE_CLASS_III": {
       "count": 0,
       "share_of_errors_pct": 0.0
     },
     "RC6_MODEL_OR_FEATURE_BOTTLENECK": {
-      "count": 5072,
-      "share_of_errors_pct": 63.51
+      "count": 3928,
+      "share_of_errors_pct": 48.25
     }
   },
   "accuracy_vs_support_curve": [
     {
       "support_bin": "0",
-      "eval_count": 5346,
-      "correct_count": 3954,
-      "accuracy_pct": 73.96
+      "eval_count": 4558,
+      "correct_count": 3214,
+      "accuracy_pct": 70.51
     },
     {
       "support_bin": "1-4",
-      "eval_count": 2575,
-      "correct_count": 2056,
-      "accuracy_pct": 79.84
+      "eval_count": 3148,
+      "correct_count": 2620,
+      "accuracy_pct": 83.23
     },
     {
       "support_bin": "5-19",
-      "eval_count": 2709,
-      "correct_count": 2028,
-      "accuracy_pct": 74.86
+      "eval_count": 2716,
+      "correct_count": 2016,
+      "accuracy_pct": 74.23
     },
     {
       "support_bin": "20-99",
-      "eval_count": 4425,
-      "correct_count": 3461,
-      "accuracy_pct": 78.21
+      "eval_count": 4533,
+      "correct_count": 3520,
+      "accuracy_pct": 77.65
     },
     {
       "support_bin": "100+",
-      "eval_count": 22421,
-      "correct_count": 17991,
-      "accuracy_pct": 80.24
+      "eval_count": 22521,
+      "correct_count": 17965,
+      "accuracy_pct": 79.77
     }
   ],
   "per_ambiguity_ledger": {
     "AMB-01": {
       "eval_count": 31319,
-      "accuracy_pct": 79.61,
-      "errors": 6385,
-      "train_support": 120150,
+      "accuracy_pct": 79.21,
+      "errors": 6511,
+      "train_support": 138496,
       "dominant_rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
       "top_confusion": "COORDINATION_CA_VA -> NO_EDGE"
     },
     "AMB-02": {
       "eval_count": 2292,
-      "accuracy_pct": 73.56,
-      "errors": 606,
-      "train_support": 68467,
-      "dominant_rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+      "accuracy_pct": 73.78,
+      "errors": 601,
+      "train_support": 80868,
+      "dominant_rc": "RC4_SYNTHETIC_DOMAIN_GAP",
       "top_confusion": "KARMADHARAYA/V1_SAMANADHIKARANA -> TATPURUSHA_VIBHAKTI/V6"
     },
     "AMB-03": {
       "eval_count": 101,
-      "accuracy_pct": 83.17,
-      "errors": 17,
-      "train_support": 54750,
+      "accuracy_pct": 82.18,
+      "errors": 18,
+      "train_support": 59317,
       "dominant_rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "top_confusion": "KARMADHARAYA/V1_SAMANADHIKARANA -> TATPURUSHA_VIBHAKTI/V6"
+      "top_confusion": "BAHUVRIHI/V6 -> TATPURUSHA_VIBHAKTI/V6"
     },
     "AMB-04": {
       "eval_count": 3033,
-      "accuracy_pct": 74.71,
-      "errors": 767,
-      "train_support": 139930,
-      "dominant_rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+      "accuracy_pct": 74.28,
+      "errors": 780,
+      "train_support": 152737,
+      "dominant_rc": "RC4_SYNTHETIC_DOMAIN_GAP",
       "top_confusion": "KARMADHARAYA/V1_SAMANADHIKARANA -> TATPURUSHA_VIBHAKTI/V6"
     },
     "AMB-05": {
       "eval_count": 138,
-      "accuracy_pct": 78.99,
-      "errors": 29,
-      "train_support": 36931,
+      "accuracy_pct": 76.81,
+      "errors": 32,
+      "train_support": 37814,
       "dominant_rc": "RC1_ZERO_SUPPORT",
       "top_confusion": "KARTA -> KRIYA_SUBORDINATION_PURVAKALA"
     },
@@ -110,15 +110,15 @@
       "eval_count": 26,
       "accuracy_pct": 76.92,
       "errors": 6,
-      "train_support": 20053,
+      "train_support": 20673,
       "dominant_rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
       "top_confusion": "PARTICLE_FOCUS -> KRIYA_VISHESHANA"
     },
     "AMB-13": {
       "eval_count": 178,
-      "accuracy_pct": 75.84,
-      "errors": 43,
-      "train_support": 100243,
+      "accuracy_pct": 71.91,
+      "errors": 50,
+      "train_support": 118276,
       "dominant_rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
       "top_confusion": "KARTA -> NO_EDGE"
     },
@@ -126,7 +126,7 @@
       "eval_count": 4,
       "accuracy_pct": 100.0,
       "errors": 0,
-      "train_support": 91196,
+      "train_support": 106549,
       "dominant_rc": "NONE",
       "top_confusion": "NONE"
     },
@@ -134,7 +134,7 @@
       "eval_count": 2,
       "accuracy_pct": 100.0,
       "errors": 0,
-      "train_support": 22405,
+      "train_support": 24264,
       "dominant_rc": "NONE",
       "top_confusion": "NONE"
     },
@@ -142,7 +142,7 @@
       "eval_count": 10,
       "accuracy_pct": 100.0,
       "errors": 0,
-      "train_support": 6707,
+      "train_support": 7088,
       "dominant_rc": "NONE",
       "top_confusion": "NONE"
     },
@@ -150,7 +150,7 @@
       "eval_count": 2,
       "accuracy_pct": 100.0,
       "errors": 0,
-      "train_support": 23109,
+      "train_support": 26927,
       "dominant_rc": "NONE",
       "top_confusion": "NONE"
     },
@@ -158,7 +158,7 @@
       "eval_count": 2,
       "accuracy_pct": 100.0,
       "errors": 0,
-      "train_support": 35351,
+      "train_support": 43875,
       "dominant_rc": "NONE",
       "top_confusion": "NONE"
     },
@@ -166,23 +166,23 @@
       "eval_count": 4,
       "accuracy_pct": 25.0,
       "errors": 3,
-      "train_support": 37937,
+      "train_support": 43230,
       "dominant_rc": "RC1_ZERO_SUPPORT",
       "top_confusion": "PARTICLE_FOCUS -> NO_EDGE"
     },
     "AMB-29": {
       "eval_count": 3,
-      "accuracy_pct": 100.0,
-      "errors": 0,
-      "train_support": 19900,
-      "dominant_rc": "NONE",
-      "top_confusion": "NONE"
+      "accuracy_pct": 33.33,
+      "errors": 2,
+      "train_support": 21681,
+      "dominant_rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+      "top_confusion": "TATPURUSHA_VIBHAKTI/V3 -> DVANDVA_ITARETARA/V1_SAMANADHIKARANA"
     },
     "AMB-30": {
       "eval_count": 10,
-      "accuracy_pct": 60.0,
-      "errors": 4,
-      "train_support": 47561,
+      "accuracy_pct": 50.0,
+      "errors": 5,
+      "train_support": 49903,
       "dominant_rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
       "top_confusion": "KARMADHARAYA/V1_SAMANADHIKARANA -> TATPURUSHA_VIBHAKTI/V6"
     },
@@ -190,160 +190,160 @@
       "eval_count": 5,
       "accuracy_pct": 20.0,
       "errors": 4,
-      "train_support": 15773,
-      "dominant_rc": "RC1_ZERO_SUPPORT",
+      "train_support": 18004,
+      "dominant_rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
       "top_confusion": "KRIYA_SUBORDINATION_PURVAKALA -> NO_EDGE"
     },
     "AMB-36": {
       "eval_count": 1,
       "accuracy_pct": 100.0,
       "errors": 0,
-      "train_support": 9200,
+      "train_support": 9529,
       "dominant_rc": "NONE",
       "top_confusion": "NONE"
     },
     "AMB-39": {
       "eval_count": 175,
-      "accuracy_pct": 62.86,
-      "errors": 65,
-      "train_support": 14805,
+      "accuracy_pct": 60.0,
+      "errors": 70,
+      "train_support": 14843,
       "dominant_rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
       "top_confusion": "BAHUVRIHI/V6 -> TATPURUSHA_VIBHAKTI/V6"
     },
     "AMB-40": {
       "eval_count": 134,
-      "accuracy_pct": 67.16,
-      "errors": 44,
-      "train_support": 34112,
+      "accuracy_pct": 66.42,
+      "errors": 45,
+      "train_support": 34436,
       "dominant_rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
       "top_confusion": "TATPURUSHA_VIBHAKTI/V6 -> BAHUVRIHI/V6"
     },
     "AMB-42": {
       "eval_count": 37,
-      "accuracy_pct": 64.86,
-      "errors": 13,
-      "train_support": 20329,
+      "accuracy_pct": 62.16,
+      "errors": 14,
+      "train_support": 22835,
       "dominant_rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "top_confusion": "UPAPADA_TATPURUSHA/V2 -> TATPURUSHA_VIBHAKTI/V6"
+      "top_confusion": "DVANDVA_ITARETARA/V1_SAMANADHIKARANA -> TATPURUSHA_VIBHAKTI/V6"
     }
   },
   "worst_slices": [
     {
       "slice_key": "AMB-04",
       "eval": 2804,
-      "errors": 698,
-      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 139930,
-      "train_real": 36890,
-      "error_rate_pct": 24.89
+      "errors": 714,
+      "rc": "RC4_SYNTHETIC_DOMAIN_GAP",
+      "train_total": 152737,
+      "train_real": 37224,
+      "error_rate_pct": 25.46
     },
     {
       "slice_key": "AMB-01",
       "eval": 3999,
-      "errors": 614,
+      "errors": 629,
       "rc": "RC4_SYNTHETIC_DOMAIN_GAP",
-      "train_total": 120150,
-      "train_real": 27908,
-      "error_rate_pct": 15.35
+      "train_total": 138496,
+      "train_real": 28279,
+      "error_rate_pct": 15.73
     },
     {
       "slice_key": "AMB-02",
       "eval": 2105,
-      "errors": 558,
-      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 68467,
-      "train_real": 17759,
-      "error_rate_pct": 26.51
+      "errors": 555,
+      "rc": "RC4_SYNTHETIC_DOMAIN_GAP",
+      "train_total": 80868,
+      "train_real": 17932,
+      "error_rate_pct": 26.37
     },
     {
       "slice_key": "PRAT:iti:1|P3_vibhakti=V0_AVYAYA",
       "eval": 677,
-      "errors": 122,
+      "errors": 125,
       "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 12524,
-      "train_real": 6041,
-      "error_rate_pct": 18.02
+      "train_total": 13457,
+      "train_real": 6125,
+      "error_rate_pct": 18.46
     },
     {
       "slice_key": "PRAT:ca:1|P3_vibhakti=V0_AVYAYA",
       "eval": 329,
-      "errors": 96,
+      "errors": 101,
       "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 4139,
-      "train_real": 1600,
-      "error_rate_pct": 29.18
+      "train_total": 6207,
+      "train_real": 1657,
+      "error_rate_pct": 30.7
     },
     {
       "slice_key": "PRAT:tad:1|P3_vibhakti=V1",
       "eval": 329,
-      "errors": 73,
+      "errors": 76,
       "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 11584,
-      "train_real": 4436,
-      "error_rate_pct": 22.19
+      "train_total": 11912,
+      "train_real": 4464,
+      "error_rate_pct": 23.1
     },
     {
       "slice_key": "AMB-39",
       "eval": 175,
-      "errors": 65,
+      "errors": 70,
       "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 14805,
-      "train_real": 6014,
-      "error_rate_pct": 37.14
+      "train_total": 14843,
+      "train_real": 6006,
+      "error_rate_pct": 40.0
     },
     {
       "slice_key": "PRAT:yad:1|P3_vibhakti=V1",
       "eval": 232,
-      "errors": 55,
+      "errors": 62,
       "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 7694,
-      "train_real": 3023,
-      "error_rate_pct": 23.71
-    },
-    {
-      "slice_key": "PRAT:iva:1|P3_vibhakti=V0_AVYAYA",
-      "eval": 142,
-      "errors": 54,
-      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 2467,
-      "train_real": 976,
-      "error_rate_pct": 38.03
+      "train_total": 8184,
+      "train_real": 3061,
+      "error_rate_pct": 26.72
     },
     {
       "slice_key": "PRAT:tad:1|P3_vibhakti=V2",
       "eval": 235,
-      "errors": 54,
-      "rc": "RC3_DISTRIBUTION_SKEW",
-      "train_total": 6129,
-      "train_real": 2520,
-      "error_rate_pct": 22.98
-    },
-    {
-      "slice_key": "PRAT:eva:1|P3_vibhakti=V0_AVYAYA",
-      "eval": 464,
-      "errors": 51,
-      "rc": "RC3_DISTRIBUTION_SKEW",
-      "train_total": 8005,
-      "train_real": 3272,
-      "error_rate_pct": 10.99
+      "errors": 55,
+      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+      "train_total": 6431,
+      "train_real": 2557,
+      "error_rate_pct": 23.4
     },
     {
       "slice_key": "PRAT:na:1|P3_vibhakti=V0_AVYAYA",
       "eval": 309,
-      "errors": 47,
+      "errors": 54,
       "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 6856,
-      "train_real": 2514,
-      "error_rate_pct": 15.21
+      "train_total": 7145,
+      "train_real": 2543,
+      "error_rate_pct": 17.48
+    },
+    {
+      "slice_key": "PRAT:eva:1|P3_vibhakti=V0_AVYAYA",
+      "eval": 464,
+      "errors": 52,
+      "rc": "RC3_DISTRIBUTION_SKEW",
+      "train_total": 8304,
+      "train_real": 3323,
+      "error_rate_pct": 11.21
+    },
+    {
+      "slice_key": "PRAT:iva:1|P3_vibhakti=V0_AVYAYA",
+      "eval": 142,
+      "errors": 51,
+      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+      "train_total": 2544,
+      "train_real": 988,
+      "error_rate_pct": 35.92
     },
     {
       "slice_key": "AMB-40",
       "eval": 134,
-      "errors": 44,
+      "errors": 45,
       "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 34112,
-      "train_real": 12140,
-      "error_rate_pct": 32.84
+      "train_total": 34436,
+      "train_real": 12132,
+      "error_rate_pct": 33.58
     },
     {
       "slice_key": "PRAT:BAgavata:1|P3_vibhakti=V1",
@@ -359,17 +359,26 @@
       "eval": 421,
       "errors": 31,
       "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 315,
-      "train_real": 102,
+      "train_total": 323,
+      "train_real": 103,
       "error_rate_pct": 7.36
+    },
+    {
+      "slice_key": "PRAT:mad:1|P3_vibhakti=V6",
+      "eval": 65,
+      "errors": 30,
+      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+      "train_total": 1980,
+      "train_real": 763,
+      "error_rate_pct": 46.15
     },
     {
       "slice_key": "PRAT:idam:1|P3_vibhakti=V1",
       "eval": 96,
       "errors": 30,
       "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 2583,
-      "train_real": 1127,
+      "train_total": 2667,
+      "train_real": 1141,
       "error_rate_pct": 31.25
     },
     {
@@ -377,26 +386,17 @@
       "eval": 116,
       "errors": 30,
       "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 3278,
-      "train_real": 1586,
+      "train_total": 3362,
+      "train_real": 1602,
       "error_rate_pct": 25.86
-    },
-    {
-      "slice_key": "PRAT:mad:1|P3_vibhakti=V6",
-      "eval": 65,
-      "errors": 29,
-      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 1915,
-      "train_real": 747,
-      "error_rate_pct": 44.62
     },
     {
       "slice_key": "PRAT:aTa:1|P3_vibhakti=V0_AVYAYA",
       "eval": 132,
       "errors": 29,
       "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 3098,
-      "train_real": 1359,
+      "train_total": 3214,
+      "train_real": 1377,
       "error_rate_pct": 21.97
     },
     {
@@ -404,7 +404,7 @@
       "eval": 402,
       "errors": 28,
       "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 73,
+      "train_total": 74,
       "train_real": 30,
       "error_rate_pct": 6.97
     },
@@ -413,9 +413,18 @@
       "eval": 444,
       "errors": 28,
       "rc": "RC2_LOW_SUPPORT_TAIL",
-      "train_total": 3,
+      "train_total": 4,
       "train_real": 1,
       "error_rate_pct": 6.31
+    },
+    {
+      "slice_key": "PRAT:vE:1|P3_vibhakti=V0_AVYAYA",
+      "eval": 176,
+      "errors": 27,
+      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+      "train_total": 5674,
+      "train_real": 2312,
+      "error_rate_pct": 15.34
     },
     {
       "slice_key": "PRAT:purUravas:1|P3_vibhakti=V1",
@@ -431,27 +440,27 @@
       "eval": 87,
       "errors": 26,
       "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 2320,
-      "train_real": 983,
+      "train_total": 2394,
+      "train_real": 991,
       "error_rate_pct": 29.89
-    },
-    {
-      "slice_key": "PRAT:vE:1|P3_vibhakti=V0_AVYAYA",
-      "eval": 176,
-      "errors": 25,
-      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 5427,
-      "train_real": 2245,
-      "error_rate_pct": 14.2
     },
     {
       "slice_key": "PRAT:yat:1|P3_vibhakti=V0_AVYAYA",
       "eval": 122,
       "errors": 24,
       "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 2837,
-      "train_real": 1038,
+      "train_total": 3010,
+      "train_real": 1061,
       "error_rate_pct": 19.67
+    },
+    {
+      "slice_key": "PRAT:ca:1|P3_vibhakti=V1",
+      "eval": 133,
+      "errors": 23,
+      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+      "train_total": 3635,
+      "train_real": 1535,
+      "error_rate_pct": 17.29
     },
     {
       "slice_key": "PRAT:gAyaka:1|P3_vibhakti=V1",
@@ -463,85 +472,94 @@
       "error_rate_pct": 5.28
     },
     {
-      "slice_key": "PRAT:idam:1|P3_vibhakti=V6",
-      "eval": 111,
-      "errors": 21,
-      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 2306,
-      "train_real": 903,
-      "error_rate_pct": 18.92
-    },
-    {
-      "slice_key": "PRAT:ca:1|P3_vibhakti=V1",
-      "eval": 133,
-      "errors": 21,
-      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 3505,
-      "train_real": 1535,
-      "error_rate_pct": 15.79
-    },
-    {
       "slice_key": "PRAT:tvad:1|P3_vibhakti=V2",
       "eval": 108,
-      "errors": 19,
+      "errors": 21,
       "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 2702,
-      "train_real": 1165,
-      "error_rate_pct": 17.59
+      "train_total": 2794,
+      "train_real": 1167,
+      "error_rate_pct": 19.44
     },
     {
-      "slice_key": "PRAT:tasya:1|P3_vibhakti=V6",
-      "eval": 55,
+      "slice_key": "PRAT:idam:1|P3_vibhakti=V6",
+      "eval": 111,
+      "errors": 20,
+      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+      "train_total": 2435,
+      "train_real": 920,
+      "error_rate_pct": 18.02
+    },
+    {
+      "slice_key": "PRAT:api:1|P3_vibhakti=V0_AVYAYA",
+      "eval": 133,
+      "errors": 19,
+      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+      "train_total": 1450,
+      "train_real": 555,
+      "error_rate_pct": 14.29
+    },
+    {
+      "slice_key": "PRAT:vA:1|P3_vibhakti=V0_AVYAYA",
+      "eval": 66,
       "errors": 18,
       "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 129,
-      "train_real": 61,
-      "error_rate_pct": 32.73
+      "train_total": 1824,
+      "train_real": 475,
+      "error_rate_pct": 27.27
+    },
+    {
+      "slice_key": "PRAT:hi:1|P3_vibhakti=V0_AVYAYA",
+      "eval": 84,
+      "errors": 18,
+      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+      "train_total": 2009,
+      "train_real": 880,
+      "error_rate_pct": 21.43
+    },
+    {
+      "slice_key": "AMB-03",
+      "eval": 96,
+      "errors": 18,
+      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+      "train_total": 59317,
+      "train_real": 22372,
+      "error_rate_pct": 18.75
     },
     {
       "slice_key": "PRAT:tataH:1|P3_vibhakti=V5",
       "eval": 22,
       "errors": 17,
       "rc": "RC3_DISTRIBUTION_SKEW",
-      "train_total": 25,
+      "train_total": 27,
       "train_real": 16,
       "error_rate_pct": 77.27
     },
     {
-      "slice_key": "PRAT:vA:1|P3_vibhakti=V0_AVYAYA",
-      "eval": 66,
+      "slice_key": "PRAT:tatas:1|P3_vibhakti=V0_AVYAYA",
+      "eval": 27,
       "errors": 17,
       "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 1142,
-      "train_real": 471,
-      "error_rate_pct": 25.76
+      "train_total": 832,
+      "train_real": 284,
+      "error_rate_pct": 62.96
+    },
+    {
+      "slice_key": "PRAT:tasya:1|P3_vibhakti=V6",
+      "eval": 55,
+      "errors": 17,
+      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+      "train_total": 131,
+      "train_real": 61,
+      "error_rate_pct": 30.91
     },
     {
       "slice_key": "PRAT:mad:1|P3_vibhakti=V4",
       "eval": 74,
       "errors": 17,
       "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 1642,
-      "train_real": 617,
+      "train_total": 1688,
+      "train_real": 621,
       "error_rate_pct": 22.97
-    },
-    {
-      "slice_key": "AMB-03",
-      "eval": 96,
-      "errors": 17,
-      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 54750,
-      "train_real": 22102,
-      "error_rate_pct": 17.71
-    },
-    {
-      "slice_key": "PRAT:api:1|P3_vibhakti=V0_AVYAYA",
-      "eval": 133,
-      "errors": 17,
-      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 1422,
-      "train_real": 557,
-      "error_rate_pct": 12.78
     },
     {
       "slice_key": "PRAT:svAmin:1|P3_vibhakti=V1",
@@ -553,85 +571,49 @@
       "error_rate_pct": 4.15
     },
     {
-      "slice_key": "PRAT:tatas:1|P3_vibhakti=V0_AVYAYA",
-      "eval": 27,
+      "slice_key": "PRAT:mad:1|P3_vibhakti=V2",
+      "eval": 85,
       "errors": 16,
       "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 812,
-      "train_real": 274,
-      "error_rate_pct": 59.26
+      "train_total": 2025,
+      "train_real": 796,
+      "error_rate_pct": 18.82
     },
     {
       "slice_key": "PRAT:tam:1|P3_vibhakti=V2",
       "eval": 40,
-      "errors": 16,
+      "errors": 15,
       "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 110,
+      "train_total": 112,
       "train_real": 59,
-      "error_rate_pct": 40.0
+      "error_rate_pct": 37.5
+    },
+    {
+      "slice_key": "PRAT:Darmika:1|P3_vibhakti=V1",
+      "eval": 42,
+      "errors": 15,
+      "rc": "RC1_ZERO_SUPPORT",
+      "train_total": 0,
+      "train_real": 0,
+      "error_rate_pct": 35.71
     },
     {
       "slice_key": "PRAT:evam:1|P3_vibhakti=V0_AVYAYA",
       "eval": 64,
-      "errors": 16,
-      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 1863,
-      "train_real": 700,
-      "error_rate_pct": 25.0
-    },
-    {
-      "slice_key": "PRAT:hi:1|P3_vibhakti=V0_AVYAYA",
-      "eval": 84,
-      "errors": 16,
-      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 1945,
-      "train_real": 856,
-      "error_rate_pct": 19.05
-    },
-    {
-      "slice_key": "PRAT:su:1|P3_vibhakti=V0_AVYAYA",
-      "eval": 45,
       "errors": 15,
       "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 1468,
-      "train_real": 600,
-      "error_rate_pct": 33.33
-    },
-    {
-      "slice_key": "PRAT:vA:1|P3_vibhakti=V1",
-      "eval": 76,
-      "errors": 15,
-      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 1418,
-      "train_real": 738,
-      "error_rate_pct": 19.74
-    },
-    {
-      "slice_key": "PRAT:mad:1|P3_vibhakti=V2",
-      "eval": 85,
-      "errors": 15,
-      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 1935,
-      "train_real": 792,
-      "error_rate_pct": 17.65
+      "train_total": 2008,
+      "train_real": 711,
+      "error_rate_pct": 23.44
     },
     {
       "slice_key": "PRAT:saH:1|P3_vibhakti=V1",
       "eval": 86,
       "errors": 15,
       "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 1313,
-      "train_real": 669,
+      "train_total": 1317,
+      "train_real": 665,
       "error_rate_pct": 17.44
-    },
-    {
-      "slice_key": "PRAT:ah:1|P3_vibhakti=V1",
-      "eval": 100,
-      "errors": 15,
-      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 1510,
-      "train_real": 679,
-      "error_rate_pct": 15.0
     },
     {
       "slice_key": "PRAT:kim:1|P3_vibhakti=V2",
@@ -643,263 +625,58 @@
       "error_rate_pct": 43.75
     },
     {
-      "slice_key": "PRAT:Darmika:1|P3_vibhakti=V1",
-      "eval": 42,
-      "errors": 14,
-      "rc": "RC1_ZERO_SUPPORT",
-      "train_total": 0,
-      "train_real": 0,
-      "error_rate_pct": 33.33
-    },
-    {
-      "slice_key": "PRAT:mA:1|P3_vibhakti=V0_AVYAYA",
-      "eval": 54,
+      "slice_key": "AMB-42",
+      "eval": 37,
       "errors": 14,
       "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 980,
-      "train_real": 407,
-      "error_rate_pct": 25.93
+      "train_total": 22835,
+      "train_real": 11118,
+      "error_rate_pct": 37.84
     },
     {
       "slice_key": "PRAT:etad:1|P3_vibhakti=V2",
       "eval": 72,
       "errors": 14,
       "rc": "RC3_DISTRIBUTION_SKEW",
-      "train_total": 2010,
-      "train_real": 726,
+      "train_total": 2125,
+      "train_real": 741,
       "error_rate_pct": 19.44
+    },
+    {
+      "slice_key": "PRAT:vA:1|P3_vibhakti=V1",
+      "eval": 76,
+      "errors": 14,
+      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+      "train_total": 1454,
+      "train_real": 738,
+      "error_rate_pct": 18.42
     },
     {
       "slice_key": "PRAT:ap:1|P3_vibhakti=V1",
       "eval": 28,
       "errors": 13,
       "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "train_total": 2915,
-      "train_real": 1317,
+      "train_total": 2939,
+      "train_real": 1324,
       "error_rate_pct": 46.43
-    }
-  ],
-  "total_remediation_jobs": 4883,
-  "top_20_remediation_jobs": [
-    {
-      "job_id": "REM-0001",
-      "priority": "PRIORITY_1",
-      "root_cause": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "action_type": "ARCHITECT_ESCALATION",
-      "target_slice": "PRAT:Bf:1|P3_vibhakti=V1",
-      "ambiguity_code": "AMB-01",
-      "confusion": "VISHESHANA_ATTRIBUTIVE -> NO_EDGE",
-      "deficit_count": 0,
-      "strategy": "High real support (172, 48% real) & balanced prior yet failing -> inspect ontology tags, Upasarga valency override, or attention depth."
     },
     {
-      "job_id": "REM-0002",
-      "priority": "PRIORITY_1",
-      "root_cause": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "action_type": "ARCHITECT_ESCALATION",
-      "target_slice": "PRAT:tasya:1|P3_vibhakti=V6",
-      "ambiguity_code": "AMB-01",
-      "confusion": "SHESHA_SHASHTHI_OTHER -> NO_EDGE",
-      "deficit_count": 0,
-      "strategy": "High real support (129, 47% real) & balanced prior yet failing -> inspect ontology tags, Upasarga valency override, or attention depth."
+      "slice_key": "PRAT:tu:1|P3_vibhakti=V0_AVYAYA",
+      "eval": 45,
+      "errors": 13,
+      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+      "train_total": 714,
+      "train_real": 325,
+      "error_rate_pct": 28.89
     },
     {
-      "job_id": "REM-0003",
-      "priority": "PRIORITY_1",
-      "root_cause": "RC1_ZERO_SUPPORT",
-      "action_type": "REAL_CORPUS_MINING",
-      "target_slice": "PRAT:anujaH:1|P3_vibhakti=V1",
-      "ambiguity_code": "AMB-01",
-      "confusion": "VISHESHANA_ATTRIBUTIVE -> NO_EDGE",
-      "deficit_count": 1,
-      "strategy": "Mine real DCS/UoH samples for zero-support slice 'PRAT:anujaH:1|P3_vibhakti=V1' (AMB-01); supplement via Pillar-2 semantic-preserving rewrites."
-    },
-    {
-      "job_id": "REM-0004",
-      "priority": "PRIORITY_1",
-      "root_cause": "RC1_ZERO_SUPPORT",
-      "action_type": "REAL_CORPUS_MINING",
-      "target_slice": "PRAT:yUTaM:1|P3_vibhakti=V1",
-      "ambiguity_code": "AMB-02",
-      "confusion": "KARTA -> KARMA",
-      "deficit_count": 1,
-      "strategy": "Mine real DCS/UoH samples for zero-support slice 'PRAT:yUTaM:1|P3_vibhakti=V1' (AMB-02); supplement via Pillar-2 semantic-preserving rewrites."
-    },
-    {
-      "job_id": "REM-0005",
-      "priority": "PRIORITY_1",
-      "root_cause": "RC1_ZERO_SUPPORT",
-      "action_type": "REAL_CORPUS_MINING",
-      "target_slice": "PRAT:fzIRAM:1|P3_vibhakti=V6",
-      "ambiguity_code": "AMB-02",
-      "confusion": "KARTA -> SHESHA_SHASHTHI_OTHER",
-      "deficit_count": 1,
-      "strategy": "Mine real DCS/UoH samples for zero-support slice 'PRAT:fzIRAM:1|P3_vibhakti=V6' (AMB-02); supplement via Pillar-2 semantic-preserving rewrites."
-    },
-    {
-      "job_id": "REM-0006",
-      "priority": "PRIORITY_1",
-      "root_cause": "RC1_ZERO_SUPPORT",
-      "action_type": "REAL_CORPUS_MINING",
-      "target_slice": "PRAT:SaWAnAm:1|P3_vibhakti=V6",
-      "ambiguity_code": "AMB-01",
-      "confusion": "SHESHA_SHASHTHI_OTHER -> NO_EDGE",
-      "deficit_count": 1,
-      "strategy": "Mine real DCS/UoH samples for zero-support slice 'PRAT:SaWAnAm:1|P3_vibhakti=V6' (AMB-01); supplement via Pillar-2 semantic-preserving rewrites."
-    },
-    {
-      "job_id": "REM-0007",
-      "priority": "PRIORITY_1",
-      "root_cause": "RC1_ZERO_SUPPORT",
-      "action_type": "REAL_CORPUS_MINING",
-      "target_slice": "PRAT:puRyena:1|P3_vibhakti=V5",
-      "ambiguity_code": "AMB-01",
-      "confusion": "HETU -> APADANA",
-      "deficit_count": 1,
-      "strategy": "Mine real DCS/UoH samples for zero-support slice 'PRAT:puRyena:1|P3_vibhakti=V5' (AMB-01); supplement via Pillar-2 semantic-preserving rewrites."
-    },
-    {
-      "job_id": "REM-0008",
-      "priority": "PRIORITY_1",
-      "root_cause": "RC1_ZERO_SUPPORT",
-      "action_type": "REAL_CORPUS_MINING",
-      "target_slice": "PRAT:gotreRa:1|P3_vibhakti=V6",
-      "ambiguity_code": "AMB-01",
-      "confusion": "KRIYA_VISHESHANA -> ADHIKARANA_AUPASHLESHIKA",
-      "deficit_count": 1,
-      "strategy": "Mine real DCS/UoH samples for zero-support slice 'PRAT:gotreRa:1|P3_vibhakti=V6' (AMB-01); supplement via Pillar-2 semantic-preserving rewrites."
-    },
-    {
-      "job_id": "REM-0009",
-      "priority": "PRIORITY_1",
-      "root_cause": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "action_type": "ARCHITECT_ESCALATION",
-      "target_slice": "PRAT:kOSikaH:1|P3_vibhakti=V1",
-      "ambiguity_code": "AMB-01",
-      "confusion": "KARTA -> VIDHEYA_VISHESHANA",
-      "deficit_count": 0,
-      "strategy": "High real support (1, 100% real) & balanced prior yet failing -> inspect ontology tags, Upasarga valency override, or attention depth."
-    },
-    {
-      "job_id": "REM-0010",
-      "priority": "PRIORITY_1",
-      "root_cause": "RC1_ZERO_SUPPORT",
-      "action_type": "REAL_CORPUS_MINING",
-      "target_slice": "PRAT:duHKena:1|P3_vibhakti=V5",
-      "ambiguity_code": "AMB-01",
-      "confusion": "HETU -> APADANA",
-      "deficit_count": 1,
-      "strategy": "Mine real DCS/UoH samples for zero-support slice 'PRAT:duHKena:1|P3_vibhakti=V5' (AMB-01); supplement via Pillar-2 semantic-preserving rewrites."
-    },
-    {
-      "job_id": "REM-0011",
-      "priority": "PRIORITY_1",
-      "root_cause": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "action_type": "ARCHITECT_ESCALATION",
-      "target_slice": "PRAT:sAraTiH:1|P3_vibhakti=V1",
-      "ambiguity_code": "AMB-01",
-      "confusion": "VISHESHANA_ATTRIBUTIVE -> NO_EDGE",
-      "deficit_count": 0,
-      "strategy": "High real support (2, 50% real) & balanced prior yet failing -> inspect ontology tags, Upasarga valency override, or attention depth."
-    },
-    {
-      "job_id": "REM-0012",
-      "priority": "PRIORITY_1",
-      "root_cause": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "action_type": "ARCHITECT_ESCALATION",
-      "target_slice": "PRAT:sumantraH:1|P3_vibhakti=V1",
-      "ambiguity_code": "AMB-01",
-      "confusion": "KARTA -> VIDHEYA_VISHESHANA",
-      "deficit_count": 0,
-      "strategy": "High real support (9, 56% real) & balanced prior yet failing -> inspect ontology tags, Upasarga valency override, or attention depth."
-    },
-    {
-      "job_id": "REM-0013",
-      "priority": "PRIORITY_1",
-      "root_cause": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "action_type": "ARCHITECT_ESCALATION",
-      "target_slice": "PRAT:vanam:1|P3_vibhakti=V2",
-      "ambiguity_code": "AMB-01",
-      "confusion": "KARMA -> PARTICLE_FOCUS",
-      "deficit_count": 0,
-      "strategy": "High real support (7, 57% real) & balanced prior yet failing -> inspect ontology tags, Upasarga valency override, or attention depth."
-    },
-    {
-      "job_id": "REM-0014",
-      "priority": "PRIORITY_2",
-      "root_cause": "RC3_DISTRIBUTION_SKEW",
-      "action_type": "CONTRASTIVE_REBALANCE",
-      "target_slice": "PRAT:tejasA:1|P3_vibhakti=V3",
-      "ambiguity_code": "AMB-01",
-      "confusion": "HETU -> KARANA",
-      "deficit_count": 3699,
-      "strategy": "Skew 125.4x toward 'KARANA' over 'HETU' in P3_vibhakti=V3; add contrastive minimal pairs & minority upsampling."
-    },
-    {
-      "job_id": "REM-0015",
-      "priority": "PRIORITY_1",
-      "root_cause": "RC1_ZERO_SUPPORT",
-      "action_type": "REAL_CORPUS_MINING",
-      "target_slice": "PRAT:saMtaptaH:1|P3_vibhakti=V6",
-      "ambiguity_code": "AMB-01",
-      "confusion": "VISHESHANA_ATTRIBUTIVE -> NO_EDGE",
-      "deficit_count": 1,
-      "strategy": "Mine real DCS/UoH samples for zero-support slice 'PRAT:saMtaptaH:1|P3_vibhakti=V6' (AMB-01); supplement via Pillar-2 semantic-preserving rewrites."
-    },
-    {
-      "job_id": "REM-0016",
-      "priority": "PRIORITY_1",
-      "root_cause": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "action_type": "ARCHITECT_ESCALATION",
-      "target_slice": "PRAT:saha:1|P3_vibhakti=V0_AVYAYA",
-      "ambiguity_code": "AMB-01",
-      "confusion": "PARTICLE_FOCUS -> NO_EDGE",
-      "deficit_count": 0,
-      "strategy": "High real support (577, 41% real) & balanced prior yet failing -> inspect ontology tags, Upasarga valency override, or attention depth."
-    },
-    {
-      "job_id": "REM-0017",
-      "priority": "PRIORITY_1",
-      "root_cause": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "action_type": "ARCHITECT_ESCALATION",
-      "target_slice": "PRAT:Kalu:1|P3_vibhakti=V0_AVYAYA",
-      "ambiguity_code": "AMB-01",
-      "confusion": "PARTICLE_FOCUS -> NO_EDGE",
-      "deficit_count": 0,
-      "strategy": "High real support (190, 48% real) & balanced prior yet failing -> inspect ontology tags, Upasarga valency override, or attention depth."
-    },
-    {
-      "job_id": "REM-0018",
-      "priority": "PRIORITY_1",
-      "root_cause": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
-      "action_type": "ARCHITECT_ESCALATION",
-      "target_slice": "PRAT:sA:1|P3_vibhakti=V1",
-      "ambiguity_code": "AMB-01",
-      "confusion": "VIDHEYA_VISHESHANA -> NO_EDGE",
-      "deficit_count": 0,
-      "strategy": "High real support (528, 50% real) & balanced prior yet failing -> inspect ontology tags, Upasarga valency override, or attention depth."
-    },
-    {
-      "job_id": "REM-0019",
-      "priority": "PRIORITY_2",
-      "root_cause": "RC4_SYNTHETIC_DOMAIN_GAP",
-      "action_type": "REAL_CORPUS_MINING",
-      "target_slice": "PRAT:ayi:1|P3_vibhakti=V0_AVYAYA",
-      "ambiguity_code": "AMB-01",
-      "confusion": "PARTICLE_FOCUS -> NO_EDGE",
-      "deficit_count": 10,
-      "strategy": "Real-corpus ratio is only 0%; mine real Pillar-1/DCS examples for 'PRAT:ayi:1|P3_vibhakti=V0_AVYAYA'."
-    },
-    {
-      "job_id": "REM-0020",
-      "priority": "PRIORITY_1",
-      "root_cause": "RC1_ZERO_SUPPORT",
-      "action_type": "REAL_CORPUS_MINING",
-      "target_slice": "PRAT:rAjamAtaH:1|P3_vibhakti=V6",
-      "ambiguity_code": "AMB-01",
-      "confusion": "UPAPADA_VIBHAKTI -> NO_EDGE",
-      "deficit_count": 1,
-      "strategy": "Mine real DCS/UoH samples for zero-support slice 'PRAT:rAjamAtaH:1|P3_vibhakti=V6' (AMB-01); supplement via Pillar-2 semantic-preserving rewrites."
+      "slice_key": "PRAT:iha:1|P3_vibhakti=V0_AVYAYA",
+      "eval": 45,
+      "errors": 13,
+      "rc": "RC6_MODEL_OR_FEATURE_BOTTLENECK",
+      "train_total": 709,
+      "train_real": 246,
+      "error_rate_pct": 28.89
     }
   ]
 }

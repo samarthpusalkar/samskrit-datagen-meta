@@ -1,0 +1,41 @@
+{
+  "stage": "stage5_v5_open_vocab_lim1",
+  "elapsed_sec": 74.94,
+  "train_total": 176176,
+  "train_added_v5": 18591,
+  "purity_cleanup": {
+    "removed_nfkd_ood_rows": 4,
+    "removed_anusvara_eval_near_dups": 26
+  },
+  "lim1_open_vocab_proof": {
+    "train_gen_unique_stems": 17075,
+    "train_gen_unique_dhatus": 987,
+    "disjoint_eval_unique_stems": 1757,
+    "disjoint_eval_unique_dhatus": 154,
+    "stem_overlap": 0,
+    "dhatu_overlap": 0
+  },
+  "added_breakdown": {
+    "real_gold_vst": 391,
+    "req2a_amb14_open_vocab": 2600,
+    "req2b_amb38_open_vocab": 2600,
+    "req2c_amb35_52_open_vocab": 2600,
+    "req2d_passive_neuter_and_sati_open_vocab": 2400,
+    "req3_shastra_enumerations_open_vocab": 2500,
+    "req3_long_kavya_visheshana_open_vocab": 3500,
+    "req3_multikriya_cross_scrambles": 2000
+  },
+  "eval_splits": {
+    "val": 9326,
+    "test": 10155,
+    "ood_shloka": 893,
+    "ood_shastra": 894,
+    "scrambled_multikriya_stress": 600,
+    "disjoint_vocab_eval": 1200
+  },
+  "observed_dhatus": 2141,
+  "observed_pratipadikas": 47275,
+  "amb_codes_meeting_quota": "54/56",
+  "leakage_violations": 0,
+  "anusvara_leakage_violations": 0
+}

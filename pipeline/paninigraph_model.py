@@ -1170,6 +1170,12 @@ class PaninianConstraintDecoder:
                 # If V2->V7 syncretism guard flipped this token to V7 attaching to a Kriya, prefer Adhikarana (2.3.36)
                 if d in overridden_tokens and dep_vib == 7 and src_c["pada_kind"] == "TINANTA":
                     allowed &= {"ADHIKARANA_AUPASHLESHIKA", "ADHIKARANA_VAISHAYIKA", "ADHIKARANA_ABHIVYAPAKA", "SATI_SAPTAMI_FRAME"}
+                # SUTRA:2.3.5 (kAlADvanor atyantasaMyoge): ATYANTASAMYOGA_KALA_ADHVA requires O7_TIME_KALA or O8_PATH_ADHVA;
+                # a neuter V2 sg O10_QUALITY_GUNA manner adverb (e.g. mandam/SIGram) without O7/O8 is KRIYA_VISHESHANA, not 2.3.5!
+                if dep_vib == 2 and dep_sub.get("pada_linga") == "N" and dep_sub.get("pada_vacana") == 1:
+                    d_onts = set(dep_sub.get("ontology_classes") or [])
+                    if "O10_QUALITY_GUNA" in d_onts and not (d_onts & {"O7_TIME_KALA", "O8_PATH_ADHVA"}):
+                        allowed.discard("ATYANTASAMYOGA_KALA_ADHVA")
                 # SUTRA:2.3.37 Sati-Saptami subject (V7 Subanta attaching to a V7 live Kridanta, e.g. sUrye udite):
                 # allow KARTA (locative absolute agent) in addition to VISHESHANA_ATTRIBUTIVE!
                 if dep_vib == 7 and src_c["pada_kind"] == "SUBANTA" and src_c.get("subanta"):
@@ -1188,8 +1194,9 @@ class PaninianConstraintDecoder:
                     src_c["pada_kind"] == "TINANTA"
                     and (src_c.get("tinanta") or {}).get("karmakatva") == "DVIKARMAKA"
                 )
-                # INV-01/04/07: Non-Dvikarmaka passive/impersonal Tinanta cannot take a V2 Anabhihita KARMA
-                if dep_vib == 2 and src_c["pada_kind"] == "TINANTA" and not src_is_dvik:
+                # INV-01/04/07: Non-Dvikarmaka passive/impersonal Tinanta cannot take a V2 Anabhihita KARMA,
+                # and an indeclinable Avyaya (vib=0, e.g. 'atra'/'tatra') cannot be Abhihita KARMA of a Karmani Tinanta!
+                if dep_vib in (0, 2) and src_c["pada_kind"] == "TINANTA" and not src_is_dvik:
                     src_abh = (src_c.get("tinanta") or {}).get("abhihita_slot")
                     if src_abh in ("KARMA", "BHAVA"):
                         for k_lbl in ("KARMA", "PRADHANA_KARMA", "GAUNA_KARMA"):
@@ -1341,6 +1348,81 @@ class PaninianConstraintDecoder:
                             s_e, d_e = pred_edges[ei]["src"], pred_edges[ei]["dst"]
                             pred_edges[ei]["label"] = "ATYANTASAMYOGA_KALA_ADHVA"
                             pred_edges[ei]["rel_prob"] = round(float(rel_probs[s_e, d_e, aty_rid].item()), 4)
+                    # Parallel V5 REQ-2b: AMB-38 (SUTRA:2.3.2) frozen neuter n.2.1 O10_QUALITY_GUNA vs V2 KARMA Guard
+                    # When a non-Dvikarmaka Kriya receives >= 2 V2 KARMA edges (no coord particle) and one is
+                    # N.2.1 O10_QUALITY_GUNA while another is a non-Guna object, re-label the Guna edge KRIYA_VISHESHANA!
+                    rem_k = [ei for ei in e_idxs if pred_edges[ei]["label"] in ("KARMA", "PRADHANA_KARMA")]
+                    if len(rem_k) >= 2:
+                        kv_idxs, non_kv_idxs = [], []
+                        for ei in rem_k:
+                            dsub = sel_cands[pred_edges[ei]["dst"]][1].get("subanta") or {}
+                            onts = set(dsub.get("ontology_classes") or [])
+                            if dsub.get("pada_linga") == "N" and dsub.get("pada_vacana") == 1 and "O10_QUALITY_GUNA" in onts:
+                                kv_idxs.append(ei)
+                            else:
+                                non_kv_idxs.append(ei)
+                        if kv_idxs and non_kv_idxs:
+                            kv_rid = EDGE_LABEL_TO_ID["KRIYA_VISHESHANA"]
+                            for ei in kv_idxs:
+                                s_e, d_e = pred_edges[ei]["src"], pred_edges[ei]["dst"]
+                                pred_edges[ei]["label"] = "KRIYA_VISHESHANA"
+                                pred_edges[ei]["rel_prob"] = round(float(rel_probs[s_e, d_e, kv_rid].item()), 4)
+
+        # V5 Post-RC1 GAP-V5-A: Orphan / Double-Participle Sati-Saptami (2.3.37) V7 Subject Attachment (0 params)
+        # When a V7 participle (KTA/SHATRI/SHANAC) attaches to main_v as SATI_SAPTAMI_FRAME with NO V7 KARTA/KARMA
+        # dependent yet, and a V7 non-Kriya entity attached to main_v as low-confidence ADHIKARANA_* (rel_prob < 0.25)
+        # agrees in vacana, re-attach that V7 subject to the Sati-Saptami participle as KARTA (or KARMA for Sakarmaka Kta)!
+        if not is_arsha and len(pred_edges) >= 2:
+            sati_parts_by_main: Dict[int, List[int]] = {}
+            sati_has_subj: set = set()
+            for e in pred_edges:
+                if e["label"] == "SATI_SAPTAMI_FRAME":
+                    dc = sel_cands[e["dst"]][1]
+                    dsub = dc.get("subanta") if dc["pada_kind"] == "SUBANTA" else None
+                    if dsub and dsub.get("pada_vibhakti") == 7 and (dsub.get("vritti_flags") or {}).get("is_kridanta"):
+                        sati_parts_by_main.setdefault(e["src"], []).append(e["dst"])
+                if e["label"] in ("KARTA", "KARMA"):
+                    sati_has_subj.add(e["src"])
+            for main_v, p_list in sati_parts_by_main.items():
+                orphan_ps = [p for p in p_list if p not in sati_has_subj]
+                if not orphan_ps:
+                    continue
+                # Prefer KTA/SHANAC predicate participle (e.g. 'sidDe') over copular 'sati' when both are present
+                orphan_ps.sort(key=lambda p: (
+                    1 if (tokens[p].get("surface_slp1") or "").strip() in ("sati", "satsu", "satyoH") else 0,
+                    p,
+                ))
+                for ei, e in enumerate(pred_edges):
+                    if e["src"] == main_v and e["label"].startswith("ADHIKARANA_") and e["rel_prob"] < 0.25:
+                        d_idx = e["dst"]
+                        dc = sel_cands[d_idx][1]
+                        dsub = dc.get("subanta") if dc["pada_kind"] == "SUBANTA" else None
+                        if not dsub or dsub.get("pada_vibhakti") != 7 or (dsub.get("vritti_flags") or {}).get("is_kridanta"):
+                            continue
+                        d_vac = dsub.get("pada_vacana", 1)
+                        d_lin = dsub.get("pada_linga", "")
+                        # Find best vacana-matching orphan Sati-Saptami participle
+                        matched_p = None
+                        for p in orphan_ps:
+                            psub = (sel_cands[p][1].get("subanta") or {})
+                            if psub.get("pada_vacana", 1) == d_vac:
+                                if matched_p is None or (psub.get("pada_linga") == d_lin):
+                                    matched_p = p
+                                    if psub.get("pada_linga") == d_lin:
+                                        break
+                        if matched_p is not None and matched_p != d_idx:
+                            psub = (sel_cands[matched_p][1].get("subanta") or {})
+                            pks = psub.get("kridanta_spec") or {}
+                            new_lbl = "KARMA" if (pks.get("kridanta_class") == "KTA" and pks.get("kridanta_abhihita_slot") == "KARMA") else "KARTA"
+                            new_rid = EDGE_LABEL_TO_ID[new_lbl]
+                            pred_edges[ei]["src"] = matched_p
+                            pred_edges[ei]["label"] = new_lbl
+                            pred_edges[ei]["arc_prob"] = round(float(head_probs[matched_p + 1, d_idx].item()), 4)
+                            pred_edges[ei]["rel_prob"] = round(float(rel_probs[matched_p, d_idx, new_rid].item()), 4)
+                            sati_has_subj.add(matched_p)
+                            orphan_ps = [p for p in orphan_ps if p != matched_p]
+                            if not orphan_ps:
+                                break
 
         # 3. Samasa Decoding with Paninian Macro->Case Legal Mask (INV-20..INV-22)
         pred_samasa = {}
