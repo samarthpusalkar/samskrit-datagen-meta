@@ -1,8 +1,17 @@
-# Usage Team Update — PaniniGraph-70M `v6.0` Final Release (5:00 PM IST Drop)
+# Usage Team Update — PaniniGraph `v7.0` Design Confirmed + `v6.0` Live Release
+
+> **[2026-12-29 v7 Design Confirmation — ACTIVE DEVELOPMENT]**  
+> We have accepted `V7_ARCHITECTURE_SPEC.txt` and **locked the exact `PaniniGraph v7` ONNX input/output tensor contract** (`E_lex` + Head 1 `yogyata_kriya_arg` + Head 2 `samarthya_mod_pair` + Head 3 `subclause_reranker`) in **[`V7_DESIGN_CONFIRMATION.md`](./V7_DESIGN_CONFIRMATION.md)**.  
+> The `/vakya/` team can build the deterministic Stage 1/2/4 Paninian Sub-Clause Factorizer & Global Assignment Solver against that contract immediately in parallel.  
+> **`v6.0` remains 100% live and untouched** on HF `main` and immutable tag `v6.0`; all `v7` ONNX weights will ship under parallel `paninigraph_v7_*` filenames and new `v7.0-rc1` / `v7.0` tags.
+
+---
+
+## Live `v6.0` Final Release (5:00 PM IST Drop — Untouched Production Baseline)
 
 **Timestamp:** 2026-12-29 ~16:58 IST  
 **Release Tag:** **`v6.0`** (live on GitHub `samarthpusalkar/samskrit-datagen-meta`, HF Model `CodeIsAbstract/PaniniGraph-70M`, and HF Dataset `CodeIsAbstract/PaniniGraph-Vakya`)  
-**Rollback Guarantee:** All earlier immutable tags (`v3.0`, `v4.0`, `v4`, `v5.0-rc1`, `v5.0`, `v5`, `v5.1`, `v6.0-rc1`, `v6.0-rc2`) are **100% untouched**.
+**Rollback Guarantee:** All earlier immutable tags (`v3.0`, `v4.0`, `v4`, `v5.0-rc1`, `v5.0`, `v5`, `v5.1`, `v6.0-rc1`, `v6.0-rc2`, `v6.0`) are **100% untouched**.
 
 ---
 
