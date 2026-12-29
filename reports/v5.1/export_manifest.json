@@ -1,0 +1,346 @@
+{
+  "model_name": "PaniniGraph-70M",
+  "arch_version": "v6",
+  "trainable_params": 87666248,
+  "temperatures": {
+    "unary": 0.8999999761581421,
+    "c3": 0.28275230526924133,
+    "rel": 1.0,
+    "samasa": 1.100000023841858
+  },
+  "artifacts": {
+    "fp16_pt": {
+      "path": "/home/samarth/AIExp/samskrit-ml/exports/paninigraph-70m/paninigraph_70m_fp16.pt",
+      "size_mb": 175.42,
+      "gpu_bf16_latency_ms": 5.68
+    },
+    "fp32_pt": {
+      "path": "/home/samarth/AIExp/samskrit-ml/exports/paninigraph-70m/paninigraph_70m_fp32.pt",
+      "size_mb": 350.77
+    },
+    "fp32_onnx": {
+      "path": "/home/samarth/AIExp/samskrit-ml/exports/paninigraph-70m/paninigraph_70m_fp32.onnx",
+      "size_mb": 286.91,
+      "cpu_latency_ms": 8.92,
+      "max_abs_diff": 1e-05
+    },
+    "int8_onnx": {
+      "path": "/home/samarth/AIExp/samskrit-ml/exports/paninigraph-70m/paninigraph_70m_int8.onnx",
+      "size_mb": 86.73,
+      "quant_ops": "MatMul+Gemm+Gather",
+      "cpu_latency_ms": 5.78,
+      "max_abs_diff": 1.44515
+    },
+    "web_int8_onnx": {
+      "path": "/home/samarth/AIExp/samskrit-ml/exports/paninigraph-70m/paninigraph_70m_web_int8.onnx",
+      "size_mb": 109.12,
+      "quant_ops": "MatMul+Gemm",
+      "cpu_latency_ms": 5.31,
+      "max_abs_diff": 0.43019
+    },
+    "samasa_fp32_onnx": {
+      "path": "/home/samarth/AIExp/samskrit-ml/exports/paninigraph-70m/paninigraph_70m_samasa_fp32.onnx",
+      "size_mb": 89.48,
+      "cpu_latency_ms": 0.8,
+      "max_abs_diff": 0.0
+    },
+    "samasa_int8_onnx": {
+      "path": "/home/samarth/AIExp/samskrit-ml/exports/paninigraph-70m/paninigraph_70m_samasa_int8.onnx",
+      "size_mb": 22.69,
+      "quant_ops": "MatMul+Gemm+Gather",
+      "cpu_latency_ms": 0.81,
+      "max_abs_diff": 0.22601
+    },
+    "samasa_web_int8_onnx": {
+      "path": "/home/samarth/AIExp/samskrit-ml/exports/paninigraph-70m/paninigraph_70m_samasa_web_int8.onnx",
+      "size_mb": 41.19,
+      "quant_ops": "MatMul+Gemm",
+      "cpu_latency_ms": 0.82,
+      "max_abs_diff": 0.14575
+    },
+    "amarakosha_ontology": {
+      "path": "/home/samarth/AIExp/samskrit-ml/exports/paninigraph-70m/amarakosha_ontology.json",
+      "size_mb": 0.419
+    }
+  },
+  "int8_eval_gate": {
+    "scores": {
+      "val": {
+        "split": "val",
+        "backend": "onnx_int8_dual",
+        "sentences": 9326,
+        "panini_invariant_violation_pct": 0.0,
+        "unary_acc_pct": 98.39,
+        "unary_ambiguous_acc_pct": 97.37,
+        "dag_uas_f1_pct": 82.48,
+        "dag_las_f1_pct": 77.23,
+        "samasa_macro_acc_pct": 83.31,
+        "samasa_full_f1_pct": 78.01,
+        "samasa_total": 5094,
+        "worst_class_ii_amb_acc_pct": 66.03,
+        "mean_class_ii_amb_acc_pct": 80.2,
+        "class_iii_top2_recall_pct": 99.95,
+        "class_iii_ece": 0.01,
+        "overall_ece": 0.0034
+      },
+      "test": {
+        "split": "test",
+        "backend": "onnx_int8_dual",
+        "sentences": 10155,
+        "panini_invariant_violation_pct": 0.0,
+        "unary_acc_pct": 98.72,
+        "unary_ambiguous_acc_pct": 97.86,
+        "dag_uas_f1_pct": 83.64,
+        "dag_las_f1_pct": 78.84,
+        "samasa_macro_acc_pct": 83.36,
+        "samasa_full_f1_pct": 78.23,
+        "samasa_total": 6852,
+        "worst_class_ii_amb_acc_pct": 70.0,
+        "mean_class_ii_amb_acc_pct": 81.64,
+        "class_iii_top2_recall_pct": 100.0,
+        "class_iii_ece": 0.0201,
+        "overall_ece": 0.0056
+      },
+      "ood_shloka": {
+        "split": "ood_shloka",
+        "backend": "onnx_int8_dual",
+        "sentences": 893,
+        "panini_invariant_violation_pct": 0.0,
+        "unary_acc_pct": 97.88,
+        "unary_ambiguous_acc_pct": 95.08,
+        "dag_uas_f1_pct": 65.11,
+        "dag_las_f1_pct": 55.57,
+        "samasa_macro_acc_pct": 72.28,
+        "samasa_full_f1_pct": 65.28,
+        "samasa_total": 985,
+        "worst_class_ii_amb_acc_pct": 52.38,
+        "mean_class_ii_amb_acc_pct": 57.37,
+        "class_iii_top2_recall_pct": 100.0,
+        "class_iii_ece": 0.0169,
+        "overall_ece": 0.0169
+      },
+      "ood_shastra": {
+        "split": "ood_shastra",
+        "backend": "onnx_int8_dual",
+        "sentences": 894,
+        "panini_invariant_violation_pct": 0.0,
+        "unary_acc_pct": 97.7,
+        "unary_ambiguous_acc_pct": 95.57,
+        "dag_uas_f1_pct": 63.71,
+        "dag_las_f1_pct": 56.73,
+        "samasa_macro_acc_pct": 74.37,
+        "samasa_full_f1_pct": 69.47,
+        "samasa_total": 1389,
+        "worst_class_ii_amb_acc_pct": 46.97,
+        "mean_class_ii_amb_acc_pct": 58.26,
+        "class_iii_top2_recall_pct": 100.0,
+        "class_iii_ece": 0.0219,
+        "overall_ece": 0.0219
+      },
+      "scrambled_multikriya_stress": {
+        "split": "scrambled_multikriya_stress",
+        "backend": "onnx_int8_dual",
+        "sentences": 600,
+        "panini_invariant_violation_pct": 0.0,
+        "unary_acc_pct": 98.58,
+        "unary_ambiguous_acc_pct": 97.89,
+        "dag_uas_f1_pct": 54.94,
+        "dag_las_f1_pct": 50.87,
+        "samasa_macro_acc_pct": 93.88,
+        "samasa_full_f1_pct": 93.88,
+        "samasa_total": 98,
+        "worst_class_ii_amb_acc_pct": 11.54,
+        "mean_class_ii_amb_acc_pct": 49.13,
+        "class_iii_top2_recall_pct": 100.0,
+        "class_iii_ece": 0.0046,
+        "overall_ece": 0.0046
+      },
+      "disjoint_vocab_eval": {
+        "split": "disjoint_vocab_eval",
+        "backend": "onnx_int8_dual",
+        "sentences": 1500,
+        "panini_invariant_violation_pct": 0.0,
+        "unary_acc_pct": 99.71,
+        "unary_ambiguous_acc_pct": 99.5,
+        "dag_uas_f1_pct": 97.78,
+        "dag_las_f1_pct": 96.49,
+        "samasa_macro_acc_pct": 0.0,
+        "samasa_full_f1_pct": 0.0,
+        "samasa_total": 0,
+        "worst_class_ii_amb_acc_pct": 90.3,
+        "mean_class_ii_amb_acc_pct": 97.22,
+        "class_iii_top2_recall_pct": 100.0,
+        "class_iii_ece": 0.0022,
+        "overall_ece": 0.0022
+      },
+      "disjoint_vocab_eval_scrambled": {
+        "split": "disjoint_vocab_eval_scrambled",
+        "backend": "onnx_int8_dual",
+        "sentences": 1500,
+        "panini_invariant_violation_pct": 0.0,
+        "unary_acc_pct": 99.78,
+        "unary_ambiguous_acc_pct": 99.61,
+        "dag_uas_f1_pct": 97.31,
+        "dag_las_f1_pct": 95.91,
+        "samasa_macro_acc_pct": 0.0,
+        "samasa_full_f1_pct": 0.0,
+        "samasa_total": 0,
+        "worst_class_ii_amb_acc_pct": 87.81,
+        "mean_class_ii_amb_acc_pct": 96.69,
+        "class_iii_top2_recall_pct": 100.0,
+        "class_iii_ece": 0.0023,
+        "overall_ece": 0.0023
+      }
+    },
+    "int8_vs_fp32_deltas": {
+      "val": {
+        "las_delta_pct": -0.13,
+        "samasa_delta_pct": 0.09,
+        "ece_delta": 0.0029,
+        "worst_c2_amb_delta_pct": -0.02,
+        "mean_c2_amb_delta_pct": -0.15,
+        "las_drop_within_0_50pct": true,
+        "ece_drift_within_0_005": true,
+        "c2_amb_parity_within_0_50pct": true
+      },
+      "test": {
+        "las_delta_pct": -0.09,
+        "samasa_delta_pct": -0.1,
+        "ece_delta": -0.0001,
+        "worst_c2_amb_delta_pct": -0.38,
+        "mean_c2_amb_delta_pct": -0.11,
+        "las_drop_within_0_50pct": true,
+        "ece_drift_within_0_005": true,
+        "c2_amb_parity_within_0_50pct": true
+      },
+      "ood_shloka": {
+        "las_delta_pct": -0.74,
+        "samasa_delta_pct": 0.2,
+        "ece_delta": 0.0015,
+        "worst_c2_amb_delta_pct": 9.52,
+        "mean_c2_amb_delta_pct": -0.24,
+        "las_drop_within_0_50pct": false,
+        "ece_drift_within_0_005": true,
+        "c2_amb_parity_within_0_50pct": false
+      },
+      "ood_shastra": {
+        "las_delta_pct": 0.14,
+        "samasa_delta_pct": 0.21,
+        "ece_delta": 0.0015,
+        "worst_c2_amb_delta_pct": 1.52,
+        "mean_c2_amb_delta_pct": 0.44,
+        "las_drop_within_0_50pct": true,
+        "ece_drift_within_0_005": true,
+        "c2_amb_parity_within_0_50pct": false
+      },
+      "scrambled_multikriya_stress": {
+        "las_delta_pct": -0.32,
+        "samasa_delta_pct": 0.0,
+        "ece_delta": -0.0006,
+        "worst_c2_amb_delta_pct": 0.0,
+        "mean_c2_amb_delta_pct": -0.15,
+        "las_drop_within_0_50pct": true,
+        "ece_drift_within_0_005": true,
+        "c2_amb_parity_within_0_50pct": true
+      },
+      "disjoint_vocab_eval": {
+        "las_delta_pct": 0.04,
+        "samasa_delta_pct": 0.0,
+        "ece_delta": -0.0003,
+        "worst_c2_amb_delta_pct": -0.25,
+        "mean_c2_amb_delta_pct": 0.03,
+        "las_drop_within_0_50pct": true,
+        "ece_drift_within_0_005": true,
+        "c2_amb_parity_within_0_50pct": true
+      },
+      "disjoint_vocab_eval_scrambled": {
+        "las_delta_pct": -0.02,
+        "samasa_delta_pct": 0.0,
+        "ece_delta": 0.0003,
+        "worst_c2_amb_delta_pct": -0.37,
+        "mean_c2_amb_delta_pct": -0.03,
+        "las_drop_within_0_50pct": true,
+        "ece_drift_within_0_005": true,
+        "c2_amb_parity_within_0_50pct": true
+      }
+    }
+  },
+  "label_maps": {
+    "edge_labels": [
+      "NO_EDGE",
+      "KARTA",
+      "PRAYOJAKA_KARTA",
+      "PRAYOJYA_KARTA",
+      "KARMA",
+      "PRADHANA_KARMA",
+      "GAUNA_KARMA",
+      "KARANA",
+      "SAMPRADANA",
+      "APADANA",
+      "ADHIKARANA_AUPASHLESHIKA",
+      "ADHIKARANA_VAISHAYIKA",
+      "ADHIKARANA_ABHIVYAPAKA",
+      "SHESHA_SHASHTHI_SVASVAMI",
+      "SHESHA_SHASHTHI_AVAYAVA",
+      "SHESHA_SHASHTHI_JANYAJANAKA",
+      "SHESHA_SHASHTHI_VIKARA",
+      "SHESHA_SHASHTHI_OTHER",
+      "UPAPADA_VIBHAKTI",
+      "HETU",
+      "TADARTHYA_PRAYOJANA",
+      "KRIYA_VISHESHANA",
+      "ATYANTASAMYOGA_KALA_ADHVA",
+      "APAVARGA",
+      "SAHAYUKTA",
+      "ANGAVIKARA",
+      "ITTHAMBHUTA_LAKSHANA",
+      "NIRDHARANA",
+      "ANADARA",
+      "SATI_SAPTAMI_FRAME",
+      "NIMITTA",
+      "KRIYA_SUBORDINATION_PURVAKALA",
+      "KRIYA_SUBORDINATION_HETU_TUMUN",
+      "KRIYA_SUBORDINATION_SAMAKALA",
+      "NEGATION_PRASAJYA",
+      "NEGATION_PARYUDASA",
+      "PARTICLE_FOCUS",
+      "COORDINATION_CA_VA",
+      "QUOTATION_ITI",
+      "VISHESHANA_ATTRIBUTIVE",
+      "VIDHEYA_VISHESHANA",
+      "VIDHEYA_KARMA",
+      "APPOSITION",
+      "SAMANADHIKARANA_SHARED_ENTITY"
+    ],
+    "samasa_macro": [
+      "AVYAYIBHAVA",
+      "TATPURUSHA_VIBHAKTI",
+      "KARMADHARAYA",
+      "DVIGU",
+      "UPAPADA_TATPURUSHA",
+      "MADHYAMAPADALOPI",
+      "NAN_TATPURUSHA",
+      "PRADI_TATPURUSHA",
+      "BAHUVRIHI",
+      "DVANDVA_ITARETARA",
+      "DVANDVA_SAMAHARA",
+      "EKASHESHA"
+    ],
+    "samasa_case": [
+      "V1_SAMANADHIKARANA",
+      "V2",
+      "V3",
+      "V4",
+      "V5",
+      "V6",
+      "V7",
+      "AVYAYA_SENSE"
+    ],
+    "adhyahara": [
+      "NONE",
+      "DROPPED_KARTA",
+      "DROPPED_KARMA",
+      "DROPPED_COPULA"
+    ]
+  }
+}

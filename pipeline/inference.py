@@ -144,18 +144,23 @@ def featurize_vakya_record(
                 vf = sub.get("vritti_flags") or {}
                 ks = sub.get("kridanta_spec") or {}
                 dhatu_id[0, ti, ki] = d_vocab.get(ks.get("dhatu_id", ""), 0) if ks else 0
-                prat_id[0, ti, ki] = p_vocab.get(sub.get("pratipadika_id", ""), 1)
+                pid = sub.get("pratipadika_id", "")
+                stem = pid.split(":")[1] if pid.startswith("PRAT:") and len(pid.split(":")) >= 2 else (sub.get("pratipadika_slp1") or "")
+                prat_id[0, ti, ki] = p_vocab.get(pid) or p_vocab.get(f"PRAT:{stem}:1", 1)
                 ont_cls = sub.get("ontology_classes") or []
                 for o in ont_cls:
                     if o in ONTOLOGY_TO_ID:
                         ontology_mh[0, ti, ki, ONTOLOGY_TO_ID[o]] = 1.0
-                if ontology_map and (not ont_cls or ont_cls == ["O13_ABSTRACT_VALUE_GOAL"]):
-                    pid = sub.get("pratipadika_id", "")
-                    stem = pid.split(":")[1] if pid.startswith("PRAT:") and len(pid.split(":")) >= 2 else (sub.get("pratipadika_slp1") or "")
-                    mapped = ontology_map.get(stem, ())
+                # v5.1/v6 Pillar 1 Rule 3: NEVER overwrite a caller-supplied specific ontology!
+                # Only backfill from Primary-Sense amarakosha_ontology.json when caller ontology
+                # is empty or a generic default (O9_SUBSTANCE_DRAVYA / O13_ABSTRACT_VALUE_GOAL).
+                is_generic_default = (not ont_cls) or (
+                    len(ont_cls) == 1 and ont_cls[0] in ("O13_ABSTRACT_VALUE_GOAL", "O9_SUBSTANCE_DRAVYA")
+                )
+                if ontology_map and is_generic_default:
+                    mapped = ontology_map.get(stem) or ontology_map.get(canonicalize_slp1_surface(stem)) or ()
                     if mapped:
-                        if ont_cls == ["O13_ABSTRACT_VALUE_GOAL"]:
-                            ontology_mh[0, ti, ki, :] = 0.0
+                        ontology_mh[0, ti, ki, :] = 0.0
                         resolved_names = []
                         for oidx in mapped:
                             if 0 <= oidx < len(ONTOLOGY_LIST):
@@ -179,20 +184,35 @@ def featurize_vakya_record(
                 vacana[0, ti, ki] = min(4, max(0, int(sub.get("pada_vacana", 1))))
                 krt_class[0, ti, ki] = KRT_CLASS_TO_ID.get(ks.get("kridanta_class", "<NA>"), 0) if ks else 0
 
-        # Optional pre-split compound components for Samasa CKY v3 decoding
+        # Optional pre-split compound components for Samasa CKY v3/v6 decoding
         leaves = tok.get("compound_split_slp1") or []
         if len(leaves) >= 2:
             leaves = leaves[:MAX_COMPS]
             sam_b.append(0)
             sam_t.append(ti)
             c_prats, c_onts, c_flags = [], [], []
+            tok_sub0 = (tok["candidates"][0].get("subanta") or {}) if tok.get("candidates") else {}
+            tok_linga = tok_sub0.get("pada_linga", "")
+            tok_vacana = int(tok_sub0.get("pada_vacana", 0) or 0)
             for li, lf in enumerate(leaves):
                 is_final = (li == len(leaves) - 1)
+                is_first = (li == 0)
                 c_prats.append(p_vocab.get(f"PRAT:{lf}:1", 1))
-                c_onts.append([])
-                is_avy = 1.0 if lf in ("a", "an", "na", "sa", "su", "dus", "upa", "prati", "yaTA", "anu") else 0.0
-                is_krd = 1.0 if lf in ("sTa", "ga", "gata", "kAra", "kara", "ja", "da", "jYa", "vid", "pAla", "Dara", "hara") else 0.0
-                c_flags.append([is_avy, is_krd, 0.0, 1.0 if is_final else 0.0, 0.0, 0.25])
+                c_ont_ids = list(ontology_map.get(lf, []))[:2] if ontology_map else []
+                c_onts.append(c_ont_ids)
+                is_avy = 1.0 if lf in ("a", "an", "na", "sa", "su", "dus", "dur", "niH", "nir", "upa", "prati", "yaTA", "anu", "aDi", "ati", "ku") else 0.0
+                is_krd = 1.0 if (
+                    lf in ("sTa", "ga", "gata", "kAra", "kara", "ja", "da", "jYa", "vid", "pAla", "Dara", "hara", "BAj", "BUta", "kfta", "hata", "pa", "ha", "han", "BU", "kft", "Bft", "vit", "dfS", "yuj", "sAd", "mAtra")
+                    or (len(lf) >= 4 and lf.endswith(("kAra", "kara", "pAla", "Dara", "hara", "hAra", "gata", "BUta", "kfta", "jYa", "sTa", "dAyin", "kArin", "cAra", "cara", "vAda", "vAha", "nASa", "prada", "Bft", "kft", "Gna", "BAj", "vida", "vit")))
+                ) else 0.0
+                if is_final:
+                    flag4 = 0.5
+                elif is_first:
+                    flag4 = 1.0 if tok_vacana == 2 else (0.5 if tok_vacana == 3 else 0.0)
+                else:
+                    flag4 = 0.0
+                lin_v = LINGA_USED_TO_ID.get(tok_linga, 1) / 4.0 if (is_final and tok_linga) else 0.25
+                c_flags.append([is_avy, is_krd, 0.0, 1.0 if is_final else 0.0, flag4, lin_v])
             sam_prats.append(c_prats)
             sam_onts.append(c_onts)
             sam_flags.append(c_flags)
@@ -221,6 +241,9 @@ def featurize_vakya_record(
             ml = len(sam_prats[si])
             cp_t[si, :ml] = torch.tensor(sam_prats[si], dtype=torch.long)
             for mi in range(ml):
+                for oi in sam_onts[si][mi]:
+                    if 0 <= oi < len(ONTOLOGY_LIST):
+                        co_t[si, mi, oi] = 1.0
                 cf_t[si, mi] = torch.tensor(sam_flags[si][mi], dtype=torch.float32)
             cc_t[si, :ml] = torch.tensor(sam_chars[si], dtype=torch.long)
             cm_t[si, :ml] = True
@@ -297,14 +320,17 @@ class PaniniGraphPipeline:
                 sd = ck["model"]
             if "arch_version" in ck:
                 arch_v = ck["arch_version"]
+            elif "e_prat_proj.weight" in sd:
+                arch_v = "v6"
             elif "pair_arc_bias.weight" in sd:
                 arch_v = "v5" if sd["pair_arc_bias.weight"].shape[-1] >= 16 else "v4"
             elif "token_norm.weight" in sd:
                 arch_v = "v3"
             else:
                 arch_v = "v2"
-            mrp = (sd["rel_pos_bias.weight"].shape[0] - 1) // 2 if "rel_pos_bias.weight" in sd else (32 if arch_v == "v5" else 24)
-            self.model = PaniniGraph70M(num_dhatus=2500, num_prats=25000, arch_version=arch_v, max_rel_pos=mrp)
+            mrp = (sd["rel_pos_bias.weight"].shape[0] - 1) // 2 if "rel_pos_bias.weight" in sd else (32 if arch_v in ("v5", "v6") else 24)
+            np_v = int(sd["e_prat.weight"].shape[0]) if "e_prat.weight" in sd else len(self.p_vocab)
+            self.model = PaniniGraph70M(num_dhatus=2500, num_prats=np_v, arch_version=arch_v, max_rel_pos=mrp)
             self.model.load_state_dict(sd)
             self.model.to(self.device).eval()
             self.decoder = PaninianConstraintDecoder(

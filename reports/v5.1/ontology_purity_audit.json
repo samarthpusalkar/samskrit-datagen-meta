@@ -1,0 +1,40 @@
+{
+  "gate": "G2_ONTOLOGY_PURITY",
+  "status": "PASS",
+  "ontology_path": "/home/samarth/AIExp/samskrit-ml/exports/paninigraph-70m/amarakosha_ontology.json",
+  "total_stems_in_table": 28044,
+  "avg_tags_per_stem": 1.189,
+  "max_tags_per_stem": 2,
+  "stems_with_gt2_tags": 0,
+  "stems_with_gt3_tags": 0,
+  "prat_meta_gt3_tags": 0,
+  "canonical_audit_total": 262,
+  "canonical_audit_passed": 262,
+  "canonical_audit_pass_pct": 100.0,
+  "global_checks": {
+    "n_stems_ge_20000": true,
+    "avg_tags_le_1_60": true,
+    "max_tags_le_3": true,
+    "all_14_classes_populated": true,
+    "canonical_stems_count_ge_200": true,
+    "canonical_stems_100pct_pass": true,
+    "prat_meta_zero_gt3_tags": true
+  },
+  "class_distribution": {
+    "O10_QUALITY_GUNA": 5557,
+    "O11_ACTION_BHAVA": 2916,
+    "O12_KNOWLEDGE_SPEECH": 1279,
+    "O13_ABSTRACT_VALUE_GOAL": 2583,
+    "O14_NUMBER_MEASURE": 1713,
+    "O1_HUMAN_DEVA": 4472,
+    "O2_ANIMAL_PRANI": 2279,
+    "O3_PLANT_NATURAL": 2420,
+    "O4_BODY_PART": 1733,
+    "O5_TOOL_WEAPON_ARTIFACT": 1613,
+    "O6_PLACE_SPACE": 2806,
+    "O7_TIME_KALA": 888,
+    "O8_PATH_ADHVA": 151,
+    "O9_SUBSTANCE_DRAVYA": 2942
+  },
+  "failures": []
+}

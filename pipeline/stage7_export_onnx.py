@@ -442,6 +442,7 @@ def main():
     ap.add_argument("--checkpoint", type=str, required=True)
     ap.add_argument("--out-dir", type=str, default=str(EXPORT_DIR))
     ap.add_argument("--eval-int8-splits", nargs="*", default=[])
+    ap.add_argument("--eval-web-int8", action="store_true", help="Also run full Dual Web-INT8 ONNX eval gate across --eval-int8-splits")
     ap.add_argument("--fp32-scorecard", type=str, default=None)
     args = ap.parse_args()
 
@@ -452,14 +453,17 @@ def main():
     sd = ck["model"]
     if "arch_version" in ck:
         arch_v = ck["arch_version"]
+    elif "e_prat_proj.weight" in sd:
+        arch_v = "v6"
     elif "pair_arc_bias.weight" in sd:
         arch_v = "v5" if sd["pair_arc_bias.weight"].shape[-1] >= 16 else "v4"
     elif "token_norm.weight" in sd:
         arch_v = "v3"
     else:
         arch_v = "v2"
-    mrp = (sd["rel_pos_bias.weight"].shape[0] - 1) // 2 if "rel_pos_bias.weight" in sd else (32 if arch_v == "v5" else 24)
-    model = PaniniGraph70M(num_dhatus=2500, num_prats=25000, arch_version=arch_v, max_rel_pos=mrp)
+    mrp = (sd["rel_pos_bias.weight"].shape[0] - 1) // 2 if "rel_pos_bias.weight" in sd else (32 if arch_v in ("v5", "v6") else 24)
+    np_v = int(sd["e_prat.weight"].shape[0]) if "e_prat.weight" in sd else 25000
+    model = PaniniGraph70M(num_dhatus=2500, num_prats=np_v, arch_version=arch_v, max_rel_pos=mrp)
     model.load_state_dict(sd)
     model.eval()
     n_params = model.count_parameters()
@@ -469,7 +473,7 @@ def main():
         "rel": float(model.temp_rel.item()),
         "samasa": float(model.temp_samasa.item()),
     }
-    print(f"Loaded checkpoint {args.checkpoint} ({arch_v}, {n_params:,} params, temps={temps})", flush=True)
+    print(f"Loaded checkpoint {args.checkpoint} ({arch_v}, num_prats={np_v}, {n_params:,} params, temps={temps})", flush=True)
 
     # 1. Export FP16 & FP32 PyTorch Checkpoints
     fp16_state = {k: (v.half() if v.is_floating_point() else v) for k, v in model.state_dict().items()}
@@ -634,7 +638,43 @@ def main():
                 f"INV_VIOL={m['panini_invariant_violation_pct']}%{delta_str}",
                 flush=True,
             )
-        atomic_write_json(out_dir / "int8_eval_scorecard.json", {"int8_onnx_dual": int8_eval, "int8_vs_fp32_deltas": int8_vs_fp32_deltas})
+        web_eval = {}
+        web_deltas = {}
+        if args.eval_web_int8:
+            w_main = ort.InferenceSession(str(web_int8_onnx), providers=["CPUExecutionProvider"])
+            w_sam = ort.InferenceSession(str(sam_web_int8_onnx), providers=["CPUExecutionProvider"])
+            for sp in args.eval_int8_splits:
+                t_ev = time.time()
+                m = evaluate_split_onnx_dual(w_main, w_sam, temps, sp, d_vocab, p_vocab, batch_size=16)
+                m["backend"] = "onnx_web_int8_dual"
+                web_eval[sp] = m
+                d_str = ""
+                if sp in fp32_sc:
+                    f_m = fp32_sc[sp]
+                    d_las = round(m["dag_las_f1_pct"] - f_m["dag_las_f1_pct"], 3)
+                    d_sam = round(m["samasa_full_f1_pct"] - f_m["samasa_full_f1_pct"], 3)
+                    d_ece = round(m["class_iii_ece"] - f_m["class_iii_ece"], 4)
+                    d_c2w = round(m["worst_class_ii_amb_acc_pct"] - f_m["worst_class_ii_amb_acc_pct"], 3)
+                    d_c2m = round(m["mean_class_ii_amb_acc_pct"] - f_m["mean_class_ii_amb_acc_pct"], 3)
+                    web_deltas[sp] = {
+                        "las_delta_pct": d_las, "samasa_delta_pct": d_sam, "ece_delta": d_ece,
+                        "worst_c2_amb_delta_pct": d_c2w, "mean_c2_amb_delta_pct": d_c2m,
+                        "las_drop_within_0_50pct": (d_las >= -0.50),
+                        "ece_drift_within_0_005": (abs(d_ece) <= 0.005),
+                        "c2_amb_parity_within_0_50pct": (abs(d_c2w) <= 0.50 and abs(d_c2m) <= 0.50),
+                    }
+                    d_str = f" | dLAS={d_las:+.2f}% dSam={d_sam:+.2f}% dC2w={d_c2w:+.2f}% dECE={d_ece:+.4f}"
+                print(
+                    f"  [WEB-INT8-ONNX-DUAL {sp}] ({time.time()-t_ev:.1f}s) unary={m['unary_acc_pct']}% | "
+                    f"UAS={m['dag_uas_f1_pct']}% LAS={m['dag_las_f1_pct']}% | "
+                    f"Samasa={m['samasa_full_f1_pct']}% | INV_VIOL={m['panini_invariant_violation_pct']}%{d_str}",
+                    flush=True,
+                )
+        sc_payload = {"int8_onnx_dual": int8_eval, "int8_vs_fp32_deltas": int8_vs_fp32_deltas}
+        if web_eval:
+            sc_payload["web_int8_onnx_dual"] = web_eval
+            sc_payload["web_int8_vs_fp32_deltas"] = web_deltas
+        atomic_write_json(out_dir / "int8_eval_scorecard.json", sc_payload)
 
     manifest = {
         "model_name": "PaniniGraph-70M",

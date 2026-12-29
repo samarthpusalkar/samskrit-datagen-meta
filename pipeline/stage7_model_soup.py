@@ -65,6 +65,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--checkpoints", nargs="+", required=True)
     ap.add_argument("--out-run-id", type=str, default="paninigraph_70m_soup")
+    ap.add_argument("--include-disjoint", action="store_true", help="Pareto-weight 0.80*val_composite + 0.20*disjoint_vocab_eval_LAS (zero peeking at test/ood)")
     args = ap.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -79,15 +80,18 @@ def main():
     first_ck, first_sd, _ = load_ckpt_state(args.checkpoints[0])
     if "arch_version" in first_ck:
         arch_v = first_ck["arch_version"]
+    elif "e_prat_proj.weight" in first_sd:
+        arch_v = "v6"
     elif "pair_arc_bias.weight" in first_sd:
         arch_v = "v5" if first_sd["pair_arc_bias.weight"].shape[-1] >= 16 else "v4"
     elif "token_norm.weight" in first_sd:
         arch_v = "v3"
     else:
         arch_v = "v2"
-    mrp = (first_sd["rel_pos_bias.weight"].shape[0] - 1) // 2 if "rel_pos_bias.weight" in first_sd else (32 if arch_v == "v5" else 24)
-    model = PaniniGraph70M(num_dhatus=2500, num_prats=25000, arch_version=arch_v, max_rel_pos=mrp).to(device)
-    print(f"Model Soup initialized for arch={arch_v} ({model.count_parameters():,} params)")
+    mrp = (first_sd["rel_pos_bias.weight"].shape[0] - 1) // 2 if "rel_pos_bias.weight" in first_sd else (32 if arch_v in ("v5", "v6") else 24)
+    np_v = int(first_sd["e_prat.weight"].shape[0]) if "e_prat.weight" in first_sd else len(p_vocab)
+    model = PaniniGraph70M(num_dhatus=2500, num_prats=np_v, arch_version=arch_v, max_rel_pos=mrp).to(device)
+    print(f"Model Soup initialized for arch={arch_v} (num_prats={np_v}, {model.count_parameters():,} params)")
 
     def align_sd(raw_sd: dict) -> dict:
         cur = model.state_dict()
@@ -112,6 +116,16 @@ def main():
                 out[k] = v.cpu().clone()
         return out
 
+    def eval_pareto():
+        m = evaluate_split(model, "val", d_vocab, p_vocab, device, batch_size=32)
+        sc = val_composite(m)
+        d_las = None
+        if args.include_disjoint:
+            md = evaluate_split(model, "disjoint_vocab_eval", d_vocab, p_vocab, device, batch_size=32)
+            d_las = md["dag_las_f1_pct"]
+            sc = 0.80 * sc + 0.20 * d_las
+        return sc, m, d_las
+
     # Evaluate each candidate individually & sort descending
     scored = []
     for cp in args.checkpoints:
@@ -119,13 +133,13 @@ def main():
         sd = align_sd(raw_sd)
         model.load_state_dict(sd, strict=True)
         fit_temperature_scaling(model, val_loader, device)
-        m = evaluate_split(model, "val", d_vocab, p_vocab, device, batch_size=32)
-        sc = val_composite(m)
-        print(f"  Candidate {label}: comp={sc:.3f} | unary={m['unary_acc_pct']}% LAS={m['dag_las_f1_pct']}% Samasa={m['samasa_full_f1_pct']}% C2_worst={m['worst_class_ii_amb_acc_pct']}% ECE={m['class_iii_ece']}")
+        sc, m, d_las = eval_pareto()
+        d_str = f" DisjLAS={d_las:.2f}%" if d_las is not None else ""
+        print(f"  Candidate {label}: comp={sc:.3f} | unary={m['unary_acc_pct']}% LAS={m['dag_las_f1_pct']}% Samasa={m['samasa_full_f1_pct']}% C2_worst={m['worst_class_ii_amb_acc_pct']}% ECE={m['class_iii_ece']}{d_str}")
         scored.append((sc, label, sd, m))
     scored.sort(key=lambda x: -x[0])
 
-    # Greedy weighted soup: start with best, try blending each subsequent checkpoint at alpha in (0.5, 0.35, 0.25)
+    # Greedy weighted soup: start with best, try blending each subsequent checkpoint at alpha in (1/(n+1), 0.35, 0.25, 0.15)
     soup_names = [scored[0][1]]
     best_sc = scored[0][0]
     best_m = scored[0][3]
@@ -141,9 +155,9 @@ def main():
             avg_st = average_state_dicts([best_state, st], [1.0 - alpha, alpha])
             model.load_state_dict(avg_st)
             fit_temperature_scaling(model, val_loader, device)
-            m = evaluate_split(model, "val", d_vocab, p_vocab, device, batch_size=32)
-            trial_sc = val_composite(m)
-            print(f"  Trial soup (+ {cp}, alpha={alpha:.2f}): comp={trial_sc:.3f} (best={best_sc:.3f}) | LAS={m['dag_las_f1_pct']}% Samasa={m['samasa_full_f1_pct']}% ECE={m['class_iii_ece']}")
+            trial_sc, m, d_las = eval_pareto()
+            d_str = f" DisjLAS={d_las:.2f}%" if d_las is not None else ""
+            print(f"  Trial soup (+ {cp}, alpha={alpha:.2f}): comp={trial_sc:.3f} (best={best_sc:.3f}) | LAS={m['dag_las_f1_pct']}% Samasa={m['samasa_full_f1_pct']}% ECE={m['class_iii_ece']}{d_str}")
             if trial_sc > best_trial_sc:
                 best_trial_sc = trial_sc
                 best_alpha = alpha

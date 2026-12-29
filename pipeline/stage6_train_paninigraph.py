@@ -130,35 +130,229 @@ def build_or_load_vocabs() -> Tuple[Dict[str, int], Dict[str, int]]:
     return d_vocab, p_vocab
 
 
+PURVAPADA_STEM_NORM = {
+    "rAja": "rAjan", "mahA": "mahat", "mano": "manas", "puro": "puras",
+    "tamo": "tamas", "yaSo": "yaSas", "tejo": "tejas", "Siro": "Siras",
+    "payo": "payas", "vayo": "vayas", "tapo": "tapas", "nabho": "nabhas",
+    "aDo": "aDas", "pitr": "pitf", "mAtr": "mAtf", "BrAtr": "BrAtf",
+    "dvi": "dvi", "tri": "tri", "catur": "catur", "paYca": "paYcan",
+    "zaq": "zaz", "zaw": "zaz", "sapta": "saptan", "azwa": "azwan",
+    "nava": "navan", "daSa": "daSan",
+}
+SAMASA_AVY_PREFIXES = {
+    "a", "an", "na", "sa", "su", "dus", "dur", "duH", "niH", "nir", "nis",
+    "yaTA", "prati", "anu", "upa", "aDi", "ati", "ku", "pra", "vi", "sam", "apa", "ava", "pari",
+}
+SAMASA_UPAPADA_STEMS = {
+    "sTa", "ga", "gata", "kAra", "kara", "ja", "da", "jYa", "vid", "pAla",
+    "Dara", "hara", "BAj", "avagAhin", "avagAhI", "BUta", "kfta", "hata",
+    "dAyin", "kArin", "vAdin", "cArin", "yAyin", "vAsin", "jIvin", "kft", "han", "pa",
+}
+
+
+def lookup_prat_id(p_vocab: Dict[str, int], pid_str: str, stem: str = "") -> int:
+    if pid_str in p_vocab:
+        return p_vocab[pid_str]
+    if not stem and pid_str.startswith("PRAT:"):
+        parts = pid_str.split(":")
+        if len(parts) >= 2:
+            stem = parts[1]
+    if stem:
+        alt = f"PRAT:{stem}:1"
+        if alt in p_vocab:
+            return p_vocab[alt]
+        norm = PURVAPADA_STEM_NORM.get(stem)
+        if norm and f"PRAT:{norm}:1" in p_vocab:
+            return p_vocab[f"PRAT:{norm}:1"]
+    return 1
+
+
+_SURFACE_LEMMA_CACHE: Dict[str, int] = {}
+_INFLECT_SUFS = (
+    "ena", "eRa", "asya", "AnAm", "eByaH", "ezu", "Aya", "At",
+    "Am", "An", "AH", "aH", "am", "aM", "e", "O", "H", "M", "m",
+)
+_INFLECT_A_SUFS = {
+    "ena", "eRa", "asya", "AnAm", "eByaH", "ezu", "Aya", "At",
+    "Am", "An", "AH", "aH", "am", "aM", "e", "O",
+}
+
+
+def smart_lookup_prat_id(
+    p_vocab: Dict[str, int],
+    pid_str: str,
+    stem_raw: str,
+    surface: str,
+    engine: Optional[PaniniEngine] = None,
+) -> int:
+    """
+    Canonical stem lookup with Vidyut Kosha lemmatization + compound uttarapada fallback.
+    Fixes STBC inflected pratipadika_ids (e.g., PRAT:sarvAm:1 -> PRAT:sarva:1, PRAT:guruH:1 -> PRAT:guru:1,
+    mArgadarSakaH -> PRAT:darSaka:1) so they hit DCS-pretrained embeddings instead of <UNK>!
+    """
+    st = stem_raw or (pid_str.split(":")[1] if pid_str.startswith("PRAT:") and len(pid_str.split(":")) >= 2 else "")
+    if st and st != surface:
+        r = lookup_prat_id(p_vocab, pid_str, st)
+        if r > 1:
+            return r
+    if surface and engine is not None:
+        cached = _SURFACE_LEMMA_CACHE.get(surface)
+        if cached is None:
+            best = 1
+            for c in engine.get_candidates(surface, max_cands=4):
+                if c["pada_kind"] == "SUBANTA" and c.get("subanta"):
+                    r = lookup_prat_id(p_vocab, c["subanta"].get("pratipadika_id", ""), "")
+                    if r > 1:
+                        best = r
+                        break
+            if len(_SURFACE_LEMMA_CACHE) < 300000:
+                _SURFACE_LEMMA_CACHE[surface] = best
+            cached = best
+        if cached > 1:
+            return cached
+    r = lookup_prat_id(p_vocab, pid_str, st)
+    if r > 1:
+        return r
+    base = surface or st
+    for suf in _INFLECT_SUFS:
+        if len(base) > len(suf) + 3 and base.endswith(suf):
+            cand_b = base[:-len(suf)] + ("a" if suf in _INFLECT_A_SUFS else "")
+            r = lookup_prat_id(p_vocab, "", cand_b)
+            if r > 1:
+                return r
+            for cut in range(1, max(1, len(cand_b) - 2)):
+                tail = cand_b[cut:]
+                if f"PRAT:{tail}:1" in p_vocab:
+                    return p_vocab[f"PRAT:{tail}:1"]
+            break
+    return 1
+
+
+_VIB_REPAIR_CACHE: Dict[str, Optional[int]] = {}
+_TIME_LOC_AVY = {
+    "tadA", "yadA", "kadA", "sadA", "aDunA", "idAnIm", "adya", "SvaH", "hyaH",
+    "atra", "tatra", "yatra", "kutra", "sarvatra", "anyatra", "ekatra",
+    "itaH", "tataH", "yataH", "kutaH", "evam", "taTA", "yaTA", "kaTam",
+    "purA", "paScAt", "anantaram", "tAvat", "yAvat", "sAmpratam",
+}
+
+
+def repair_corrupted_vib6(surface: str, raw_vib: int, engine: Optional[PaniniEngine]) -> int:
+    """
+    Conservative Vidyut-verified repair for legacy STBC default vib=6 corruption
+    (e.g., asmin/prasaNge/mastake/alini tagged vib=6 instead of V7, -ena tagged vib=6 instead of V3,
+    tadA/aDunA tagged vib=6 instead of V0). Never alters valid V6 forms!
+    """
+    if raw_vib != 6 or not surface:
+        return raw_vib
+    if surface in _TIME_LOC_AVY:
+        return 0
+    if surface in _VIB_REPAIR_CACHE:
+        rep = _VIB_REPAIR_CACHE[surface]
+        return rep if rep is not None else raw_vib
+
+    rep: Optional[int] = None
+    if engine is not None:
+        vc = engine.get_candidates(surface, max_cands=8)
+        v_vibs = {int((c.get("subanta") or {}).get("pada_vibhakti", -1)) for c in vc if c["pada_kind"] == "SUBANTA"}
+        if 6 in v_vibs:
+            rep = None  # Genuine V6 form according to Vidyut Kosha -> NEVER touch!
+        elif v_vibs:
+            if 7 in v_vibs and (surface in ("asmin", "tasmin", "yasmin", "kasmin") or surface.endswith(("e", "ezu", "su", "zu", "ini", "O", "AyAm", "yAm"))):
+                rep = 7
+            elif 3 in v_vibs and surface.endswith(("ena", "eRa", "BiH", "EH", "ayA")):
+                rep = 3
+            elif len(v_vibs) == 1:
+                only_v = next(iter(v_vibs))
+                if only_v in (0, 3, 5, 7):
+                    rep = only_v
+    if rep is None:
+        # Unambiguous Sanskrit compound/inflection endings that CANNOT be V6 Genitive
+        if surface.endswith(("ena", "eRa")) and len(surface) >= 5:
+            rep = 3
+        elif surface.endswith(("ezu", "Asu", "izu", "uzu")) and len(surface) >= 4:
+            rep = 7
+        elif surface in ("asmin", "tasmin", "yasmin", "kasmin"):
+            rep = 7
+    if len(_VIB_REPAIR_CACHE) < 300000:
+        _VIB_REPAIR_CACHE[surface] = rep
+    return rep if rep is not None else raw_vib
+
+
+_CLEAN_ONT_MAP: Optional[Dict[str, List[int]]] = None
+
+
+def _get_clean_ont_map() -> Dict[str, List[int]]:
+    """Loads Gate G2 Primary-Sense amarakosha_ontology.json once so train, locked evals, and live inference share identical clean 1-2 tag ontologies."""
+    global _CLEAN_ONT_MAP
+    if _CLEAN_ONT_MAP is not None:
+        return _CLEAN_ONT_MAP
+    _CLEAN_ONT_MAP = {}
+    ont_p = ROOT / "exports/paninigraph-70m/amarakosha_ontology.json"
+    if ont_p.exists():
+        raw = json.loads(ont_p.read_text(encoding="utf-8"))
+        entries = raw.get("stems", raw) if isinstance(raw, dict) else {}
+        if isinstance(entries, dict):
+            for st, val in entries.items():
+                if isinstance(val, list) and val:
+                    if isinstance(val[0], int):
+                        _CLEAN_ONT_MAP[st] = [int(x) for x in val[:2] if 0 <= int(x) < len(ONTOLOGY_LIST)]
+                    elif isinstance(val[0], str):
+                        _CLEAN_ONT_MAP[st] = [ONTOLOGY_TO_ID[x] for x in val[:2] if x in ONTOLOGY_TO_ID]
+    return _CLEAN_ONT_MAP
+
+
+SAMASA_UPAPADA_ENDINGS = (
+    "kAra", "kara", "pAla", "Dara", "hara", "hAra", "gata", "BUta", "kfta",
+    "jYa", "sTa", "dAyin", "kArin", "cAra", "cara", "vAda", "vAha", "nASa",
+    "prada", "Bft", "kft", "Gna", "BAj", "vida", "vit",
+)
+SAMASA_UPAPADA_EXACT_FINAL = {
+    "da", "ga", "ja", "pa", "sTa", "jYa", "ha", "han", "BU", "kft", "Bft",
+    "vit", "vid", "dfS", "BAj", "yuj", "sAd", "mAtra",
+}
+
+
 def resolve_compound_component(
     lf: str,
     is_final: bool,
     engine: PaniniEngine,
     p_vocab: Dict[str, int],
     comp_cache: dict,
+    tok_linga: str = "",
+    tok_vacana: int = 0,
+    is_first: bool = False,
 ) -> Tuple[int, List[int], List[float]]:
     """
     Resolves a Samasa component (purvapada stem OR inflected uttarapada) via Vidyut Kosha
-    into (prat_id, ontology_ids, 6-d grammatical/positional flags).
+    + Primary-Sense prat_meta into (prat_id, ontology_ids, 6-d grammatical/positional flags).
+    - For is_final=True: encodes Panini 2.2.24 Linga-Mismatch (tok_linga != uttarapada base_linga)
+      into flags[4] to explicitly signal Bahuvrihi exocentricity!
+    - For is_first=True (non-final): encodes compound pada_vacana (1.0=dual, 0.5=plural, 0.0=sg)
+      into flags[4] to explicitly signal Dvandva Itaretara vs Tatpurusha/Samahara!
     """
-    ckey = (lf, is_final)
+    ckey = (lf, is_final, tok_linga if is_final else "", tok_vacana if (is_first and not is_final) else 0)
     if ckey in comp_cache:
         return comp_cache[ckey]
 
+    norm_lf = PURVAPADA_STEM_NORM.get(lf, lf)
     pid_id = 1
-    ont_ids = []
+    ont_ids: List[int] = []
     is_avy = 0.0
     is_krd = 0.0
     is_tad = 0.0
-    vib_norm = 0.0
+    flag4 = 0.0
     linga_id = 0.0
+    base_linga_str = ""
+    clean_ont = _get_clean_ont_map()
 
-    # 1. Direct stem lookup first (fast path for purvapada stems!)
-    if not is_final and lf in engine.prat_lookup:
-        pid_str = engine.prat_lookup[lf]
+    # 1. Direct stem lookup first (fast path for purvapada stems & normalized compound stems!)
+    lk = norm_lf if norm_lf in engine.prat_lookup else (lf if lf in engine.prat_lookup else None)
+    if (not is_final) and lk is not None:
+        pid_str = engine.prat_lookup[lk]
         pm = engine.prat_meta[pid_str]
-        pid_id = p_vocab.get(pid_str, 1)
-        ont_ids = [ONTOLOGY_TO_ID[o] for o in pm["ontology_classes"] if o in ONTOLOGY_TO_ID]
+        pid_id = lookup_prat_id(p_vocab, pid_str, lk)
+        ont_ids = clean_ont.get(lk) or [ONTOLOGY_TO_ID[o] for o in pm["ontology_classes"] if o in ONTOLOGY_TO_ID][:2]
         is_avy = 1.0 if pm["base_linga"] == "AVY" else 0.0
         is_tad = 1.0 if pm["vritti_origin"] == "TADDHITANTA" else 0.0
         linga_id = LINGA_BASE_TO_ID.get(pm["base_linga"], 1) / 8.0
@@ -168,30 +362,51 @@ def resolve_compound_component(
         sub = next((c["subanta"] for c in cands if c["pada_kind"] == "SUBANTA" and c.get("subanta")), None)
         if sub:
             pid_str = sub["pratipadika_id"]
-            pid_id = p_vocab.get(pid_str, 1)
-            ont_ids = [ONTOLOGY_TO_ID[o] for o in (sub.get("ontology_classes") or []) if o in ONTOLOGY_TO_ID]
+            st_sub = pid_str.split(":")[1] if pid_str.startswith("PRAT:") and len(pid_str.split(":")) >= 2 else lf
+            pid_id = lookup_prat_id(p_vocab, pid_str, st_sub)
+            ont_ids = clean_ont.get(st_sub) or [ONTOLOGY_TO_ID[o] for o in (sub.get("ontology_classes") or []) if o in ONTOLOGY_TO_ID][:2]
             vf = sub["vritti_flags"]
             is_avy = 1.0 if vf.get("is_avyaya") else 0.0
             is_krd = 1.0 if vf.get("is_kridanta") else 0.0
             is_tad = 1.0 if vf.get("is_taddhitanta") else 0.0
-            vib_norm = sub.get("pada_vibhakti", 0) / 8.0
+            flag4 = sub.get("pada_vibhakti", 0) / 8.0
             linga_id = LINGA_USED_TO_ID.get(sub.get("pada_linga", "M"), 1) / 4.0
-        elif lf in engine.prat_lookup:
-            pid_str = engine.prat_lookup[lf]
+            base_linga_str = sub.get("pratipadika_linga", "")
+        if (pid_id <= 1 or not ont_ids or not base_linga_str) and lk is not None:
+            pid_str = engine.prat_lookup[lk]
             pm = engine.prat_meta[pid_str]
-            pid_id = p_vocab.get(pid_str, 1)
-            ont_ids = [ONTOLOGY_TO_ID[o] for o in pm["ontology_classes"] if o in ONTOLOGY_TO_ID]
-            is_avy = 1.0 if pm["base_linga"] == "AVY" else 0.0
+            if pid_id <= 1:
+                pid_id = lookup_prat_id(p_vocab, pid_str, lk)
+            if not ont_ids:
+                ont_ids = clean_ont.get(lk) or [ONTOLOGY_TO_ID[o] for o in pm["ontology_classes"] if o in ONTOLOGY_TO_ID][:2]
+            if not base_linga_str:
+                base_linga_str = pm.get("base_linga", "")
+            if pm["base_linga"] == "AVY":
+                is_avy = 1.0
 
-    # Heuristic Kridanta / Upapada / Negation markers on Sanskrit compound stems
-    if lf in ("a", "an", "na"):
+    # Panini 2.2.24 Linga-Mismatch signal on uttarapada (is_final=True)!
+    if is_final:
+        if tok_linga in ("M", "F", "N") and base_linga_str in ("M", "F", "N"):
+            flag4 = 1.0 if tok_linga != base_linga_str else 0.0
+        else:
+            flag4 = 0.5
+        if tok_linga in ("M", "F", "N", "AVY"):
+            linga_id = LINGA_USED_TO_ID.get(tok_linga, 1) / 4.0
+    elif is_first:
+        # Panini 2.4.1/2.4.2 Compound Number signal on purvapada[0] (1.0=dual Dvandva, 0.5=plural, 0.0=sg)!
+        flag4 = 1.0 if tok_vacana == 2 else (0.5 if tok_vacana == 3 else 0.0)
+
+    # Universal Sanskrit compound prefix/upapada/number markers
+    if lf in SAMASA_AVY_PREFIXES:
         is_avy = 1.0
-    if lf in ("sTa", "ga", "gata", "kAra", "kara", "ja", "da", "jYa", "vid", "pAla", "Dara", "hara", "BAj", "avagAhin", "avagAhI"):
+    if lf in SAMASA_UPAPADA_STEMS or (is_final and (lf in SAMASA_UPAPADA_EXACT_FINAL or norm_lf in SAMASA_UPAPADA_EXACT_FINAL)) or (len(lf) >= 4 and lf.endswith(SAMASA_UPAPADA_ENDINGS)):
         is_krd = 1.0
+    if not ont_ids and lf in ("eka", "dvi", "tri", "catur", "paYca", "zaq", "zaw", "sapta", "azwa", "nava", "daSa", "Sata", "sahasra"):
+        ont_ids = [ONTOLOGY_TO_ID["O14_NUMBER_MEASURE"]]
 
-    flags = [is_avy, is_krd, is_tad, 1.0 if is_final else 0.0, vib_norm, linga_id]
+    flags = [is_avy, is_krd, is_tad, 1.0 if is_final else 0.0, flag4, linga_id]
     res = (pid_id, ont_ids, flags)
-    if len(comp_cache) < 150000:
+    if len(comp_cache) < 250000:
         comp_cache[ckey] = res
     return res
 
@@ -268,8 +483,12 @@ def featurize_record(
                 vf = sub.get("vritti_flags") or {}
                 ks = sub.get("kridanta_spec") or {}
                 did = d_vocab.get(ks.get("dhatu_id", ""), 0) if ks else 0
-                pid = p_vocab.get(sub.get("pratipadika_id", ""), 1)
-                ont_ids = [ONTOLOGY_TO_ID[o] for o in (sub.get("ontology_classes") or []) if o in ONTOLOGY_TO_ID]
+                pid_str = sub.get("pratipadika_id", "")
+                st_raw = sub.get("pratipadika_slp1") or (pid_str.split(":")[1] if pid_str.startswith("PRAT:") and len(pid_str.split(":")) >= 2 else "")
+                pid = smart_lookup_prat_id(p_vocab, pid_str, st_raw, t.get("surface_slp1") or "", engine)
+                clean_ont = _get_clean_ont_map()
+                raw_onts = [ONTOLOGY_TO_ID[o] for o in (sub.get("ontology_classes") or []) if o in ONTOLOGY_TO_ID]
+                ont_ids = clean_ont.get(st_raw) or (raw_onts[:2] if len(raw_onts) > 2 else raw_onts)
                 upas = [UPASARGA_TO_ID.get(u, 0) for u in (ks.get("upasargas_slp1") or [])[:3]] if ks else []
                 upas += [0] * (3 - len(upas))
                 c_list.append({
@@ -278,7 +497,7 @@ def featurize_record(
                     "vritti": [int(vf.get("is_avyaya", False)), int(vf.get("is_kridanta", False)), int(vf.get("is_taddhitanta", False)), int(vf.get("is_samasta_pada", False))],
                     "lbase": LINGA_BASE_TO_ID.get(sub.get("pratipadika_linga", "M"), 1),
                     "lused": LINGA_USED_TO_ID.get(sub.get("pada_linga", "M"), 1),
-                    "vib": min(9, max(0, int(sub.get("pada_vibhakti", 1)))),
+                    "vib": repair_corrupted_vib6(t.get("surface_slp1") or "", min(9, max(0, int(sub.get("pada_vibhakti", 1)))), engine),
                     "vac": min(4, max(0, int(sub.get("pada_vacana", 1)))),
                     "lak": 0, "padi": 0, "pur": 0, "karm": 0, "abh": 0, "san": 0,
                     "krt": KRT_CLASS_TO_ID.get(ks.get("kridanta_class", "<NA>"), 0) if ks else 0,
@@ -294,8 +513,6 @@ def featurize_record(
             if r_id > 0:
                 edges.append((s_pos, d_pos, r_id))
 
-    # Primary head target for Head-Competition Softmax: 0 = VIRTUAL_ROOT, h+1 = head token h
-    # If sentence has NO edges (DepNeCTI Samasa-only), set all to -100 so arc loss is cleanly masked!
     if edges:
         primary_head = [0] * T
         for s_pos, d_pos, _ in edges:
@@ -331,9 +548,20 @@ def featurize_record(
         if len(leaves) < 2:
             continue
         leaves = leaves[:MAX_COMPS]
+        # Extract compound token's inflected pada_linga & pada_vacana (Panini 2.2.24 Bahuvrihi & 2.4.1 Dvandva!)
+        tok_linga = ""
+        tok_vacana = 0
+        gk_s = gold_cand_idx[pos] if 0 <= gold_cand_idx[pos] < len(tokens[pos]["candidates"]) else 0
+        if tokens[pos]["candidates"]:
+            sub_s = tokens[pos]["candidates"][gk_s].get("subanta") or {}
+            tok_linga = sub_s.get("pada_linga", "")
+            tok_vacana = int(sub_s.get("pada_vacana", 0) or 0)
         comp_prats, comp_onts, comp_flags = [], [], []
         for li, lf in enumerate(leaves):
-            pid_i, o_ids, fl = resolve_compound_component(lf, li == len(leaves) - 1, engine, p_vocab, comp_cache)
+            pid_i, o_ids, fl = resolve_compound_component(
+                lf, li == len(leaves) - 1, engine, p_vocab, comp_cache,
+                tok_linga=tok_linga, tok_vacana=tok_vacana, is_first=(li == 0),
+            )
             comp_prats.append(pid_i)
             comp_onts.append(o_ids)
             comp_flags.append(fl)
@@ -360,32 +588,53 @@ def featurize_record(
 
     is_c3 = bool(rec.get("soft_targets"))
     c3_soft_p = float(rec["soft_targets"][0]["probability"]) if is_c3 else 1.0
-    reg_id = REGISTER_TO_ID.get(rec["meta"].get("register", ""), 0)
+    reg_name = rec["meta"].get("register", "")
+    reg_id = REGISTER_TO_ID.get(reg_name, 0)
     sid = rec["meta"].get("sample_id", "")
     pillar = rec["meta"].get("provenance_pillar", "")
+    sid_prefix = "-".join(sid.split("-")[:2])
+
+    # Domain-balanced v6c loss weight + clean oversampling multiplier
+    oversample_mult = 1
     if pillar == "P1_GOLD":
         if "-STBC" in sid:
-            s_weight = 2.30
-        elif T >= 10:
-            s_weight = 1.95
+            s_weight = 2.00
+            oversample_mult = 2
+        elif "-DCS6-" in sid:
+            s_weight = 2.15
+            oversample_mult = 2
+        elif "-DCS" in sid:
+            s_weight = 2.00
+            oversample_mult = 2 if T >= 8 else 1
+        elif "-UFAL6-" in sid:
+            s_weight = 1.80
+            oversample_mult = 1
+        elif "-DEP-" in sid:
+            s_weight = 1.65
+            oversample_mult = 1
         else:
-            s_weight = 1.60
+            s_weight = 1.65
     elif pillar == "P3_SILVER":
         s_weight = 0.60
     elif pillar == "P2_AUGMENTED":
         if "-DEPSUB-" in sid:
             s_weight = 0.85
-        elif "-MKSC" in sid or "-SHAS5-" in sid or "-KAVY5-" in sid:
-            s_weight = 0.95
+        elif "-MKSC6-" in sid or "-MKSC" in sid:
+            s_weight = 1.15
+        elif "-KAVYA6R-" in sid or "-SHAS6R-" in sid:
+            s_weight = 1.25
         else:
-            s_weight = 0.95
+            s_weight = 0.90
     else:
-        if any(tag in sid for tag in ("AMB14V5", "AMB38V5", "AMB35V5", "PASSNEUT5", "SATI5")):
-            s_weight = 0.95
+        if any(tag in sid for tag in ("KAVYA6-", "SHAS6C-", "SHAS6D-", "SAMASA6-")):
+            s_weight = 1.15
+        elif any(tag in sid for tag in ("AMB38C6", "DVIK6", "TUMUN6", "SATICOP6", "KARMLOT6", "AMB14V6")):
+            s_weight = 1.00
         else:
-            s_weight = 0.88
+            s_weight = 0.85
 
     is_enclitic = [1 if (t.get("surface_slp1") or "").strip() in ENCLITIC_SURFACES else 0 for t in tokens]
+    allow_dyn_perm = bool(edges) and T >= 4 and (not is_c3) and ("-SHAS6C-" not in sid)
 
     return {
         "T": T,
@@ -404,6 +653,11 @@ def featurize_record(
         "c3_soft_p": c3_soft_p,
         "register_id": reg_id,
         "sample_weight": s_weight,
+        "oversample_mult": oversample_mult,
+        "allow_dyn_perm": allow_dyn_perm,
+        "is_scrambled": sid_prefix in ("P2-MKSC6", "P2-MKSC5", "P2-MKSC4", "P2-KAVYA6R", "P2-SHAS6R", "P2-OS2") or rec["meta"].get("word_order_mode") == "SHLOKA_SCRAMBLED",
+        "sid_prefix": sid_prefix,
+        "pillar": pillar,
     }
 
 
@@ -414,10 +668,10 @@ _COMP_CACHE = {}
 def load_or_build_cache(split_name: str, d_vocab: Dict[str, int], p_vocab: Dict[str, int]) -> Tuple[List[dict], Path]:
     global _SHARED_ENGINE
     jsonl_p = SPLITS_DIR / f"{split_name}.jsonl"
-    cache_p = CACHE_DIR / f"{split_name}_featurized_v5lim2.pt"
+    cache_p = CACHE_DIR / f"{split_name}_featurized_v6d.pt"
     if cache_p.exists() and cache_p.stat().st_mtime >= jsonl_p.stat().st_mtime:
         items = torch.load(cache_p, weights_only=False)
-        print(f"  Loaded cached v5 {split_name}: {len(items)} items from {cache_p.name}")
+        print(f"  Loaded cached v6d {split_name}: {len(items)} items from {cache_p.name}")
         return items, jsonl_p
 
     t0 = time.time()
@@ -433,24 +687,101 @@ def load_or_build_cache(split_name: str, d_vocab: Dict[str, int], p_vocab: Dict[
             if feat is not None:
                 items.append(feat)
     atomic_torch_save(items, cache_p)
-    print(f"  Built & cached v5 {split_name}: {len(items)} items in {time.time()-t0:.1f}s")
+    print(f"  Built & cached v6d {split_name}: {len(items)} items in {time.time()-t0:.1f}s")
     return items, jsonl_p
 
 
+def _permute_featurized_item(item: dict, rng: np.random.Generator) -> dict:
+    """On-the-fly atomic token permutation for free-word-order invariance (50% enclitic-chunk, 50% full perm)."""
+    T = item["T"]
+    if T < 4:
+        return item
+    if rng.random() < 0.50:
+        chunks = []
+        for i in range(T):
+            if item["is_enclitic"][i] and chunks:
+                chunks[-1].append(i)
+            else:
+                chunks.append([i])
+        if len(chunks) >= 3:
+            order_c = rng.permutation(len(chunks))
+            perm = [idx for ci in order_c for idx in chunks[ci]]
+        else:
+            perm = rng.permutation(T).tolist()
+    else:
+        perm = rng.permutation(T).tolist()
+
+    old_to_new = {old: new for new, old in enumerate(perm)}
+    new_edges = [(old_to_new[s], old_to_new[d], r) for s, d, r in item["edges"]]
+    new_ph = [0] * T
+    for s, d, _ in new_edges:
+        if new_ph[d] == 0:
+            new_ph[d] = s + 1
+    new_negs = [(old_to_new[s], old_to_new[d], gr, wr) for s, d, gr, wr in item["neg_edges"]]
+    new_wh = [(old_to_new[s], old_to_new[ws], old_to_new[d]) for s, ws, d in item.get("wrong_head_negs", [])]
+    new_sams = []
+    for sm in item["samasas"]:
+        smc = dict(sm)
+        smc["tok_pos"] = old_to_new[sm["tok_pos"]]
+        new_sams.append(smc)
+    return {
+        "T": T,
+        "tok_chars": [item["tok_chars"][i] for i in perm],
+        "is_enclitic": [item["is_enclitic"][i] for i in perm],
+        "cands": [item["cands"][i] for i in perm],
+        "gold_cand": [item["gold_cand"][i] for i in perm],
+        "edges": new_edges,
+        "primary_head": new_ph,
+        "has_edges": item["has_edges"],
+        "neg_edges": new_negs,
+        "wrong_head_negs": new_wh,
+        "samasas": new_sams,
+        "adhyahara": [item["adhyahara"][i] for i in perm],
+        "is_c3": item["is_c3"],
+        "c3_soft_p": item["c3_soft_p"],
+        "register_id": item["register_id"],
+        "sample_weight": item["sample_weight"],
+        "is_scrambled": True,
+    }
+
+
 class VakyaDataset(Dataset):
-    def __init__(self, items: List[dict]):
+    def __init__(self, items: List[dict], p_dyn_perm: float = 0.0):
         self.items = items
+        self.p_dyn_perm = float(p_dyn_perm)
+        self._rng = None
 
     def __len__(self):
         return len(self.items)
 
     def __getitem__(self, idx):
-        return self.items[idx]
+        it = self.items[idx]
+        if self.p_dyn_perm > 0.0 and it.get("allow_dyn_perm", False):
+            if self._rng is None:
+                self._rng = np.random.default_rng()
+            sid_p = it.get("sid_prefix", "")
+            if sid_p == "P1-STBC":
+                return it  # Preserve tiny 1.5k real P1-STBC corpus 100% canonical
+            p_eff = self.p_dyn_perm
+            if sid_p == "P1-VED" and it.get("T", 0) >= 6:
+                p_eff = max(p_eff, min(0.32, self.p_dyn_perm * 1.80))
+            if self._rng.random() < p_eff:
+                return _permute_featurized_item(it, self._rng)
+        return it
 
 
 class LengthBucketBatchSampler:
-    def __init__(self, items: List[dict], batch_size: int, shuffle: bool = True, seed: int = 42):
-        self.lengths = [x["T"] * max(1, max(len(c) for c in x["cands"])) for x in items]
+    def __init__(self, items: List[dict], batch_size: int, shuffle: bool = True, seed: int = 42, use_oversample: bool = False):
+        self.base_lengths = [x["T"] * max(1, max(len(c) for c in x["cands"])) for x in items]
+        if shuffle and use_oversample:
+            expanded = []
+            for idx, x in enumerate(items):
+                mult = max(1, int(x.get("oversample_mult", 1)))
+                expanded.extend([idx] * mult)
+            self.index_pool = np.array(expanded, dtype=np.int64)
+        else:
+            self.index_pool = np.arange(len(items), dtype=np.int64)
+        self.pool_lengths = np.array([self.base_lengths[i] for i in self.index_pool], dtype=np.float32)
         self.batch_size = batch_size
         self.shuffle = shuffle
         self.seed = seed
@@ -461,19 +792,18 @@ class LengthBucketBatchSampler:
 
     def __iter__(self):
         rng = np.random.default_rng(self.seed + self.epoch)
-        n = len(self.lengths)
-        indices = np.arange(n)
+        n = len(self.index_pool)
         if self.shuffle:
-            noisy = np.array(self.lengths, dtype=np.float32) + rng.uniform(0, 12.0, size=n)
-            order = indices[np.argsort(noisy)]
+            noisy = self.pool_lengths + rng.uniform(0, 12.0, size=n)
+            ord_pos = np.argsort(noisy)
         else:
-            order = indices[np.argsort(self.lengths)]
+            ord_pos = np.argsort(self.pool_lengths)
         batches = []
         i = 0
         while i < n:
-            max_len_here = self.lengths[order[min(n - 1, i + self.batch_size - 1)]]
+            max_len_here = self.pool_lengths[ord_pos[min(n - 1, i + self.batch_size - 1)]]
             bs = self.batch_size if max_len_here <= 120 else (max(8, self.batch_size // 2) if max_len_here <= 200 else max(4, self.batch_size // 4))
-            batches.append(order[i:i + bs].tolist())
+            batches.append(self.index_pool[ord_pos[i:i + bs]].tolist())
             i += bs
         if self.shuffle:
             rng.shuffle(batches)
@@ -481,7 +811,7 @@ class LengthBucketBatchSampler:
             yield b
 
     def __len__(self):
-        return (len(self.lengths) + self.batch_size - 1) // self.batch_size
+        return (len(self.index_pool) + self.batch_size - 1) // self.batch_size
 
 
 def collate_vakya(batch_items: List[dict]) -> Dict[str, torch.Tensor]:
@@ -522,6 +852,7 @@ def collate_vakya(batch_items: List[dict]) -> Dict[str, torch.Tensor]:
     c3_soft_p = torch.ones((B,), dtype=torch.float32)
     register_id = torch.zeros((B,), dtype=torch.long)
     sample_weight = torch.ones((B,), dtype=torch.float32)
+    is_scrambled = torch.zeros((B,), dtype=torch.bool)
 
     neg_b, neg_s, neg_d, neg_gr, neg_wr = [], [], [], [], []
     wh_b, wh_gh, wh_wh, wh_d = [], [], [], []
@@ -538,6 +869,7 @@ def collate_vakya(batch_items: List[dict]) -> Dict[str, torch.Tensor]:
         c3_soft_p[bi] = item["c3_soft_p"]
         register_id[bi] = item.get("register_id", 0)
         sample_weight[bi] = item.get("sample_weight", 1.0)
+        is_scrambled[bi] = bool(item.get("is_scrambled", False))
 
         for ti in range(Ti):
             tok_chars[bi, ti] = torch.tensor(item["tok_chars"][ti], dtype=torch.long)
@@ -609,7 +941,7 @@ def collate_vakya(batch_items: List[dict]) -> Dict[str, torch.Tensor]:
         "arc_target": arc_target, "arc_mask": arc_mask,
         "rel_target": rel_target, "adhyahara_target": adhyahara_target,
         "is_c3": is_c3, "c3_soft_p": c3_soft_p,
-        "register_id": register_id, "sample_weight": sample_weight,
+        "register_id": register_id, "sample_weight": sample_weight, "is_scrambled": is_scrambled,
         "neg_b": torch.tensor(neg_b, dtype=torch.long),
         "neg_s": torch.tensor(neg_s, dtype=torch.long),
         "neg_d": torch.tensor(neg_d, dtype=torch.long),
@@ -771,7 +1103,13 @@ def compute_multitask_loss(
     else:
         l_adh = out["adhyahara_logits"].sum() * 0.0
 
-    total = 1.0 * l_unary + 1.5 * l_dag + samasa_weight * l_samasa + 0.5 * l_contrast + 0.3 * l_adh
+    # 6. V6 Sentence-Level Word-Order Linearity Gate Supervision (0.0 on scrambled/permuted, 1.0 on canonical!)
+    l_order = out["unary_logits"].sum() * 0.0
+    if "order_logit" in out and "is_scrambled" in batch:
+        ord_target = (~batch["is_scrambled"]).float()
+        l_order = F.binary_cross_entropy_with_logits(out["order_logit"].float(), ord_target)
+
+    total = 1.0 * l_unary + 2.2 * l_dag + samasa_weight * l_samasa + 0.5 * l_contrast + 0.3 * l_adh + 0.15 * l_order
     parts = {
         "total": float(total.item()),
         "unary": float(l_unary.item()),
@@ -806,12 +1144,12 @@ def compute_head_rdrop_loss(
     out2: Dict[str, torch.Tensor],
     batch: Dict[str, torch.Tensor],
 ) -> torch.Tensor:
-    """Fast Head-Level R-Drop consistency across Samasa + Arc-Head + Rel heads (<5% overhead!)."""
+    """Fast Head-Level R-Drop consistency across DAG + Rel + Samasa heads (<5% overhead!)."""
     device = out1["unary_logits"].device
     reg = out1["unary_logits"].sum() * 0.0
     if "samasa_macro_logits" in out1 and out1["samasa_macro_logits"].size(0) > 0:
-        reg = reg + 1.0 * _sym_kl(out1["samasa_macro_logits"], out2["samasa_macro_logits"])
-        reg = reg + 0.6 * _sym_kl(out1["samasa_case_logits"], out2["samasa_case_logits"])
+        reg = reg + 0.8 * _sym_kl(out1["samasa_macro_logits"], out2["samasa_macro_logits"])
+        reg = reg + 0.5 * _sym_kl(out1["samasa_case_logits"], out2["samasa_case_logits"])
     ph_valid = batch["primary_head"] >= 0
     if ph_valid.any():
         B, _, T = out1["arc_head_logits"].shape
@@ -821,10 +1159,10 @@ def compute_head_rdrop_loss(
         vmask[:, idx_t, idx_t + 1] = False
         a1 = out1["arc_head_logits"].transpose(1, 2)[ph_valid]
         a2 = out2["arc_head_logits"].transpose(1, 2)[ph_valid]
-        reg = reg + 0.4 * _sym_kl(a1, a2, valid_mask=vmask[ph_valid])
+        reg = reg + 1.0 * _sym_kl(a1, a2, valid_mask=vmask[ph_valid])
     rel_valid = batch["rel_target"] >= 0
     if rel_valid.any():
-        reg = reg + 0.3 * _sym_kl(out1["rel_logits"][rel_valid], out2["rel_logits"][rel_valid])
+        reg = reg + 0.6 * _sym_kl(out1["rel_logits"][rel_valid], out2["rel_logits"][rel_valid])
     return reg
 
 
@@ -1150,21 +1488,26 @@ def update_ema(ema_model: nn.Module, model: nn.Module, decay: float = 0.998):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--run-id", type=str, default="paninigraph_70m_v5_s1")
-    ap.add_argument("--arch-version", type=str, default="v5", choices=["v2", "v3", "v4", "v5"])
+    ap.add_argument("--run-id", type=str, default="paninigraph_70m_v6_s1")
+    ap.add_argument("--arch-version", type=str, default="v6", choices=["v2", "v3", "v4", "v5", "v6"])
     ap.add_argument("--epochs", type=int, default=26)
     ap.add_argument("--batch-size", type=int, default=64)
-    ap.add_argument("--lr", type=float, default=2.8e-4)
+    ap.add_argument("--lr", type=float, default=2.6e-4)
     ap.add_argument("--weight-decay", type=float, default=0.05)
-    ap.add_argument("--dropout", type=float, default=0.19)
-    ap.add_argument("--p-drop-pos", type=float, default=0.55)
+    ap.add_argument("--dropout", type=float, default=0.18)
+    ap.add_argument("--p-drop-pos", type=float, default=0.25)
     ap.add_argument("--p-drop-reg", type=float, default=0.20)
+    ap.add_argument("--p-dyn-perm", type=float, default=0.22, help="On-the-fly dynamic token permutation probability for free-word-order invariance")
+    ap.add_argument("--use-oversample", action="store_true", help="Domain-balanced epoch oversampling for real P1-STBC/UFAL/DEP/DCS trees")
+    ap.add_argument("--stage-a-clean", action="store_true", help="Stage 6A Real-Sanskrit Foundation: train ONLY on real P1 trees + P4-AMB + Samasa (zero noisy scrambles!)")
+    ap.add_argument("--stage-v6d-mix", action="store_true", help="Clean v6d mix: ALL P1 + canonical morph P2 + P4-AMB + Gate-G7 contrastive + P4-SAMASA6 + order-gated P2-MKSC6 (excludes noisy P4-KAVYA6/SHAS6 & bloated P2 scrambles)")
+    ap.add_argument("--freeze-main-samasa-only", action="store_true", help="Freeze Main backbone & syntax heads and polish ONLY Samasa CKY head")
     ap.add_argument("--ema-decay", type=float, default=0.998)
     ap.add_argument("--warmup-ratio", type=float, default=0.06)
     ap.add_argument("--rdrop-weight", type=float, default=0.0)
-    ap.add_argument("--samasa-weight", type=float, default=1.20)
+    ap.add_argument("--samasa-weight", type=float, default=1.65)
     ap.add_argument("--init-from", type=str, default=None)
-    ap.add_argument("--backbone-lr-mult", type=float, default=0.60, help="Lower LR multiplier on pretrained embeddings+backbone when warm-starting from DCS MLM")
+    ap.add_argument("--backbone-lr-mult", type=float, default=0.65, help="Lower LR multiplier on pretrained embeddings+backbone when warm-starting from DCS MLM")
     ap.add_argument("--eval-only", action="store_true")
     ap.add_argument("--checkpoint", type=str, default=None)
     ap.add_argument("--splits", nargs="+", default=["val"])
@@ -1188,20 +1531,23 @@ def main():
         sd_e = ckpt["model"]
         arch_v = ckpt.get("arch_version")
         if not arch_v:
-            if "pair_arc_bias.weight" in sd_e:
+            if "e_prat_proj.weight" in sd_e:
+                arch_v = "v6"
+            elif "pair_arc_bias.weight" in sd_e:
                 arch_v = "v5" if sd_e["pair_arc_bias.weight"].shape[-1] == 16 else "v4"
             elif "token_norm.weight" in sd_e:
                 arch_v = "v3"
             else:
                 arch_v = "v2"
-        mrp_e = (sd_e["rel_pos_bias.weight"].shape[0] - 1) // 2 if "rel_pos_bias.weight" in sd_e else (32 if arch_v == "v5" else 24)
+        mrp_e = (sd_e["rel_pos_bias.weight"].shape[0] - 1) // 2 if "rel_pos_bias.weight" in sd_e else (32 if arch_v in ("v5", "v6") else 24)
+        np_e = int(sd_e["e_prat.weight"].shape[0]) if "e_prat.weight" in sd_e else len(p_vocab)
         model = PaniniGraph70M(
-            num_dhatus=2500, num_prats=25000, dropout=args.dropout,
+            num_dhatus=2500, num_prats=np_e, dropout=args.dropout,
             p_drop_pos=args.p_drop_pos, arch_version=arch_v, max_rel_pos=mrp_e,
         ).to(device)
         model.load_state_dict(ckpt["model"])
         n_params = model.count_parameters()
-        print(f"[EVAL-ONLY] Loaded {ckpt_p} ({arch_v}, {n_params:,} params)")
+        print(f"[EVAL-ONLY] Loaded {ckpt_p} ({arch_v}, num_prats={np_e}, {n_params:,} params)")
         results = {}
         for sp in args.splits:
             pred_p = run_dir / f"predictions_{sp}.jsonl"
@@ -1211,13 +1557,20 @@ def main():
         atomic_write_json(run_dir / "eval_scorecard.json", results)
         return
 
+    num_prats = len(p_vocab)
     model = PaniniGraph70M(
-        num_dhatus=2500, num_prats=25000, dropout=args.dropout,
+        num_dhatus=2500, num_prats=num_prats, dropout=args.dropout,
         p_drop_pos=args.p_drop_pos, arch_version=args.arch_version, p_drop_reg=args.p_drop_reg,
     ).to(device)
     n_params = model.count_parameters()
-    print(f"PaniniGraph-70M {args.arch_version} initialized on {device} | params = {n_params:,} ({n_params/1e6:.2f}M)")
-    assert 55_000_000 <= n_params <= 85_000_000, f"Param budget violation: {n_params}"
+    print(f"PaniniGraph-70M {args.arch_version} initialized on {device} | num_prats={num_prats} | params = {n_params:,} ({n_params/1e6:.2f}M)")
+    assert 55_000_000 <= n_params <= 88_000_000, f"Param budget violation: {n_params}"
+
+    if args.freeze_main_samasa_only:
+        for n, p in model.named_parameters():
+            p.requires_grad_(n.startswith("samasa_"))
+        n_sam_p = sum(p.numel() for p in model.parameters() if p.requires_grad)
+        print(f"  [SAMASA-ONLY POLISH] Froze Main model; training {n_sam_p:,} Samasa CKY parameters only!")
 
     # --- MLflow ---
     mlflow_ok = False
@@ -1232,6 +1585,9 @@ def main():
             "epochs": args.epochs, "batch_size": args.batch_size, "lr": args.lr,
             "backbone_lr_mult": args.backbone_lr_mult, "weight_decay": args.weight_decay,
             "dropout": args.dropout, "p_drop_pos": args.p_drop_pos, "p_drop_reg": args.p_drop_reg,
+            "p_dyn_perm": args.p_dyn_perm, "use_oversample": args.use_oversample,
+            "stage_a_clean": args.stage_a_clean, "stage_v6d_mix": args.stage_v6d_mix,
+            "freeze_main_samasa_only": args.freeze_main_samasa_only,
             "rdrop_weight": args.rdrop_weight, "samasa_weight": args.samasa_weight,
             "ema_decay": args.ema_decay, "seed": args.seed,
         })
@@ -1242,6 +1598,19 @@ def main():
 
     train_items, _ = load_or_build_cache("train", d_vocab, p_vocab)
     val_items, _ = load_or_build_cache("val", d_vocab, p_vocab)
+
+    if args.freeze_main_samasa_only:
+        train_items = [it for it in train_items if it["samasas"]]
+        print(f"  [SAMASA-ONLY POLISH] Filtered train_items to {len(train_items):,} Samasa-bearing sentences!")
+    elif args.stage_a_clean:
+        # Stage 6A Real-Sanskrit Foundation: ALL P1 real gold corpora + P4-AMB core + Samasa (P2-DEPSUB, P4-SAMASA6)
+        keep_prefs = {"P1-DCS", "P1-DCS4", "P1-DCS6", "P1-VED", "P1-STBC", "P1-UFAL6", "P1-VST5", "P1-DEP", "P2-DEPSUB", "P4-AMB", "P4-SAMASA6"}
+        train_items = [it for it in train_items if it.get("pillar") == "P1_GOLD" or it.get("sid_prefix") in keep_prefs]
+        print(f"  [STAGE 6A CLEAN FOUNDATION] Filtered train_items to {len(train_items):,} real-tree + core-AMB + Samasa items!")
+    elif args.stage_v6d_mix:
+        drop_prefs = {"P4-KAVYA6", "P4-SHAS6C", "P4-SHAS6D", "P2-OS2", "P2-KAVYA6R", "P2-SHAS6R", "P2-MKSC4", "P2-MKSC5", "P4-AMB38V5"}
+        train_items = [it for it in train_items if it.get("sid_prefix") not in drop_prefs]
+        print(f"  [STAGE v6d CLEAN MIX] Filtered train_items to {len(train_items):,} items (dropped noisy P4-KAVYA6/SHAS6, P4-AMB38V5 & duplicate P2 scrambles)!")
 
     # Mild inverse-frequency class weights on Samasa macro classes (reduces T6 over-prediction bias!)
     mc_counts = Counter()
@@ -1258,10 +1627,16 @@ def main():
     samasa_macro_cw = torch.tensor(cw_list, dtype=torch.float32, device=device)
     print(f"  Samasa macro mild class weights: {[round(x, 2) for x in cw_list]}")
 
-    train_sampler = LengthBucketBatchSampler(train_items, batch_size=args.batch_size, shuffle=True, seed=args.seed)
+    train_sampler = LengthBucketBatchSampler(
+        train_items, batch_size=args.batch_size, shuffle=True, seed=args.seed, use_oversample=args.use_oversample,
+    )
     val_sampler = LengthBucketBatchSampler(val_items, batch_size=32, shuffle=False, seed=args.seed)
-    train_loader = DataLoader(VakyaDataset(train_items), batch_sampler=train_sampler, collate_fn=collate_vakya, num_workers=4, pin_memory=True)
+    train_loader = DataLoader(
+        VakyaDataset(train_items, p_dyn_perm=args.p_dyn_perm),
+        batch_sampler=train_sampler, collate_fn=collate_vakya, num_workers=4, pin_memory=True,
+    )
     val_loader = DataLoader(VakyaDataset(val_items), batch_sampler=val_sampler, collate_fn=collate_vakya, num_workers=2, pin_memory=True)
+    print(f"  Train pool size: {len(train_sampler.index_pool):,} (base={len(train_items):,}, oversample={args.use_oversample}, p_dyn_perm={args.p_dyn_perm})", flush=True)
 
     ema_model = copy.deepcopy(model).to(device)
     ema_model.eval()
@@ -1269,7 +1644,7 @@ def main():
         p.requires_grad_(False)
 
     if args.backbone_lr_mult < 1.0:
-        bb_prefixes = ("e_dhatu", "e_prat", "char_cnn", "e_ontology", "e_upasarga", "g_kind", "g_vritti", "g_lbase", "g_lused", "g_vib", "g_vac", "g_lak", "g_padi", "g_pur", "g_karm", "g_abh", "g_san", "g_krt", "input_fuse", "rel_pos_bias", "mutual_excl_bias", "layers", "final_norm")
+        bb_prefixes = ("e_dhatu", "e_prat", "e_prat_proj", "char_cnn", "e_ontology", "e_upasarga", "g_kind", "g_vritti", "g_lbase", "g_lused", "g_vib", "g_vac", "g_lak", "g_padi", "g_pur", "g_karm", "g_abh", "g_san", "g_krt", "input_fuse", "rel_pos_bias", "mutual_excl_bias", "layers", "final_norm")
         bb_decay, bb_nodecay, hd_decay, hd_nodecay = [], [], [], []
         for n, p in model.named_parameters():
             if not p.requires_grad:

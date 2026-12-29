@@ -71,10 +71,13 @@ def main():
             assert p.exists(), f"Missing required export artifact: {p}"
             shutil.copy2(p, stage / fn)
 
-        # Scorecards
+        # Scorecards & Audits
         for src, dst in [
             (run_dir / "eval_scorecard.json", stage / "reports/eval_scorecard.json"),
             (EXPORT_DIR / "int8_eval_scorecard.json", stage / "reports/int8_eval_scorecard.json"),
+            (EXPORT_DIR / "ontology_purity_audit.json", stage / "reports/ontology_purity_audit.json"),
+            (EXPORT_DIR / "live_onnx_int8.json", stage / "reports/live_onnx_int8.json"),
+            (EXPORT_DIR / "live_onnx_web_int8.json", stage / "reports/live_onnx_web_int8.json"),
         ]:
             if src.exists():
                 shutil.copy2(src, dst)

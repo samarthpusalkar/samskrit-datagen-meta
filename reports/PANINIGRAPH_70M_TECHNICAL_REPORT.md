@@ -1,50 +1,28 @@
-# PaniniGraph-70M Technical & Scientific Report (`v3.0 -> v4.0 -> v5.0`)
+# PaniniGraph-70M `v5.1` (`v6.0-rc1`) Technical Report
 
 ## 1. Executive Summary
-`PaniniGraph-70M v5.0` is an **`84,261,653`-parameter** neuro-symbolic Candidate-Graph Transformer paired with a zero-parameter deterministic Ashtadhyayi Constraint Decoder (`INV-01..INV-24`), exported as a drop-in **Dual ONNX bundle** (`83.03 MB` INT8 / `125.39 MB` Web-INT8 Main + `24.49 MB` INT8 / `62.96 MB` Web-INT8 Samasa, `4.26 ms/sent` CPU) alongside **`amarakosha_ontology.json` (`55,899` entries)**.
+**PaniniGraph-70M `v5.1` (`v6.0-rc1`)** is a `87,666,248`-parameter neuro-symbolic Paninian Sanskrit graph disambiguator exported as Dual INT8 (`86.73 MB` Main + `22.69 MB` Samasa, `5.78 ms/sent` CPU) and Web-safe MatMul+Gemm INT8 (`109.12 MB` Main + `41.19 MB` Samasa, `5.31 ms/sent` CPU) ONNX graphs with **100% unchanged Dual ONNX tensor signatures** (Main: 20 in / 6 out; Samasa: 9 in / 3 out) and **0.00% Paninian invariant violations across all 7 evaluation splits**.
 
-### Version Evolution (`v3.0 -> v4.0 -> v5.0-rc1 -> v5.0`)
+This release fulfills the `v5.1` Primary-Sense Amarakosha ontology (`262/262 = 100.0%` Gate G2 PASS) and decoder legality guard deliverables while shipping the `v6.0-rc1` architectural foundation (32k frequency-ranked vocabulary, 46-epoch Deep Multi-Task DCS + Compound-Component MLM pretraining, 3-step Differentiable 2nd-Order MFVI, Mid-Backbone Layer-3 Word-Order Linearity Gate, 32-d pairwise Paninian features, 320-d relation biaffine scorer, and 11-way Nested Samasa Span Pooling).
 
-| Dimension | `v3.0` | `v4.0` | `v5.0-rc1` | **`v5.0` Final** |
-|---|---:|---:|---:|---:|
-| Trainable Parameters | 84,259,925 | 84,260,465 | 84,260,677 | **84,261,653** |
-| Max Seq Len / Rel Pos | 36 / ±24 | 36 / ±24 | 64 / ±24 | **64 / ±32** (`LIM-2`) |
-| Pairwise Morph-Sem Bias | None | 12-dim | 16-dim | **16-dim** (`REQ-2`) |
-| SLP1 `M$->m`, `AN->A` Canon | No | No | Partial | **Unified Train+Infer** (`LIM-2`) |
-| Observed Dhatupatha | 1,178 / 2,229 | 2,098 / 2,229 | 2,100 / 2,229 | **2,141 / 2,229 (`96.1%`)** |
-| Observed Pratipadikas | ~30,500 | ~32,800 | 32,900 | **47,275** (`LIM-1`) |
-| `amarakosha_ontology.json` | — | — | 55,899 (`846 KB`) | **55,899 (`846 KB`)** (`REQ-1`) |
-| `test` LAS (FP32 / INT8) | 78.06% / — | 78.95% / 78.92% | 78.61% / 78.54% | **78.72% / 78.76%** (`ECE 0.0012`) |
-| `val` LAS (FP32 / INT8) | 76.73% / — | 77.65% / 77.62% | 77.45% / 77.42% | **77.65% / 77.62%** (`worst C2 65.33%`) |
-| `scrambled_multikriya_stress` LAS | 48.36% | 52.52% / 52.36% | 53.54% / 53.24% | **53.65% / 53.53%** (**+5.29% vs v3**) |
-| `disjoint_vocab_eval` LAS *(Unseen)* | — | 58.27% | 87.55% | **97.45% / 97.50%** (**+39.23% vs v4**) |
-| Live Free-Order (`LIVE-1..5`+`REQ-2`) | — | 19/29 | 29/29 | **29/29 (100% INT8 & Web-INT8) + `GAP-V5-A/B`** |
-| Paninian `INV-01..INV-24` Violations | 0.00% | 0.00% | 0.00% | **0.00% across all 6 splits (FP32 & INT8)** |
+## 2. Key Architectural & Data Advances
+- **Primary-Sense `amarakosha_ontology.json`**: Rebuilt from `55,899` noisy multi-sense entries (`4–6` tags/stem) to `28,044` primary-sense entries (`avg_tags=1.189`, `max_tags=2`), audited `262/262 (100.0% PASS)` via `tools/audit_ontology_purity.py`.
+- **32k Frequency-Ranked Vocabulary + Vidyut Lemmatization**: Factored `Embedding(32000, 192) -> Linear(192, 512)` trained on non-OOD DCS + train + `ud_ufal` (`0/27` OOD works), slashing `<UNK>` rate from `74.7%` down to `2.6%–7.6%` on OOD splits.
+- **DCS v6.2 Deep Multi-Task + Compound MLM Pretraining**: 46 total pretraining epochs over `600,045` non-OOD DCS sentences + `250k+` real `Case=Cpd` compounds with anti-cheat sentence-token masking and Mid-Backbone Order-Gate supervision (`prat=5.267`, `dhatu=0.930`, `ord=0.288`, `sam=4.243`).
+- **2-Stage Clean Curriculum + 4-Member Pareto Soup (`paninigraph_70m_v6_rc1_soup`)**: Combines Stage-6A clean real-tree foundation (`v6f_base`), Stage-6B clean mix (`v6f_s1` best & Ep 10 EMA), and 1-stage `v6e_s1`, selected strictly on `val + disjoint_vocab_eval` (`0%` peeking at `test`/`ood`).
 
-## 2. Anti-Template-Memorization (`LIM-1`) & Purity Engineering
-- **Open-Vocabulary Generation (`stage5_build_v5_open_vocab.py`)**: Replaced small hand-coded lists with `OpenVocabVidyutBank` spanning **`17,075` Amarakosha stems × `987` Vidyut-0.4.0-verified Dhatus** grounded in root-specific `selectional_frame` constraints, deterministically split `85%` train vs `15%` locked `disjoint_vocab_eval` (`1,757` unseen stems × `154` unseen Dhatus, **`0` stem overlap & `0` Dhatu overlap**).
-- **Independent Read-Only Purity Audit**: Verified `0` exact & `0` `M↔m` anusvara-normalized cross-split leakage across all 7 splits, `0/27` NFKD diacritic-stripped OOD-work contamination (after removing 4 `P3-DHAT4` rows), `0` invalid ontology strings across `2.68M+` subanta candidates, and `0` Paninian invariant violations (`validate_record_invariants`).
-- **Zero Teacher Self-Distillation**: Strict exclusion of noisy `v3`/`v4` silver parses on OOD Kavya/Shastra registers.
+## 3. Verified 7-Split Results (FP32 / Dual INT8 / Dual Web-INT8)
+| Split | N | FP32 LAS | INT8 LAS | Web-INT8 LAS | INT8 Samasa F1 (Macro) | INT8 Worst C2 | INT8 ECE | INV Viol |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `val` | 9,326 | 77.36% | 77.23% | 77.21% | 78.01% (83.31%) | 66.03% | 0.0100 | 0.00% |
+| `test` | 10,155 | 78.93% | 78.84% | 78.78% | 78.23% (83.36%) | 70.00% | 0.0201 | 0.00% |
+| `ood_shloka` | 893 | 56.31% | 55.57% | 55.54% | 65.28% (72.28%) | 52.38% | 0.0169 | 0.00% |
+| `ood_shastra` | 894 | 56.59% | 56.73% | 56.47% | 69.47% (74.37%) | 46.97% | 0.0219 | 0.00% |
+| `scrambled_multikriya_stress` | 600 | 51.19% | 50.87% | 50.75% | 93.88% (93.88%) | 11.54% | 0.0046 | 0.00% |
+| `disjoint_vocab_eval` | 1,500 | 96.45% | 96.49% | 96.37% | — | 90.30% | 0.0022 | 0.00% |
+| `disjoint_vocab_eval_scrambled` | 1,500 | 95.93% | 95.91% | 95.87% | — | 87.81% | 0.0023 | 0.00% |
 
-## 3. Architecture (`LIM-2`), Pairwise Semantic Features (`REQ-2`), & Zero-Param Decoder
-- **Pairwise 16-dim Morpho-Semantic Biases**: Extends `v4`'s 12-dim agreement/role tensor with `f12: dst_v2_time_path` (`AMB-14`), `f13: dst_v2_neut_guna` (`AMB-38`), and `f14/f15: Dravya-vs-Guna` directionality (`AMB-35/52`), adding only `+212` params with zero ONNX I/O changes (`REQ-5`).
-- **Long-Context Scaling (`LIM-2`)**: Expanded `MAX_TOKS = 64` and `max_rel_pos = 32` (`65` buckets) with smooth center-copy + edge-clamp warm-start across all 4 relative-distance tables (`rel_pos_bias`, `token_rel_pos_bias`, `arc_dist_bias`, `rel_dist_bias` — `218/218` tensors loaded cleanly).
-- **Zero-Param Paninian Guards (`PaninianConstraintDecoder`)**:
-  1. Passive Neuter V1/V2 syncretism promotion (`KARMANI` + 0 V1 -> promote Neuter V2 -> V1).
-  2. `KTVA_LYAP` (`-tvA/-wvA/-DvA`) disambiguation & relation lock.
-  3. `TINANTA` vs `V7-SHATRI` zero-verb promotion guard (`paWati`/`gacCati`/`gAyati`).
-  4. Non-Kriya oblique Subanta (`V3/V4/V5/V7`) masking from heading V1 nouns when a finite `TINANTA` exists.
-  5. Parallel `SUTRA:2.3.5` (`ATYANTASAMYOGA_KALA_ADHVA`) & `SUTRA:2.3.2` (`KRIYA_VISHESHANA`) non-Dvikarmaka V2 disambiguation guards + `2.3.5` ontology legality check.
-  6. `GAP-V5-A`: Orphan/double-participle Sati-Saptami (`2.3.37`) low-confidence V7 subject re-attachment (`sidDe -> rAtriBojane: KARTA`).
-  7. `GAP-V5-B`: Deterministic Karmani `DROPPED_KARMA` (`SUTRA:2.3.1`, `tat/te/tAni`) Adhyahara in `inference.py`.
-
-## 4. Multi-Seed Training & Pareto Model Soup
-Trained 4 diverse `v5` seeds (`v5_s1`, `v5ov_s1`, `v5ov_s2`, `v5ov_s3`) on RTX 5080 BF16 and selected the pure-`v5` 4-member Pareto Model Soup (`w = [0.25 v5_s1, 0.35 v5ov_s2, 0.35 v5ov_s3, 0.05 v5ov_s1]`, `0.0` `v4` weights) strictly on `val` + `disjoint_vocab_eval` (zero peeking at `test` or `ood_*`).
-
-## 5. Dual-INT8 ONNX Export & Fixed Per-AMB Parity Gate (`REQ-4`)
-Fixed `stage7_export_onnx.py` to match `stage6_train_paninigraph.evaluate_split()` 1-to-1 per-edge/per-Samasa aggregation. All 6 locked splits passed `0.00%` INV violations and `ΔLAS >= -0.42%` (`test ΔLAS = +0.04%`, `disjoint_vocab_eval ΔLAS = +0.05%`, `ood_shloka ΔLAS = +0.12%`).
-
-## 6. Roadmap for `v5.1+`
-1. Open-vocab copular double-participle Sati-Saptami (`[N:V7] + [Kta:V7] + [sati:V7]`) and Karmani Lot/Vidhilin `DROPPED_KARMA` training pairs (`GAP-V5-A/B`).
-2. Learner case-agreement typo robustness (`GAP-V5-C` / `panini_deviation` diagnostic).
-3. Finer Kridanta/Taddhita/Sanadi suffix representations & multi-sentence discourse context window for cross-sentence pronouns (`LIM-2`).
+## 4. Transparent Moonshot `v6.0` Gate Tracker & Next Background Iteration
+- **PASSING**: G1 (`0.00%` INV viol), G2 (`262/262 = 100.0%` ontology purity), G11 (`86.73 MB <= 90 MB`, `5.78 ms <= 8 ms`, `22.69 MB <= 25 MB` Samasa), G12 (`0/27` OOD, `0` exact & `M<->m` leakage).
+- **IMPROVED vs `v5.0` (continuing in background toward `v6.0` GA)**: `test` Samasa (`+3.95%` -> `78.23%`), OOD Samasa avg (`+5.38%` -> `67.38%`), `test` LAS (`78.84%`), `ood_shastra` LAS (`+1.35%` -> `56.73%`), `error_tracer.py` test acc (`78.28% -> 79.17%`).
+- **Tracked for `v6.0` GA**: Multi-seed Stage-6B soup (`>=4` diverse seeds) + Samasa-head polish (`--freeze-main-samasa-only`), NLL-bounded `temp_c3` calibration (`test ECE <= 0.003`), closing the remaining `verify_v5_1_live.py` 5/62 checks (`V51_ISSUE2C_COLOR`, `LIVE-6`, `REQ2C_AMB35_HYPERBATON_V1`), and pushing `test/OOD/stress/disjoint` toward the `MOONSHOT_V6_SPEC.txt` north-star gates.

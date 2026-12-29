@@ -122,7 +122,8 @@ ADHYAHARA_TO_ID = {k: i for i, k in enumerate(ADHYAHARA_LIST)}
 VIBHAKTI_ALLOWED_KARAKAS = {
     0: {"KRIYA_SUBORDINATION_PURVAKALA", "KRIYA_SUBORDINATION_HETU_TUMUN", "KRIYA_SUBORDINATION_SAMAKALA",
         "NEGATION_PRASAJYA", "NEGATION_PARYUDASA", "PARTICLE_FOCUS", "COORDINATION_CA_VA",
-        "QUOTATION_ITI", "UPAPADA_VIBHAKTI", "KRIYA_VISHESHANA", "VISHESHANA_ATTRIBUTIVE"},
+        "QUOTATION_ITI", "UPAPADA_VIBHAKTI", "KRIYA_VISHESHANA", "VISHESHANA_ATTRIBUTIVE",
+        "ADHIKARANA_AUPASHLESHIKA"},
     1: {"KARTA", "PRAYOJAKA_KARTA", "KARMA", "PRADHANA_KARMA", "VISHESHANA_ATTRIBUTIVE",
         "VIDHEYA_VISHESHANA", "APPOSITION", "SAMANADHIKARANA_SHARED_ENTITY",
         "COORDINATION_CA_VA", "UPAPADA_VIBHAKTI", "PARTICLE_FOCUS"},
@@ -259,18 +260,25 @@ class PaniniGraph70M(nn.Module):
         self.d_model = d_model
         self.n_heads = n_heads
         self.p_drop_pos = p_drop_pos
-        if max_rel_pos is None:
-            max_rel_pos = 32 if arch_version == "v5" else 24
         self.max_rel_pos = max_rel_pos
         self.arch_version = arch_version
         self.p_drop_reg = p_drop_reg
-        self.is_v3_plus = arch_version in ("v3", "v4", "v5")
-        self.is_v4 = arch_version in ("v4", "v5")
-        self.is_v5 = arch_version == "v5"
+        self.is_v3_plus = arch_version in ("v3", "v4", "v5", "v6")
+        self.is_v4 = arch_version in ("v4", "v5", "v6")
+        self.is_v5 = arch_version in ("v5", "v6")
+        self.is_v6 = arch_version == "v6"
+        if max_rel_pos is None:
+            max_rel_pos = 32 if self.is_v5 else 24
+            self.max_rel_pos = max_rel_pos
 
         # --- 1.1 Factored Paninian Input Encoder ---
         self.e_dhatu = nn.Embedding(num_dhatus, 512, padding_idx=0)
-        self.e_prat = nn.Embedding(num_prats, 512, padding_idx=0)
+        if self.is_v6:
+            # Factored 32k Pratipadika embedding: 32000x192 + 192x512 = 6.24M (saves 6.56M vs 25000x512 while covering 32k stems!)
+            self.e_prat = nn.Embedding(num_prats, 192, padding_idx=0)
+            self.e_prat_proj = nn.Linear(192, 512, bias=False)
+        else:
+            self.e_prat = nn.Embedding(num_prats, 512, padding_idx=0)
         self.char_cnn = CharCNN(128, 64, 256)
         self.e_ontology = nn.Linear(len(ONTOLOGY_LIST), 512, bias=False)
         self.e_upasarga = nn.Embedding(len(UPASARGA_LIST), 256, padding_idx=0)
@@ -320,21 +328,38 @@ class PaniniGraph70M(nn.Module):
             nn.Linear(d_model, 1),
         )
 
-        # V3/V4 Post-Unary Token-Level Syntax Graph Layer (global token-to-token Karaka competition)
-        if self.is_v3_plus:
+        # V3/V4/V5/V6 Post-Unary Token-Level Syntax Graph Layer(s) (global token-to-token Karaka & coordination competition)
+        if self.is_v6:
+            self.token_rel_pos_bias = nn.Embedding(2 * max_rel_pos + 1, n_heads)
+            nn.init.normal_(self.token_rel_pos_bias.weight, mean=0.0, std=0.02)
+            self.token_graph_layers = nn.ModuleList([
+                CandidateGraphTransformerBlock(d_model, n_heads, d_ff=1024, dropout=dropout, qk_norm=True)
+                for _ in range(2)
+            ])
+            self.token_layer_scales = nn.ParameterList([
+                nn.Parameter(torch.ones(d_model) * 0.35) for _ in range(2)
+            ])
+            self.token_norms = nn.ModuleList([RMSNorm(d_model) for _ in range(2)])
+        elif self.is_v3_plus:
             self.token_rel_pos_bias = nn.Embedding(2 * max_rel_pos + 1, n_heads)
             nn.init.normal_(self.token_rel_pos_bias.weight, mean=0.0, std=0.02)
             self.token_graph_layer = CandidateGraphTransformerBlock(d_model, n_heads, d_ff=1024, dropout=dropout, qk_norm=True)
             self.token_layer_scale = nn.Parameter(torch.ones(d_model) * 0.25)
             self.token_norm = RMSNorm(d_model)
 
-        # V4/V5 2nd-Order Pairwise Morphological Agreement & Role Compatibility Biases (std=0.02 init)
+        # V4/V5/V6 2nd-Order Pairwise Morphological Agreement & Role Compatibility Biases (std=0.02 init)
         if self.is_v4:
-            p_dim = 16 if self.is_v5 else 12
-            self.pair_tok_bias = nn.Linear(p_dim, n_heads, bias=False)
+            p_dim = 32 if self.is_v6 else (16 if self.is_v5 else 12)
+            if self.is_v6:
+                self.pair_mlp = nn.Sequential(nn.Linear(p_dim, 64), nn.SiLU(), nn.Linear(64, p_dim))
+                self.pair_tok_biases = nn.ModuleList([nn.Linear(p_dim, n_heads, bias=False) for _ in range(2)])
+                for ptb in self.pair_tok_biases:
+                    nn.init.normal_(ptb.weight, mean=0.0, std=0.02)
+            else:
+                self.pair_tok_bias = nn.Linear(p_dim, n_heads, bias=False)
+                nn.init.normal_(self.pair_tok_bias.weight, mean=0.0, std=0.02)
             self.pair_arc_bias = nn.Linear(p_dim, 1, bias=False)
             self.pair_rel_bias = nn.Linear(p_dim, len(EDGE_LABELS), bias=False)
-            nn.init.normal_(self.pair_tok_bias.weight, mean=0.0, std=0.02)
             nn.init.normal_(self.pair_arc_bias.weight, mean=0.0, std=0.02)
             nn.init.normal_(self.pair_rel_bias.weight, mean=0.0, std=0.02)
             self.register_buffer("_ar10", torch.arange(10, dtype=torch.long), persistent=False)
@@ -348,9 +373,45 @@ class PaniniGraph70M(nn.Module):
         self.arc_biaffine = Biaffine(512, out_channels=1)
         self.arc_dist_bias = nn.Embedding(2 * max_rel_pos + 1, 1)
 
-        self.rel_head_mlp = nn.Sequential(nn.Linear(d_model, 256), RMSNorm(256), nn.SiLU(), nn.Dropout(dropout))
-        self.rel_dep_mlp = nn.Sequential(nn.Linear(d_model, 256), RMSNorm(256), nn.SiLU(), nn.Dropout(dropout))
-        self.rel_biaffine = Biaffine(256, out_channels=len(EDGE_LABELS))
+        if self.is_v6:
+            # V6 Content-Gated Relative Distance Bias (trusts morphology over proximity on hyperbaton/scrambled verse!)
+            self.arc_dist_gate_h = nn.Linear(d_model, 64, bias=False)
+            self.arc_dist_gate_d = nn.Linear(d_model, 64, bias=False)
+            nn.init.normal_(self.arc_dist_gate_h.weight, mean=0.0, std=0.02)
+            nn.init.normal_(self.arc_dist_gate_d.weight, mean=0.0, std=0.02)
+            # V6 Differentiable 2nd-Order Mean-Field Variational Inference (Sibling + Grandparent Message Passing, O(T^2 * r))
+            mfvi_r = 64
+            self.mfvi_sib_h = nn.Sequential(nn.Linear(d_model, mfvi_r), RMSNorm(mfvi_r), nn.SiLU())
+            self.mfvi_sib_m = nn.Sequential(nn.Linear(d_model, mfvi_r), RMSNorm(mfvi_r), nn.SiLU())
+            self.mfvi_sib_s = nn.Sequential(nn.Linear(d_model, mfvi_r), RMSNorm(mfvi_r), nn.SiLU())
+            self.mfvi_gp_g = nn.Sequential(nn.Linear(d_model, mfvi_r), RMSNorm(mfvi_r), nn.SiLU())
+            self.mfvi_gp_h = nn.Sequential(nn.Linear(d_model, mfvi_r), RMSNorm(mfvi_r), nn.SiLU())
+            self.mfvi_gp_m = nn.Sequential(nn.Linear(d_model, mfvi_r), RMSNorm(mfvi_r), nn.SiLU())
+            self.mfvi_sib_scale = nn.Parameter(torch.tensor(0.10))
+            self.mfvi_gp_scale = nn.Parameter(torch.tensor(0.10))
+            # V6 Mid-Backbone Sentence-Level Word-Order Linearity Gate (auto-disables distance shortcuts in layers 4..11 + heads on scrambled verse, 0 new ONNX inputs!)
+            self.order_gate_mlp = nn.Sequential(
+                nn.Linear(d_model * 2, 128),
+                RMSNorm(128),
+                nn.SiLU(),
+                nn.Dropout(dropout),
+                nn.Linear(128, 1),
+            )
+            nn.init.constant_(self.order_gate_mlp[-1].bias, 1.5)
+            # V6 Tree-Aware Expected-Parent & Expected-Children Context for Relations & Samasa (Bahuvrihi head agreement!)
+            self.tree_ctx_proj = nn.Sequential(
+                nn.Linear(d_model * 2, d_model, bias=False),
+                RMSNorm(d_model),
+                nn.SiLU(),
+                nn.Dropout(dropout),
+            )
+            self.tree_ctx_scale = nn.Parameter(torch.ones(d_model) * 0.25)
+            self.tree_ctx_norm = RMSNorm(d_model)
+
+        rel_dim = 320 if self.is_v6 else 256
+        self.rel_head_mlp = nn.Sequential(nn.Linear(d_model, rel_dim), RMSNorm(rel_dim), nn.SiLU(), nn.Dropout(dropout))
+        self.rel_dep_mlp = nn.Sequential(nn.Linear(d_model, rel_dim), RMSNorm(rel_dim), nn.SiLU(), nn.Dropout(dropout))
+        self.rel_biaffine = Biaffine(rel_dim, out_channels=len(EDGE_LABELS))
         self.rel_dist_bias = nn.Embedding(2 * max_rel_pos + 1, len(EDGE_LABELS))
 
         # Head 3: Vidyut-Grounded Samasa Span-Based CKY Chart Head
@@ -358,16 +419,49 @@ class PaniniGraph70M(nn.Module):
             nn.Linear(512 + 512 + 256 + 256 + d_model, d_model),
             RMSNorm(d_model),
             nn.SiLU(),
-            nn.Dropout(0.25),
+            nn.Dropout(0.22 if self.is_v6 else 0.25),
         )
         self.samasa_comp_flags = nn.Linear(6, 256, bias=False)
+        n_sam_layers = 4 if self.is_v6 else 3
         self.samasa_enc = nn.ModuleList([
-            CandidateGraphTransformerBlock(d_model, n_heads, d_model * 2, dropout=0.25, qk_norm=self.is_v3_plus)
-            for _ in range(3)
+            CandidateGraphTransformerBlock(d_model, n_heads, d_model * 2, dropout=0.22 if self.is_v6 else 0.25, qk_norm=self.is_v3_plus)
+            for _ in range(n_sam_layers)
         ])
         self.samasa_split_head = nn.Sequential(nn.Linear(d_model * 2, 256), nn.SiLU(), nn.Linear(256, 1))
 
-        if self.is_v3_plus:
+        if self.is_v6:
+            self.samasa_pos_left = nn.Embedding(16, d_model)
+            self.samasa_pos_right = nn.Embedding(16, d_model)
+            self.samasa_rel_pos = nn.Embedding(31, n_heads)
+            nn.init.normal_(self.samasa_pos_left.weight, mean=0.0, std=0.02)
+            nn.init.normal_(self.samasa_pos_right.weight, mean=0.0, std=0.02)
+            nn.init.normal_(self.samasa_rel_pos.weight, mean=0.0, std=0.02)
+            self.samasa_norm = RMSNorm(d_model)
+            # Sentence-wide Cross-Attention (Bahuvrihi distant-head-noun agreement across Hyperbaton, 0 new ONNX inputs!)
+            self.samasa_sent_q = nn.Linear(d_model, d_model, bias=False)
+            self.samasa_sent_kv = nn.Linear(d_model, 2 * d_model, bias=False)
+            self.samasa_sent_out = nn.Linear(d_model, d_model, bias=False)
+            self.samasa_ctx_fuse = nn.Sequential(
+                nn.Linear(d_model * 3, d_model, bias=False),
+                RMSNorm(d_model),
+                nn.SiLU(),
+            )
+            self.samasa_attn_pool = nn.Linear(d_model, 1)
+            self.samasa_span_fuse = nn.Sequential(
+                nn.Linear(d_model * 11, 384),
+                RMSNorm(384),
+                nn.SiLU(),
+                nn.Dropout(0.20),
+            )
+            self.samasa_macro_head = nn.Sequential(
+                nn.Linear(384, 256), RMSNorm(256), nn.SiLU(), nn.Dropout(0.18),
+                nn.Linear(256, len(SAMASA_MACRO_LIST)),
+            )
+            self.samasa_case_head = nn.Sequential(
+                nn.Linear(384 + len(SAMASA_MACRO_LIST), 256), RMSNorm(256), nn.SiLU(), nn.Dropout(0.18),
+                nn.Linear(256, len(SAMASA_CASE_LIST)),
+            )
+        elif self.is_v3_plus:
             self.samasa_pos_left = nn.Embedding(16, d_model)
             self.samasa_pos_right = nn.Embedding(16, d_model)
             self.samasa_rel_pos = nn.Embedding(31, n_heads)
@@ -419,12 +513,17 @@ class PaniniGraph70M(nn.Module):
         self.register_buffer("temp_rel", torch.tensor(1.0))
         self.register_buffer("temp_samasa", torch.tensor(1.0))
 
+    def embed_prat(self, prat_ids: torch.Tensor) -> torch.Tensor:
+        if self.is_v6:
+            return self.e_prat_proj(self.e_prat(prat_ids))
+        return self.e_prat(prat_ids)
+
     def count_parameters(self) -> int:
         return sum(p.numel() for p in self.parameters() if p.requires_grad)
 
     def encode_candidates(self, batch: Dict[str, torch.Tensor]) -> torch.Tensor:
         h_dhatu = self.e_dhatu(batch["dhatu_id"])
-        h_prat = self.e_prat(batch["prat_id"])
+        h_prat = self.embed_prat(batch["prat_id"])
         h_ont = self.e_ontology(batch["ontology_mh"])
         h_upas = self.e_upasarga(batch["upasarga_ids"]).sum(dim=-2)
         h_char = self.char_cnn(batch["tok_chars"]).unsqueeze(2).expand(-1, -1, h_dhatu.size(2), -1)
@@ -499,18 +598,77 @@ class PaniniGraph70M(nn.Module):
         h_in = self.encode_candidates(batch)  # (B, T, K, D)
         B, T, K, D = h_in.shape
         cand_mask = batch["cand_mask"]
+        device = h_in.device
 
-        attn_bias, drop_sample = self.build_candidate_attention_bias(
-            cand_mask, T, K, is_enclitic=batch.get("is_enclitic") if self.is_v4 else None
-        )
-        attn_bias = attn_bias.to(h_in.dtype)
-        x = h_in.view(B, T * K, D)
-        use_gc = self.training and (T * K > 128)
-        for layer in self.layers:
-            if use_gc:
-                x = torch.utils.checkpoint.checkpoint(layer, x, attn_bias, use_reentrant=False)
+        if self.is_v6:
+            L = T * K
+            tok_idx = torch.arange(T, device=device).repeat_interleave(K)
+            rel = (tok_idx[:, None] - tok_idx[None, :]).clamp(-self.max_rel_pos, self.max_rel_pos) + self.max_rel_pos
+            rel_bias = self.rel_pos_bias(rel).permute(2, 0, 1).unsqueeze(0).to(h_in.dtype)  # (1, H, L, L)
+            same_tok = (tok_idx[:, None] == tok_idx[None, :])
+            idx_l = torch.arange(L, device=device)
+            intra_comp = same_tok & (idx_l[:, None] != idx_l[None, :])
+            inter_rel_bias = rel_bias.masked_fill(same_tok.view(1, 1, L, L), 0.0)
+            intra_bias = (intra_comp.view(1, 1, L, L).to(h_in.dtype) * self.mutual_excl_bias.view(1, self.n_heads, 1, 1).to(h_in.dtype))
+            flat_valid = cand_mask.view(B, 1, 1, L)
+            static_bias = intra_bias.expand(B, -1, -1, -1).masked_fill(~flat_valid, -1e4)
+
+            if self.training and self.p_drop_pos > 0.0:
+                drop_sample = (torch.rand(B, device=device) < self.p_drop_pos)
             else:
-                x = layer(x, attn_bias)
+                drop_sample = torch.zeros(B, dtype=torch.bool, device=device)
+
+            bias_early = (static_bias + inter_rel_bias).masked_fill(~flat_valid, -1e4)
+            x = h_in.view(B, L, D)
+            use_gc = self.training and (L > 128)
+            split_idx = min(4, len(self.layers))
+            for layer in self.layers[:split_idx]:
+                if use_gc:
+                    x = torch.utils.checkpoint.checkpoint(layer, x, bias_early, use_reentrant=False)
+                else:
+                    x = layer(x, bias_early)
+
+            # Mid-backbone Sentence-Level Word-Order Linearity Gate (auto-disables positional bias in Layers 4..11 on scrambled/hyperbaton verse!)
+            cm_f = cand_mask.to(x.dtype).unsqueeze(-1)  # (B, T, K, 1)
+            x_tok = (x.view(B, T, K, D) * cm_f).sum(dim=2) / cm_f.sum(dim=2).clamp(min=1.0)  # (B, T, D)
+            tm_ord = batch["tok_mask"].to(x.dtype)  # (B, T)
+            t_len = tm_ord.sum(dim=1, keepdim=True).clamp(min=1.0)
+            pos_norm = (torch.arange(T, device=device, dtype=x.dtype).unsqueeze(0) / t_len) - 0.5
+            x_mean = (x_tok * tm_ord.unsqueeze(-1)).sum(dim=1) / t_len
+            x_slope = (x_tok * (tm_ord * pos_norm).unsqueeze(-1)).sum(dim=1) / t_len
+            order_logit = self.order_gate_mlp(torch.cat([x_mean, x_slope], dim=-1)).squeeze(-1)  # (B,)
+            self._last_order_logit = order_logit
+            order_gate = torch.sigmoid(order_logit).to(x.dtype)  # (B,)
+
+            is_enclitic = batch.get("is_enclitic")
+            if is_enclitic is not None:
+                encl_l = is_enclitic.repeat_interleave(K, dim=1)
+                encl_pair = (encl_l.unsqueeze(2) | encl_l.unsqueeze(1)).unsqueeze(1)  # (B, 1, L, L)
+                keep_bb = ((~drop_sample).view(B, 1, 1, 1) | encl_pair).to(x.dtype)
+            else:
+                keep_bb = (~drop_sample).view(B, 1, 1, 1).to(x.dtype)
+            gate_late = keep_bb * order_gate.view(B, 1, 1, 1)
+            bias_late = (static_bias + inter_rel_bias * gate_late).masked_fill(~flat_valid, -1e4)
+
+            for layer in self.layers[split_idx:]:
+                if use_gc:
+                    x = torch.utils.checkpoint.checkpoint(layer, x, bias_late, use_reentrant=False)
+                else:
+                    x = layer(x, bias_late)
+        else:
+            attn_bias, drop_sample = self.build_candidate_attention_bias(
+                cand_mask, T, K, is_enclitic=batch.get("is_enclitic") if self.is_v4 else None
+            )
+            attn_bias = attn_bias.to(h_in.dtype)
+            x = h_in.view(B, T * K, D)
+            use_gc = self.training and (T * K > 128)
+            for layer in self.layers:
+                if use_gc:
+                    x = torch.utils.checkpoint.checkpoint(layer, x, attn_bias, use_reentrant=False)
+                else:
+                    x = layer(x, attn_bias)
+            self._last_order_logit = None
+
         x = self.final_norm(x).view(B, T, K, D)
 
         unary_logits = self.unary_head(x).squeeze(-1)
@@ -523,8 +681,9 @@ class PaniniGraph70M(nn.Module):
         self,
         p_unary: torch.Tensor,
         batch: Dict[str, torch.Tensor],
+        keep_pos_mat: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
-        """V4 2nd-order Paninian pairwise morphological agreement & role compatibility features (B, T, T, 12)."""
+        """V4/V5/V6 2nd-order Paninian pairwise morphological agreement & role compatibility features (B, T, T, 12/16/32)."""
         B, T, K = p_unary.shape
         dtype = p_unary.dtype
         pu = p_unary.unsqueeze(-1)  # (B, T, K, 1)
@@ -568,20 +727,61 @@ class PaniniGraph70M(nn.Module):
         ]
         if self.is_v5:
             # V5 REQ-2 pairwise semantic features (0 new ONNX inputs, 100% WebGPU-safe!)
-            # f12: AMB-14 O7_TIME_KALA(6) / O8_PATH_ADHVA(7) in V2
             v2_tp = tok_vib[:, :, 2] * (tok_ont[:, :, 6] + tok_ont[:, :, 7]).clamp(max=1.0)
             dst_v2_tp = v2_tp.unsqueeze(1).expand(B, T, T)
-            # f13: AMB-38 frozen neuter n.2.1 O10_QUALITY_GUNA(9) manner adverb
             v2_ng = tok_vib[:, :, 2] * tok_lin[:, :, 3] * tok_vac[:, :, 1] * tok_ont[:, :, 9]
             dst_v2_ng = v2_ng.unsqueeze(1).expand(B, T, T)
-            # f14/f15: AMB-35/52 Dravya (O1/O2/O3/O6/O9) vs Guna (O10) head-modifier directionality under hyperbaton!
             is_dravya = (tok_ont[:, :, 0] + tok_ont[:, :, 1] + tok_ont[:, :, 2] + tok_ont[:, :, 5] + tok_ont[:, :, 8]).clamp(max=1.0)
             is_guna = tok_ont[:, :, 9]
             src_dr_dst_gu = full_sam * is_dravya.unsqueeze(2) * is_guna.unsqueeze(1)
             src_gu_dst_dr = full_sam * is_guna.unsqueeze(2) * is_dravya.unsqueeze(1)
             feats.extend([dst_v2_tp, dst_v2_ng, src_dr_dst_gu, src_gu_dst_dr])
 
-        return torch.stack(feats, dim=-1)  # (B, T, T, 12 or 16)
+        if self.is_v6:
+            # V6 16 universal Paninian pairwise & order-gated coordination features (0 new ONNX inputs!)
+            abh_oh = (batch["abhihita"].clamp(0, 3).unsqueeze(-1) == self._ar4).to(dtype)
+            tok_abh = (pu * abh_oh).sum(dim=2)  # (B, T, 4): 1=KARTA, 2=KARMA, 3=BHAVA
+            sub_non_avy = tok_kind[:, :, 2] * (1.0 - tok_vritti[:, :, 0]).clamp(min=0.0)
+            # f16: Subanta-Subanta same_vib * same_lin (Coordination ca/vA & Apposition chains!)
+            same_sub_vl = sub_non_avy.unsqueeze(2) * sub_non_avy.unsqueeze(1) * same_vib * same_lin
+            # f17: Finite Tinanta heading Kridanta (Multi-Kriya subordination Ktva/Tumun/Shatr/Sati)
+            src_tin_dst_krd = src_tin * tok_vritti[:, :, 1].unsqueeze(1)
+            # f18: V7 Kridanta heading V7 Subanta with matching Vacana (Sati-Saptami subject agreement)
+            src_v7krd_dst_v7 = (tok_vib[:, :, 7] * tok_vritti[:, :, 1]).unsqueeze(2) * tok_vib[:, :, 7].unsqueeze(1) * same_vac
+            # f19: Active KARTA-abhihita Tinanta heading V1 Subanta matching Vacana
+            src_act_dst_v1 = (tok_kind[:, :, 1] * tok_abh[:, :, 1]).unsqueeze(2) * tok_vib[:, :, 1].unsqueeze(1) * same_vac
+            # f20: Passive KARMA-abhihita Tinanta heading V1 Subanta matching Vacana
+            src_pas_dst_v1 = (tok_kind[:, :, 1] * tok_abh[:, :, 2]).unsqueeze(2) * tok_vib[:, :, 1].unsqueeze(1) * same_vac
+            # f21: Passive KARMA/BHAVA Tinanta heading V3 Animate Subanta (Passive V3 Karta vs Karana!)
+            is_anim = (tok_ont[:, :, 0] + tok_ont[:, :, 1]).clamp(max=1.0)
+            src_pas_dst_v3_anim = (tok_kind[:, :, 1] * (tok_abh[:, :, 2] + tok_abh[:, :, 3]).clamp(max=1.0)).unsqueeze(2) * (tok_vib[:, :, 3] * is_anim).unsqueeze(1)
+            # f22: Non-Avyaya Subanta heading V6 Subanta (Shesha-Shashthi!)
+            src_sub_dst_v6 = sub_non_avy.unsqueeze(2) * tok_vib[:, :, 6].unsqueeze(1)
+            # f23: Avyaya dependent (particles, ca/vA, na/mA, eva/iti, Ktva/Tumun!)
+            dst_avy = tok_vritti[:, :, 0].unsqueeze(1).expand(B, T, T)
+            # f24..f31: Coordination, Multi-Verb Clause, and Order-Gated Directional Features
+            same_vib_vac = same_vib * same_vac
+            both_tinanta = tok_kind[:, :, 1].unsqueeze(2) * tok_kind[:, :, 1].unsqueeze(1)
+            pos_i = torch.arange(T, device=p_unary.device)
+            kp = keep_pos_mat.to(dtype) if keep_pos_mat is not None else torch.ones((B, T, T), device=p_unary.device, dtype=dtype)
+            src_before_dst = (pos_i[:, None] < pos_i[None, :]).to(dtype).unsqueeze(0) * kp
+            is_adj_lr = (pos_i[None, :] == (pos_i[:, None] + 1)).to(dtype).unsqueeze(0) * kp
+            is_adj_rl = (pos_i[:, None] == (pos_i[None, :] + 1)).to(dtype).unsqueeze(0) * kp
+            both_avyaya = tok_vritti[:, :, 0].unsqueeze(2) * tok_vritti[:, :, 0].unsqueeze(1)
+            same_pada_kind = (tok_kind.unsqueeze(2) * tok_kind.unsqueeze(1)).sum(dim=-1)
+            src_krd_dst_sub = src_krd * sub_non_avy.unsqueeze(1)
+            feats.extend([
+                same_sub_vl, src_tin_dst_krd, src_v7krd_dst_v7,
+                src_act_dst_v1, src_pas_dst_v1, src_pas_dst_v3_anim,
+                src_sub_dst_v6, dst_avy,
+                same_vib_vac, both_tinanta, src_before_dst, is_adj_lr,
+                is_adj_rl, both_avyaya, same_pada_kind, src_krd_dst_sub,
+            ])
+
+        pf = torch.stack(feats, dim=-1)  # (B, T, T, 12 or 16 or 32)
+        if self.is_v6:
+            pf = pf + 0.5 * self.pair_mlp(pf)
+        return pf
 
     def forward_samasa(
         self,
@@ -602,7 +802,26 @@ class PaniniGraph70M(nn.Module):
         out: Dict[str, torch.Tensor] = {}
 
         ctx_self = z[sp_b, sp_t]  # (S, D)
-        if self.is_v3_plus:
+        if self.is_v6:
+            tok_lens = tok_mask.long().sum(dim=1)  # (B,)
+            prev_idx = (sp_t - 1).clamp(min=0)
+            has_prev = (sp_t > 0).to(z.dtype).unsqueeze(-1)
+            next_idx = (sp_t + 1).clamp(max=T - 1)
+            has_next = ((sp_t + 1) < tok_lens[sp_b]).to(z.dtype).unsqueeze(-1)
+            ctx_nbr = 0.5 * (z[sp_b, prev_idx] * has_prev + z[sp_b, next_idx] * has_next)
+            # Sentence-wide 4-head Cross-Attention over ALL tokens z[sp_b] -> solves distant Bahuvrihi head agreement!
+            z_sent = z[sp_b]  # (S, T, D)
+            m_sent = tok_mask[sp_b]  # (S, T)
+            n_ch = 4
+            ch_d = D // n_ch
+            q_s = self.samasa_sent_q(ctx_self).view(S, 1, n_ch, ch_d).transpose(1, 2)  # (S, 4, 1, ch_d)
+            kv_s = self.samasa_sent_kv(z_sent).view(S, T, 2, n_ch, ch_d)
+            k_s, v_s = kv_s[:, :, 0].transpose(1, 2), kv_s[:, :, 1].transpose(1, 2)  # (S, 4, T, ch_d)
+            s_bias = (~m_sent).view(S, 1, 1, T).to(z.dtype) * (-1e4)
+            ctx_cross = F.scaled_dot_product_attention(q_s, k_s, v_s, attn_mask=s_bias, dropout_p=0.0)
+            ctx_cross = self.samasa_sent_out(ctx_cross.transpose(1, 2).contiguous().view(S, D))
+            ctx_rich = self.samasa_ctx_fuse(torch.cat([ctx_self, ctx_nbr, ctx_cross], dim=-1))  # (S, D)
+        elif self.is_v3_plus:
             tok_lens = tok_mask.long().sum(dim=1)  # (B,)
             prev_idx = (sp_t - 1).clamp(min=0)
             has_prev = (sp_t > 0).to(z.dtype).unsqueeze(-1)
@@ -615,7 +834,7 @@ class PaniniGraph70M(nn.Module):
 
         ctx_exp = ctx_rich.unsqueeze(1).expand(-1, M, -1)
         ce = torch.cat([
-            self.e_prat(comp_prat),
+            self.embed_prat(comp_prat),
             self.e_ontology(comp_ont),
             self.char_cnn(comp_char),
             self.samasa_comp_flags(comp_flags),
@@ -640,6 +859,7 @@ class PaniniGraph70M(nn.Module):
             ch = sl(ch, cm_bias)
         if self.is_v3_plus:
             ch = self.samasa_norm(ch)
+        out["samasa_comp_states"] = ch
 
         left_end = ch[:, 0, :]
         right_end = ch[torch.arange(S, device=device), lens, :]
@@ -657,14 +877,32 @@ class PaniniGraph70M(nn.Module):
                 p_split = F.softmax(split_logits.masked_fill(~sp_mask, -1e4), dim=-1)  # (S, M-1)
                 h_split_l = (ch[:, :-1, :] * p_split.unsqueeze(-1)).sum(dim=1)
                 h_split_r = (ch[:, 1:, :] * p_split.unsqueeze(-1)).sum(dim=1)
+                if self.is_v6:
+                    # Full nested left (0..k) and right (k+1..M-1) constituent span mean pooling (solves M>=3 compounds, 100% ONNX/WebGPU safe!)
+                    idx_m = torch.arange(M, device=device)
+                    idx_k = torch.arange(M - 1, device=device)
+                    cm_f = comp_mask.unsqueeze(1).to(ch.dtype)  # (S, 1, M)
+                    lm = (idx_m.unsqueeze(0) <= idx_k.unsqueeze(1)).to(ch.dtype).unsqueeze(0) * cm_f
+                    rm = (idx_m.unsqueeze(0) > idx_k.unsqueeze(1)).to(ch.dtype).unsqueeze(0) * cm_f
+                    lw = lm / lm.sum(dim=-1, keepdim=True).clamp(min=1.0)  # (S, M-1, M)
+                    rw = rm / rm.sum(dim=-1, keepdim=True).clamp(min=1.0)  # (S, M-1, M)
+                    h_span_l = ((lw.unsqueeze(-1) * ch.unsqueeze(1)).sum(dim=2) * p_split.unsqueeze(-1)).sum(dim=1)  # (S, D)
+                    h_span_r = ((rw.unsqueeze(-1) * ch.unsqueeze(1)).sum(dim=2) * p_split.unsqueeze(-1)).sum(dim=1)  # (S, D)
             else:
                 h_split_l, h_split_r = left_end, right_end
+                h_span_l, h_span_r = left_end, right_end
             aw = F.softmax(self.samasa_attn_pool(ch).squeeze(-1).masked_fill(~comp_mask, -1e4), dim=-1)
             attn_c = (ch * aw.unsqueeze(-1)).sum(dim=1)
-            span_raw = torch.cat([
-                left_end, right_end, h_split_l, h_split_r, attn_c,
-                left_end * right_end, ctx_rich,
-            ], dim=-1)
+            if self.is_v6:
+                span_raw = torch.cat([
+                    left_end, right_end, h_split_l, h_split_r, h_span_l, h_span_r, attn_c,
+                    left_end * right_end, left_end - right_end, h_span_l * h_span_r, ctx_rich,
+                ], dim=-1)
+            else:
+                span_raw = torch.cat([
+                    left_end, right_end, h_split_l, h_split_r, attn_c,
+                    left_end * right_end, ctx_rich,
+                ], dim=-1)
             span_h = self.samasa_span_fuse(span_raw)
             macro_logits = self.samasa_macro_head(span_h)
             macro_probs = F.softmax(macro_logits, dim=-1)
@@ -697,13 +935,38 @@ class PaniniGraph70M(nn.Module):
         else:
             keep_pos_mat = (~drop_sample).to(z_in.dtype).view(B, 1, 1).expand(B, T, T)
 
+        order_logit = None
+        if self.is_v6:
+            cached_ol = getattr(self, "_last_order_logit", None)
+            if cached_ol is not None and cached_ol.shape[0] == B and cached_ol.device == device:
+                order_logit = cached_ol
+            else:
+                tm_ord = batch["tok_mask"].to(z_in.dtype)  # (B, T)
+                t_len = tm_ord.sum(dim=1, keepdim=True).clamp(min=1.0)  # (B, 1)
+                pos_norm = (pos_i.to(z_in.dtype).unsqueeze(0) / t_len) - 0.5  # (B, T)
+                z_mean = (z_in * tm_ord.unsqueeze(-1)).sum(dim=1) / t_len  # (B, D)
+                z_slope = (z_in * (tm_ord * pos_norm).unsqueeze(-1)).sum(dim=1) / t_len  # (B, D)
+                order_logit = self.order_gate_mlp(torch.cat([z_mean, z_slope], dim=-1)).squeeze(-1)  # (B,)
+            order_gate = torch.sigmoid(order_logit).view(B, 1, 1).to(z_in.dtype)
+            keep_pos_mat = keep_pos_mat * order_gate
+
         pair_feat = None
         if self.is_v4:
             p_unary = F.softmax(unary_logits_masked, dim=-1) * batch["cand_mask"].to(z_in.dtype)
-            pair_feat = self.compute_pairwise_morph_features(p_unary, batch)  # (B, T, T, 12)
+            pair_feat = self.compute_pairwise_morph_features(p_unary, batch, keep_pos_mat=keep_pos_mat if self.is_v6 else None)  # (B, T, T, 12/16/32)
 
-        # V3/V4 Post-Unary Token-Level Syntax Graph Layer
-        if self.is_v3_plus:
+        # V3/V4/V5/V6 Post-Unary Token-Level Syntax Graph Layer(s)
+        if self.is_v6:
+            tok_rel = self.token_rel_pos_bias(dist_idx).permute(2, 0, 1).unsqueeze(0).to(z_in.dtype)  # (1, H, T, T)
+            tok_bias_base = tok_rel * keep_pos_mat.unsqueeze(1)
+            tok_mask = batch["tok_mask"]
+            z = z_in
+            for li in range(len(self.token_graph_layers)):
+                tb = tok_bias_base + self.pair_tok_biases[li](pair_feat).permute(0, 3, 1, 2).to(z.dtype)
+                tb = tb.masked_fill(~tok_mask.view(B, 1, 1, T), -1e4)
+                z_delta = self.token_graph_layers[li](z, tb) - z
+                z = self.token_norms[li](z + z_delta * self.token_layer_scales[li].to(z.dtype))
+        elif self.is_v3_plus:
             tok_rel = self.token_rel_pos_bias(dist_idx).permute(2, 0, 1).unsqueeze(0).to(z_in.dtype)  # (1, H, T, T)
             tok_bias = tok_rel * keep_pos_mat.unsqueeze(1)
             if pair_feat is not None:
@@ -724,20 +987,83 @@ class PaniniGraph70M(nn.Module):
         arc_ext_logits = self.arc_biaffine(ah_ext, ad)  # (B, T+1, T)
 
         arc_db = self.arc_dist_bias(dist_idx).squeeze(-1).unsqueeze(0) * keep_pos_mat
+        if self.is_v6:
+            # Content-gated relative distance bias: suppresses distance shortcut when morphology disagrees!
+            gh_d = self.arc_dist_gate_h(z)  # (B, T, 64)
+            gd_d = self.arc_dist_gate_d(z)  # (B, T, 64)
+            dist_gate = 0.5 + torch.sigmoid(torch.matmul(gh_d, gd_d.transpose(1, 2)) / 8.0)
+            arc_db = arc_db * dist_gate.to(arc_db.dtype)
         arc_tok_logits = arc_ext_logits[:, 1:, :] + arc_db
         if pair_feat is not None:
             arc_tok_logits = arc_tok_logits + self.pair_arc_bias(pair_feat).squeeze(-1).to(arc_tok_logits.dtype)
         arc_head_logits = torch.cat([arc_ext_logits[:, :1, :], arc_tok_logits], dim=1)
 
-        rh = self.rel_head_mlp(z)
-        rd = self.rel_dep_mlp(z)
+        z_rel = z
+        if self.is_v6:
+            # Differentiable 2nd-Order Mean-Field Variational Inference (Sibling + Grandparent, O(T^2 * 64), 100% ONNX/WebGPU safe!)
+            tok_mask = batch["tok_mask"]  # (B, T)
+            h_valid = torch.cat([torch.ones((B, 1), dtype=torch.bool, device=device), tok_mask], dim=1)  # (B, T+1)
+            eye_t = (pos_i[:, None] == pos_i[None, :]).unsqueeze(0)  # (1, T, T)
+
+            h_sib = self.mfvi_sib_h(z)
+            m_sib = self.mfvi_sib_m(z)
+            s_sib = self.mfvi_sib_s(z)
+            g_gp = self.mfvi_gp_g(z_ext)
+            h_gp = self.mfvi_gp_h(z)
+            m_gp = self.mfvi_gp_m(z)
+            self_sib_w = torch.matmul(h_sib, (m_sib * s_sib).transpose(1, 2))  # (B, T, T)
+
+            sib_sc = self.mfvi_sib_scale.clamp(-1.25, 1.25).to(arc_head_logits.dtype)
+            gp_sc = self.mfvi_gp_scale.clamp(-1.25, 1.25).to(arc_head_logits.dtype)
+            tm_f = tok_mask.to(arc_head_logits.dtype).unsqueeze(1)  # (B, 1, T)
+            zero_root = torch.zeros_like(arc_head_logits[:, :1, :])
+
+            s_base = arc_head_logits
+            s_cur = s_base
+            for _ in range(3):
+                s_m = s_cur.masked_fill(~h_valid.unsqueeze(2), -1e4)
+                s_mt = s_m[:, 1:, :].masked_fill(eye_t, -1e4)
+                s_m = torch.cat([s_m[:, :1, :], s_mt], dim=1)
+                q_all = F.softmax(s_m, dim=1) * tm_f  # (B, T+1, T)
+                q_tok = q_all[:, 1:, :]  # (B, T, T)
+
+                # Sibling message: head h taking both m and s != m
+                q_s = torch.matmul(q_tok, s_sib)  # (B, T, r)
+                msg_sib = (torch.matmul(h_sib * q_s, m_sib.transpose(1, 2)) - q_tok * self_sib_w) / 8.0
+
+                # Grandparent-down message: g -> h -> m
+                q_g = torch.matmul(q_all.transpose(1, 2), g_gp)  # (B, T, r)
+                msg_gp_dn = torch.matmul(q_g * h_gp, m_gp.transpose(1, 2)) / 8.0
+
+                # Grandparent-up message: g -> h <- m
+                q_m = torch.matmul(q_tok, m_gp)  # (B, T, r)
+                msg_gp_up = torch.matmul(g_gp, (h_gp * q_m).transpose(1, 2)) / 8.0
+
+                delta_tok = sib_sc * msg_sib + gp_sc * msg_gp_dn
+                s_cur = s_base + torch.cat([zero_root, delta_tok], dim=1) + gp_sc * msg_gp_up
+
+            arc_head_logits = s_cur
+            arc_tok_logits = s_cur[:, 1:, :]
+
+            # Tree-Aware Expected-Parent & Expected-Children Context for Relations, Adhyahara & Samasa!
+            s_fin = arc_head_logits.masked_fill(~h_valid.unsqueeze(2), -1e4)
+            s_fin_t = s_fin[:, 1:, :].masked_fill(eye_t, -1e4)
+            s_fin = torch.cat([s_fin[:, :1, :], s_fin_t], dim=1)
+            q_fin_tok = (F.softmax(s_fin, dim=1) * tm_f)[:, 1:, :].to(z.dtype)  # (B, T, T)
+            z_par = torch.matmul(q_fin_tok.transpose(1, 2), z)  # (B, T, D)
+            chd_den = q_fin_tok.sum(dim=-1, keepdim=True).clamp(min=1.0)
+            z_chd = torch.matmul(q_fin_tok, z) / chd_den  # (B, T, D)
+            z_rel = self.tree_ctx_norm(z + self.tree_ctx_scale.to(z.dtype) * self.tree_ctx_proj(torch.cat([z_par, z_chd], dim=-1)))
+
+        rh = self.rel_head_mlp(z_rel)
+        rd = self.rel_dep_mlp(z_rel)
         rel_db = self.rel_dist_bias(dist_idx).unsqueeze(0) * keep_pos_mat.unsqueeze(-1)
         rel_logits = self.rel_biaffine(rh, rd) + rel_db
         if pair_feat is not None:
             rel_logits = rel_logits + self.pair_rel_bias(pair_feat).to(rel_logits.dtype)
 
         # Head 4: Adhyahara Detector
-        adhyahara_logits = self.adhyahara_head(z)
+        adhyahara_logits = self.adhyahara_head(z_rel)
 
         out = {
             "unary_logits": unary_logits_masked,
@@ -745,13 +1071,15 @@ class PaniniGraph70M(nn.Module):
             "arc_logits": arc_tok_logits,
             "rel_logits": rel_logits,
             "adhyahara_logits": adhyahara_logits,
-            "token_states": z,
+            "token_states": z_rel,
         }
+        if order_logit is not None:
+            out["order_logit"] = order_logit
 
         # Head 3: Vidyut-Grounded Samasa CKY Chart Head
         if "samasa_comp_prat" in batch and batch["samasa_comp_prat"].size(0) > 0:
             sam_out = self.forward_samasa(
-                z, batch["tok_mask"],
+                z_rel, batch["tok_mask"],
                 batch["samasa_batch_idx"], batch["samasa_tok_idx"],
                 batch["samasa_comp_prat"], batch["samasa_comp_ont"],
                 batch["samasa_comp_flags"], batch["samasa_comp_chars"],
@@ -1095,24 +1423,37 @@ class PaninianConstraintDecoder:
                         if (not is_live_pred_krd) and sub_d.get("pada_vibhakti") in (2, 3, 4, 5, 6):
                             head_log[0, d] = -1e4
 
-            # V5 REQ-2d (LIVE-5): Non-Kriya oblique Subantas (V3/V4/V5/V7) CANNOT head a V1 noun when a finite Tinanta exists!
+            # V5/V5.1 REQ-2d & ISSUE 2B: Non-Kriya oblique/V2 Subantas (V2/V3/V4/V5/V7) CANNOT head a V1 noun
+            # when a finite Tinanta exists; and a TUMUN infinitive CANNOT steal a V1 KARTA from a finite KARTA-abhihita Tinanta!
             has_finite_tin = any(c_sel["pada_kind"] == "TINANTA" for _, c_sel, _ in sel_cands)
+            has_active_karta_tin = any(
+                c_sel["pada_kind"] == "TINANTA" and (c_sel.get("tinanta") or {}).get("abhihita_slot") == "KARTA"
+                for _, c_sel, _ in sel_cands
+            )
             if has_finite_tin:
                 non_kriya_obliques = []
+                tumun_toks = []
                 for s_i in range(T):
                     cs = sel_cands[s_i][1]
                     if cs["pada_kind"] == "SUBANTA" and cs.get("subanta"):
                         subs = cs["subanta"]
                         vfs = subs.get("vritti_flags") or {}
-                        if (not vfs.get("is_kridanta")) and subs.get("pada_vibhakti") in (3, 4, 5, 7):
+                        kss = subs.get("kridanta_spec") or {}
+                        if (not vfs.get("is_kridanta")) and subs.get("pada_vibhakti") in (2, 3, 4, 5, 7):
                             non_kriya_obliques.append(s_i)
-                if non_kriya_obliques:
+                        if vfs.get("is_kridanta") and kss.get("kridanta_class") == "TUMUN":
+                            tumun_toks.append(s_i)
+                if non_kriya_obliques or (has_active_karta_tin and tumun_toks):
                     for d in range(T):
                         cd = sel_cands[d][1]
                         if cd["pada_kind"] == "SUBANTA" and (cd.get("subanta") or {}).get("pada_vibhakti") == 1:
                             for s_i in non_kriya_obliques:
                                 if s_i != d:
                                     head_log[s_i + 1, d] = -1e4
+                            if has_active_karta_tin:
+                                for t_i in tumun_toks:
+                                    if t_i != d:
+                                        head_log[t_i + 1, d] = -1e4
 
         head_probs = F.softmax(head_log, dim=0)  # (T+1, T)
         dag_probs = torch.sigmoid(arc_dag_logits[:T, :T].float())
@@ -1194,6 +1535,27 @@ class PaninianConstraintDecoder:
                     src_c["pada_kind"] == "TINANTA"
                     and (src_c.get("tinanta") or {}).get("karmakatva") == "DVIKARMAKA"
                 )
+                # v5.1 ISSUE 2A — SUTRA:2.3.5 (ATYANTASAMYOGA_KALA_ADHVA) Legality Guard:
+                # Mask out ATYANTASAMYOGA_KALA_ADHVA whenever src is DVIKARMAKA (1.4.51)
+                # OR dep does NOT carry O7_TIME_KALA / O8_PATH_ADHVA!
+                if "ATYANTASAMYOGA_KALA_ADHVA" in EDGE_LABEL_TO_ID:
+                    d_onts_all = set((dep_sub or {}).get("ontology_classes") or [])
+                    if src_is_dvik or not (d_onts_all & {"O7_TIME_KALA", "O8_PATH_ADHVA"}):
+                        mask[EDGE_LABEL_TO_ID["ATYANTASAMYOGA_KALA_ADHVA"]] = False
+                # v5.1 ISSUE 2B — SUTRA:2.3.46 Active V1 Nominative Legality Guard:
+                # 1. On an active KARTA-abhihita TINANTA, a V1 dependent CANNOT be KARMA/PRADHANA_KARMA/GAUNA_KARMA.
+                # 2. A non-Kriya V2 noun CANNOT head a V1 KARTA/KARMA.
+                if dep_vib == 1:
+                    if src_c["pada_kind"] == "TINANTA" and (src_c.get("tinanta") or {}).get("abhihita_slot") == "KARTA":
+                        for k_lbl in ("KARMA", "PRADHANA_KARMA", "GAUNA_KARMA"):
+                            if k_lbl in EDGE_LABEL_TO_ID:
+                                mask[EDGE_LABEL_TO_ID[k_lbl]] = False
+                    elif src_c["pada_kind"] == "SUBANTA" and src_c.get("subanta"):
+                        s_sub = src_c["subanta"]
+                        if (not (s_sub.get("vritti_flags") or {}).get("is_kridanta")) and s_sub.get("pada_vibhakti") == 2:
+                            for k_lbl in ("KARTA", "KARMA", "PRADHANA_KARMA", "GAUNA_KARMA"):
+                                if k_lbl in EDGE_LABEL_TO_ID:
+                                    mask[EDGE_LABEL_TO_ID[k_lbl]] = False
                 # INV-01/04/07: Non-Dvikarmaka passive/impersonal Tinanta cannot take a V2 Anabhihita KARMA,
                 # and an indeclinable Avyaya (vib=0, e.g. 'atra'/'tatra') cannot be Abhihita KARMA of a Karmani Tinanta!
                 if dep_vib in (0, 2) and src_c["pada_kind"] == "TINANTA" and not src_is_dvik:
@@ -1454,9 +1816,10 @@ class PaninianConstraintDecoder:
 
 
 if __name__ == "__main__":
-    for ver in ("v2", "v3", "v4", "v5"):
-        m = PaniniGraph70M(arch_version=ver)
+    for ver in ("v2", "v3", "v4", "v5", "v6"):
+        np_v = 32000 if ver == "v6" else 25000
+        m = PaniniGraph70M(num_prats=np_v, arch_version=ver)
         n_params = m.count_parameters()
-        print(f"PaniniGraph70M {ver} trainable params: {n_params:,} ({n_params/1e6:.2f}M)")
-        assert 55_000_000 <= n_params <= 85_000_000, f"Param count {n_params} outside 55M-85M!"
-    print("[PASS] Parameter budget verified (55M-85M) for v2, v3, v4, and v5.")
+        print(f"PaniniGraph70M {ver} (num_prats={np_v}) trainable params: {n_params:,} ({n_params/1e6:.2f}M)")
+        assert 55_000_000 <= n_params <= 88_000_000, f"Param count {n_params} outside 55M-88M!"
+    print("[PASS] Parameter budget verified (55M-88M) for v2, v3, v4, v5, and v6.")

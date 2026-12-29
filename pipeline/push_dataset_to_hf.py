@@ -344,9 +344,12 @@ def main():
         (SPLITS_DIR / "ood_shastra.jsonl", "ood_shastra", "ood_shastra", 1),
         (SPLITS_DIR / "scrambled_multikriya_stress.jsonl", "scrambled_multikriya_stress", "scrambled_multikriya_stress", 1),
         (SPLITS_DIR / "disjoint_vocab_eval.jsonl", "disjoint_vocab_eval", "disjoint_vocab_eval", 1),
+        (SPLITS_DIR / "disjoint_vocab_eval_scrambled.jsonl", "disjoint_vocab_eval_scrambled", "disjoint_vocab_eval_scrambled", 1),
     ]
     total_bytes = 0
     for src_path, src_sp, dst_stem, shards in split_specs:
+        if not src_path.exists():
+            continue
         t_s = time.time()
         outs = shard_and_compress(src_path, data_dir, dst_stem, n_shards=shards)
         sz = sum(p.stat().st_size for p in outs)
@@ -359,6 +362,8 @@ def main():
         (EXPORT_DIR / "amarakosha_ontology.json", meta_dir / "amarakosha_ontology.json"),
         (EXPORT_DIR / "dhatu_vocab.json", meta_dir / "dhatu_vocab.json"),
         (EXPORT_DIR / "prat_vocab.json", meta_dir / "prat_vocab.json"),
+        (EXPORT_DIR / "ontology_purity_audit.json", meta_dir / "ontology_purity_audit.json"),
+        (COV_DIR / "stage5_v6.done.json", meta_dir / "stage5_v6_summary.json"),
         (COV_DIR / "stage5_v5_open_vocab.done.json", meta_dir / "stage5_v5_open_vocab_summary.json"),
         (COV_DIR / "stage5_v5.done.json", meta_dir / "stage5_v5_summary.json"),
         (SPEC_ROOT / "schemas/vakya_sample.schema.json", meta_dir / "vakya_sample.schema.json"),
@@ -380,26 +385,29 @@ def main():
     (STAGE_DIR / "README.md").write_text(card_md.strip() + "\n", encoding="utf-8")
     print(f"Total staged bundle size: {total_bytes/1e6:.2f} MB", flush=True)
 
-    print(f"4. Uploading purified v5.0 bundle to Hugging Face Dataset repo: {REPO_ID} ...", flush=True)
+    tags_env = os.environ.get("HF_DATASET_TAGS", "v5.1,v6.0-rc1")
+    tags = [t.strip() for t in tags_env.split(",") if t.strip()]
+    cmsg = os.environ.get(
+        "HF_DATASET_COMMIT_MSG",
+        "Release PaniniGraph-Vakya v5.1 / v6.0-rc1: Primary-Sense Amarakosha ontology (262/262 Gate G2 PASS, max<=2 tags), 32k frequency-ranked prat_vocab, P1-UFAL6 Panchatantra, dual canonical+scrambled disjoint_vocab_eval, 0/27 OOD & 0 M<->m leakage",
+    )
+    print(f"4. Uploading purified v5.1/v6.0-rc1 bundle to Hugging Face Dataset repo: {REPO_ID} ...", flush=True)
     api = HfApi(token=token)
     api.create_repo(repo_id=REPO_ID, repo_type="dataset", exist_ok=True, private=False)
     info = api.upload_folder(
         folder_path=str(STAGE_DIR),
         repo_id=REPO_ID,
         repo_type="dataset",
-        commit_message="Purify PaniniGraph-Vakya v5.0 per independent purity audit: remove 4 NFKD-OOD rows + 26 M<->m eval near-dups, fix Amarakosha kroSa/manda grounding, add dhatu/prat vocabs & graph-ml tag",
+        commit_message=cmsg,
     )
     print(f"  Uploaded cleanly! Commit: {info.oid if hasattr(info, 'oid') else info}", flush=True)
 
-    try:
+    for tg in tags:
         try:
-            api.delete_tag(repo_id=REPO_ID, repo_type="dataset", tag=TAG_NAME)
-        except Exception:
-            pass
-        api.create_tag(repo_id=REPO_ID, repo_type="dataset", tag=TAG_NAME, tag_message="PaniniGraph-Vakya v5.0 purified release")
-        print(f"  Updated immutable tag: {TAG_NAME}", flush=True)
-    except Exception as e:
-        print(f"  Tag {TAG_NAME} note: {e}", flush=True)
+            api.create_tag(repo_id=REPO_ID, repo_type="dataset", tag=tg, tag_message=cmsg)
+            print(f"  Created immutable tag: {tg}", flush=True)
+        except Exception as e:
+            print(f"  Tag {tg} note: {e}", flush=True)
 
     # Clean up temporary stage dir to save NVMe space
     shutil.rmtree(STAGE_DIR, ignore_errors=True)

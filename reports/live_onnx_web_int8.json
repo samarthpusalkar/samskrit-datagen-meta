@@ -1,88 +1,716 @@
 {
-  "LIVE-1_PASSIVE_ORDER": {
-    "sentence": "bARena rAvaRaH rAmeRa hanyate",
-    "inv_viol": false,
-    "edges": [
-      "hanyate --[KARANA]--> bARena (a=1.0,r=0.9808)",
-      "hanyate --[KARMA]--> rAvaRaH (a=1.0,r=0.9788)",
-      "hanyate --[KARTA]--> rAmeRa (a=1.0,r=0.9627)"
-    ],
-    "samasa": {},
-    "adhyahara": []
-  },
-  "LIVE-2_KTVA_PASSIVE": {
-    "sentence": "rAmeRa rAvaRam hatvA sItA AnIyate",
-    "inv_viol": false,
-    "edges": [
-      "AnIyate --[KARANA]--> hatvA (a=1.0,r=0.7508)",
-      "AnIyate --[KARMA]--> sItA (a=1.0,r=0.9691)",
-      "AnIyate --[KARTA]--> rAmeRa (a=1.0,r=0.971)",
-      "hatvA --[KARMA]--> rAvaRam (a=0.9311,r=0.9129)"
-    ],
-    "samasa": {},
-    "adhyahara": []
-  },
-  "LIVE-3_KRIDANTA_SHASHTHI_ADHYAHARA": {
-    "sentence": "ApadAm apahartAram SrIrAmam namAmi",
-    "inv_viol": false,
-    "edges": [
-      "apahartAram --[KARMA]--> ApadAm (a=1.0,r=0.9688)",
-      "SrIrAmam --[VISHESHANA_ATTRIBUTIVE]--> apahartAram (a=1.0,r=0.9743)",
-      "namAmi --[KARMA]--> SrIrAmam (a=1.0,r=0.9768)"
-    ],
-    "samasa": {
-      "SrIrAmam": {
-        "macro_class": "TATPURUSHA_VIBHAKTI",
-        "case": "V6",
-        "macro_prob": 0.8333499431610107
-      }
+  "backend": "onnx_web_int8",
+  "passed": 57,
+  "total": 62,
+  "pass_rate_pct": 91.94,
+  "cases": [
+    {
+      "id": "LIVE-1_PASSIVE_ORDER",
+      "status": "PASS",
+      "edges": [
+        [
+          "hanyate",
+          "bARena",
+          "KARANA"
+        ],
+        [
+          "hanyate",
+          "rAvaRaH",
+          "KARMA"
+        ],
+        [
+          "hanyate",
+          "rAmeRa",
+          "KARTA"
+        ]
+      ],
+      "checks": [
+        [
+          "hanyate->rAmeRa:KARTA",
+          true
+        ],
+        [
+          "hanyate->rAvaRaH:KARMA",
+          true
+        ],
+        [
+          "hanyate->bARena:KARANA",
+          true
+        ]
+      ],
+      "adhyahara": []
     },
-    "adhyahara": [
-      {
-        "token_index": 3,
-        "surface_slp1": "namAmi",
-        "slot": "DROPPED_KARTA"
-      }
-    ]
-  },
-  "LIVE-4_SCRAMBLED_MULTIKRIYA_TUMUN": {
-    "sentence": "daSaraTaH putralABAya kartum fzIn AhUtavAn izwim",
-    "inv_viol": false,
-    "edges": [
-      "kartum --[TADARTHYA_PRAYOJANA]--> putralABAya (a=1.0,r=0.9195)",
-      "AhUtavAn --[KRIYA_SUBORDINATION_HETU_TUMUN]--> kartum (a=1.0,r=0.7714)",
-      "AhUtavAn --[KARTA]--> daSaraTaH (a=0.9993,r=0.9611)",
-      "AhUtavAn --[KARMA]--> fzIn (a=0.991,r=0.9839)",
-      "kartum --[KARMA]--> izwim (a=0.9503,r=0.9794)"
-    ],
-    "samasa": {
-      "putralABAya": {
-        "macro_class": "TATPURUSHA_VIBHAKTI",
-        "case": "V6",
-        "macro_prob": 0.833949089050293
-      }
+    {
+      "id": "LIVE-2_KTVA_PASSIVE",
+      "status": "PASS",
+      "edges": [
+        [
+          "hatvA",
+          "rAvaRam",
+          "KARMA"
+        ],
+        [
+          "AnIyate",
+          "hatvA",
+          "KRIYA_SUBORDINATION_PURVAKALA"
+        ],
+        [
+          "AnIyate",
+          "sItA",
+          "KARMA"
+        ],
+        [
+          "AnIyate",
+          "rAmeRa",
+          "KARTA"
+        ],
+        [
+          "hatvA",
+          "rAmeRa",
+          "KARTA"
+        ]
+      ],
+      "checks": [
+        [
+          "AnIyate->hatvA:PURVAKALA",
+          true
+        ],
+        [
+          "AnIyate->sItA:KARMA",
+          true
+        ]
+      ],
+      "adhyahara": []
     },
-    "adhyahara": []
-  },
-  "LIVE-5_SAMASA_COMPOUNDS": {
-    "sentence": "mahArAjaH devAlaye vasati",
-    "inv_viol": false,
-    "edges": [
-      "vasati --[ADHIKARANA_AUPASHLESHIKA]--> devAlaye (a=0.9992,r=0.203)",
-      "devAlaye --[KARTA]--> mahArAjaH (a=0.432,r=0.9579)"
-    ],
-    "samasa": {
-      "mahArAjaH": {
-        "macro_class": "KARMADHARAYA",
-        "case": "V1_SAMANADHIKARANA",
-        "macro_prob": 0.8400906324386597
-      },
-      "devAlaye": {
-        "macro_class": "TATPURUSHA_VIBHAKTI",
-        "case": "V6",
-        "macro_prob": 0.834150493144989
-      }
+    {
+      "id": "LIVE-3_KRIDANTA_SHASHTHI_ADHYAHARA",
+      "status": "PASS",
+      "edges": [
+        [
+          "namAmi",
+          "SrIrAmam",
+          "KARMA"
+        ],
+        [
+          "SrIrAmam",
+          "apahartAram",
+          "VISHESHANA_ATTRIBUTIVE"
+        ],
+        [
+          "apahartAram",
+          "ApadAm",
+          "KARMA"
+        ]
+      ],
+      "checks": [
+        [
+          "namAmi->SrIrAmam:KARMA",
+          true
+        ],
+        [
+          "ADHYAHARA=DROPPED_KARTA",
+          true
+        ]
+      ],
+      "adhyahara": [
+        {
+          "token_index": 3,
+          "surface_slp1": "namAmi",
+          "slot": "DROPPED_KARTA"
+        }
+      ]
     },
-    "adhyahara": []
-  }
+    {
+      "id": "LIVE-5_SPLIT_SATI_SAPTAMI",
+      "status": "PASS",
+      "edges": [
+        [
+          "gacCati",
+          "rAmaH",
+          "KARTA"
+        ],
+        [
+          "udite",
+          "sUrye",
+          "KARTA"
+        ],
+        [
+          "gacCati",
+          "grAmam",
+          "KARMA"
+        ],
+        [
+          "gacCati",
+          "udite",
+          "SATI_SAPTAMI_FRAME"
+        ]
+      ],
+      "checks": [
+        [
+          "gacCati->udite:SATI_SAPTAMI",
+          true
+        ],
+        [
+          "gacCati->rAmaH:KARTA",
+          true
+        ],
+        [
+          "gacCati->grAmam:KARMA",
+          true
+        ],
+        [
+          "udite->sUrye:KARTA",
+          true
+        ]
+      ],
+      "adhyahara": []
+    },
+    {
+      "id": "LIVE-6_FIELD_DOUBLE_SATI_KARMANI_LOT",
+      "status": "FAIL",
+      "edges": [
+        [
+          "jYAyatAm",
+          "atra",
+          "KARMA"
+        ],
+        [
+          "jYAyatAm",
+          "sidDe",
+          "SATI_SAPTAMI_FRAME"
+        ],
+        [
+          "sidDe",
+          "rAtriBojane",
+          "KARTA"
+        ],
+        [
+          "jYAyatAm",
+          "sati",
+          "ADHIKARANA_AUPASHLESHIKA"
+        ]
+      ],
+      "checks": [
+        [
+          "jYAyatAm->sati:SATI_SAPTAMI",
+          false
+        ],
+        [
+          "jYAyatAm->sidDe:SATI_SAPTAMI",
+          true
+        ],
+        [
+          "sidDe/sati->rAtriBojane:KARTA/KARMA",
+          true
+        ],
+        [
+          "ADHYAHARA=DROPPED_KARMA",
+          false
+        ]
+      ],
+      "adhyahara": []
+    },
+    {
+      "id": "REQ2A_AMB14_CANON",
+      "status": "PASS",
+      "edges": [
+        [
+          "paWati",
+          "rAmaH",
+          "KARTA"
+        ],
+        [
+          "paWati",
+          "mAsam",
+          "ATYANTASAMYOGA_KALA_ADHVA"
+        ],
+        [
+          "paWati",
+          "SAstram",
+          "KARMA"
+        ]
+      ],
+      "checks": [
+        [
+          "paWati->mAsam:ATYANTASAMYOGA",
+          true
+        ],
+        [
+          "paWati->SAstram:KARMA",
+          true
+        ]
+      ],
+      "adhyahara": []
+    },
+    {
+      "id": "REQ2A_AMB14_SCRAMBLED",
+      "status": "PASS",
+      "edges": [
+        [
+          "gacCati",
+          "bAlaH",
+          "KARTA"
+        ],
+        [
+          "gacCati",
+          "nagaram",
+          "KARMA"
+        ],
+        [
+          "gacCati",
+          "kroSam",
+          "ATYANTASAMYOGA_KALA_ADHVA"
+        ]
+      ],
+      "checks": [
+        [
+          "gacCati->kroSam:ATYANTASAMYOGA",
+          true
+        ],
+        [
+          "gacCati->nagaram:KARMA",
+          true
+        ]
+      ],
+      "adhyahara": []
+    },
+    {
+      "id": "V51_ISSUE2A_DVIKARMAKA_CANON",
+      "status": "PASS",
+      "edges": [
+        [
+          "dogDi",
+          "gopaH",
+          "KARTA"
+        ],
+        [
+          "dogDi",
+          "gAm",
+          "PRADHANA_KARMA"
+        ],
+        [
+          "dogDi",
+          "payaH",
+          "PRADHANA_KARMA"
+        ]
+      ],
+      "checks": [
+        [
+          "dogDi->gopaH:KARTA",
+          true
+        ],
+        [
+          "dogDi->gAm:GAUNA_or_KARMA",
+          true
+        ],
+        [
+          "gAm_NOT_2.3.5",
+          true
+        ],
+        [
+          "dogDi->payaH:PRADHANA_or_KARMA",
+          true
+        ]
+      ],
+      "adhyahara": []
+    },
+    {
+      "id": "V51_ISSUE2A_DVIKARMAKA_SCRAMBLED",
+      "status": "PASS",
+      "edges": [
+        [
+          "dogDi",
+          "gopaH",
+          "KARTA"
+        ],
+        [
+          "dogDi",
+          "gAm",
+          "PRADHANA_KARMA"
+        ],
+        [
+          "dogDi",
+          "payaH",
+          "PRADHANA_KARMA"
+        ]
+      ],
+      "checks": [
+        [
+          "dogDi->gopaH:KARTA",
+          true
+        ],
+        [
+          "gAm_NOT_2.3.5",
+          true
+        ],
+        [
+          "dogDi->gAm:GAUNA_or_KARMA",
+          true
+        ]
+      ],
+      "adhyahara": []
+    },
+    {
+      "id": "V51_ISSUE1_OZADA_AROGYA",
+      "status": "PASS",
+      "edges": [
+        [
+          "dadAti",
+          "vEdyaH",
+          "KARTA"
+        ],
+        [
+          "dadAti",
+          "OzaDam",
+          "KARMA"
+        ],
+        [
+          "dadAti",
+          "ArogyAya",
+          "TADARTHYA_PRAYOJANA"
+        ]
+      ],
+      "checks": [
+        [
+          "dadAti->vEdyaH:KARTA",
+          true
+        ],
+        [
+          "dadAti->OzaDam:KARMA",
+          true
+        ],
+        [
+          "dadAti->ArogyAya:TADARTHYA/SAMP",
+          true
+        ]
+      ],
+      "adhyahara": []
+    },
+    {
+      "id": "V51_ISSUE2C_MANNER_ADJACENT",
+      "status": "PASS",
+      "edges": [
+        [
+          "gAyati",
+          "gItam",
+          "KARMA"
+        ],
+        [
+          "gAyati",
+          "rAmaH",
+          "KARTA"
+        ],
+        [
+          "gAyati",
+          "mandam",
+          "KRIYA_VISHESHANA"
+        ]
+      ],
+      "checks": [
+        [
+          "gAyati->mandam:KRIYA_VISHESHANA",
+          true
+        ],
+        [
+          "gAyati->gItam:KARMA",
+          true
+        ]
+      ],
+      "adhyahara": []
+    },
+    {
+      "id": "V51_ISSUE2C_MANNER_SCRAMBLED",
+      "status": "PASS",
+      "edges": [
+        [
+          "KAdati",
+          "Palam",
+          "KARMA"
+        ],
+        [
+          "KAdati",
+          "bAlaH",
+          "KARTA"
+        ],
+        [
+          "KAdati",
+          "SIGram",
+          "KRIYA_VISHESHANA"
+        ]
+      ],
+      "checks": [
+        [
+          "KAdati->SIGram:KRIYA_VISHESHANA",
+          true
+        ],
+        [
+          "KAdati->Palam:KARMA",
+          true
+        ]
+      ],
+      "adhyahara": []
+    },
+    {
+      "id": "V51_ISSUE2C_COLOR_ADJACENT",
+      "status": "FAIL",
+      "edges": [
+        [
+          "paSyati",
+          "rAmaH",
+          "KARTA"
+        ],
+        [
+          "paSyati",
+          "puzpam",
+          "KARMA"
+        ],
+        [
+          "paSyati",
+          "nIlam",
+          "KARMA"
+        ]
+      ],
+      "checks": [
+        [
+          "puzpam->nIlam:VISHESHANA_ATTRIBUTIVE",
+          false
+        ],
+        [
+          "paSyati->puzpam:KARMA",
+          true
+        ]
+      ],
+      "adhyahara": []
+    },
+    {
+      "id": "V51_ISSUE2C_COLOR_SCRAMBLED",
+      "status": "FAIL",
+      "edges": [
+        [
+          "paSyati",
+          "rAmaH",
+          "KARTA"
+        ],
+        [
+          "paSyati",
+          "puzpam",
+          "KARMA"
+        ],
+        [
+          "paSyati",
+          "nIlam",
+          "KARMA"
+        ]
+      ],
+      "checks": [
+        [
+          "puzpam->nIlam:VISHESHANA_ATTRIBUTIVE",
+          false
+        ],
+        [
+          "paSyati->puzpam:KARMA",
+          true
+        ]
+      ],
+      "adhyahara": []
+    },
+    {
+      "id": "V51_ISSUE2B_TUMUN_CANON",
+      "status": "PASS",
+      "edges": [
+        [
+          "icCati",
+          "bAlaH",
+          "KARTA"
+        ],
+        [
+          "icCati",
+          "paWitum",
+          "KRIYA_SUBORDINATION_HETU_TUMUN"
+        ],
+        [
+          "paWitum",
+          "pustakam",
+          "KARMA"
+        ]
+      ],
+      "checks": [
+        [
+          "icCati->bAlaH:KARTA",
+          true
+        ],
+        [
+          "icCati->paWitum:HETU_TUMUN",
+          true
+        ],
+        [
+          "paWitum->pustakam:KARMA",
+          true
+        ]
+      ],
+      "adhyahara": []
+    },
+    {
+      "id": "V51_ISSUE2B_TUMUN_SCRAMBLED",
+      "status": "PASS",
+      "edges": [
+        [
+          "icCati",
+          "bAlaH",
+          "KARTA"
+        ],
+        [
+          "icCati",
+          "paWitum",
+          "KRIYA_SUBORDINATION_HETU_TUMUN"
+        ],
+        [
+          "paWitum",
+          "pustakam",
+          "KARMA"
+        ]
+      ],
+      "checks": [
+        [
+          "icCati->bAlaH:KARTA",
+          true
+        ],
+        [
+          "icCati->paWitum:HETU_TUMUN",
+          true
+        ],
+        [
+          "paWitum->pustakam:KARMA",
+          true
+        ]
+      ],
+      "adhyahara": []
+    },
+    {
+      "id": "REQ2C_AMB35_HYPERBATON_V1",
+      "status": "FAIL",
+      "edges": [
+        [
+          "gacCati",
+          "vanam",
+          "KARMA"
+        ],
+        [
+          "gacCati",
+          "rAmaH",
+          "KARTA"
+        ],
+        [
+          "gacCati",
+          "vIraH",
+          "VIDHEYA_VISHESHANA"
+        ]
+      ],
+      "checks": [
+        [
+          "rAmaH->vIraH:VISHESHANA",
+          false
+        ],
+        [
+          "gacCati->rAmaH:KARTA",
+          true
+        ]
+      ],
+      "adhyahara": []
+    },
+    {
+      "id": "REQ2C_AMB35_HYPERBATON_V2",
+      "status": "PASS",
+      "edges": [
+        [
+          "paSyati",
+          "muniH",
+          "KARTA"
+        ],
+        [
+          "paSyati",
+          "gajam",
+          "KARMA"
+        ],
+        [
+          "gajam",
+          "sundaram",
+          "VISHESHANA_ATTRIBUTIVE"
+        ]
+      ],
+      "checks": [
+        [
+          "gajam->sundaram:VISHESHANA",
+          true
+        ],
+        [
+          "paSyati->gajam:KARMA",
+          true
+        ]
+      ],
+      "adhyahara": []
+    },
+    {
+      "id": "REQ2D_PASSIVE_NEUTER_CANON",
+      "status": "PASS",
+      "edges": [
+        [
+          "KAdyate",
+          "rAmeRa",
+          "KARTA"
+        ],
+        [
+          "KAdyate",
+          "Palam",
+          "KARMA"
+        ]
+      ],
+      "checks": [
+        [
+          "Palam_vib==V1",
+          true
+        ],
+        [
+          "KAdyate->Palam:KARMA",
+          true
+        ],
+        [
+          "KAdyate->rAmeRa:KARTA",
+          true
+        ]
+      ],
+      "adhyahara": []
+    },
+    {
+      "id": "REQ2D_PASSIVE_NEUTER_SCRAMBLED",
+      "status": "PASS",
+      "edges": [
+        [
+          "gIyate",
+          "sItayA",
+          "KARTA"
+        ],
+        [
+          "gIyate",
+          "gItam",
+          "KARMA"
+        ]
+      ],
+      "checks": [
+        [
+          "gItam_vib==V1",
+          true
+        ],
+        [
+          "gIyate->gItam:KARMA",
+          true
+        ],
+        [
+          "gIyate->sItayA:KARTA",
+          true
+        ]
+      ],
+      "adhyahara": []
+    }
+  ]
 }

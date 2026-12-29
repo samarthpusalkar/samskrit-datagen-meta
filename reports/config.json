@@ -1,39 +1,48 @@
 {
   "model_type": "paninigraph-70m",
-  "version": "5.0",
-  "arch_version": "v5",
-  "trainable_params": 84261653,
+  "version": "5.1 / 6.0-rc1",
+  "arch_version": "v6",
+  "trainable_params": 87666248,
   "max_rel_pos": 32,
   "max_toks": 64,
   "d_model": 512,
   "n_layers": 12,
   "n_heads": 8,
   "d_ff": 2048,
-  "pairwise_morph_features": 16,
+  "token_graph_layers": 2,
+  "pairwise_morph_features": 32,
+  "mfvi_steps": 3,
+  "mid_backbone_order_gate_layer": 4,
+  "rel_biaffine_dim": 320,
+  "samasa_layers": 4,
+  "samasa_sentence_cross_attn_heads": 4,
+  "samasa_nested_span_fusion_ways": 11,
   "input_canonicalization": {
     "trailing_anusvara_M_to_m": true,
     "AN_to_A": true
   },
   "num_dhatus": 2500,
-  "num_prats": 25000,
+  "num_prats": 32000,
+  "prat_emb_factored_dim": 192,
   "num_edge_labels": 44,
   "num_samasa_macros": 12,
-  "num_samasa_cases": 11,
-  "amarakosha_ontology_entries": 55899,
+  "num_samasa_cases": 8,
+  "amarakosha_ontology_entries": 28044,
+  "amarakosha_ontology_purity_audit": "262/262 (100.0% PASS, avg_tags=1.189, max_tags=2)",
   "soup_members": [
-    "paninigraph_70m_v5_s1@0.25",
-    "paninigraph_70m_v5ov_s2@0.35",
-    "paninigraph_70m_v5ov_s3@0.35",
-    "paninigraph_70m_v5ov_s1@0.05"
+    "paninigraph_70m_v6f_s1/checkpoint_best.pt[model]",
+    "paninigraph_70m_v6f_s1/checkpoint_latest.pt[ema_model]@alpha=0.35",
+    "paninigraph_70m_v6e_s1/checkpoint_best.pt[model]@alpha=0.15",
+    "paninigraph_70m_v6f_base/checkpoint_best.pt[model]@alpha=0.15"
   ],
   "temperatures": {
-    "unary": 1.2,
-    "c3": 0.08,
+    "unary": 0.9,
+    "c3": 0.2828,
     "rel": 1.0,
-    "samasa": 1.25
+    "samasa": 1.1
   },
   "onnx_signatures_unchanged_from_v4": true,
   "companion_dataset": "CodeIsAbstract/PaniniGraph-Vakya",
   "source_repo": "samarthpusalkar/samskrit-datagen-meta",
-  "previous_immutable_tags": ["v3.0", "v4.0", "v4", "v5.0-rc1"]
+  "previous_immutable_tags": ["v3.0", "v4.0", "v4", "v5.0-rc1", "v5.0", "v5"]
 }
