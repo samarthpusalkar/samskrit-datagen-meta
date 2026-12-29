@@ -94,40 +94,66 @@ V7_DYNAMIC_AXES = {
 
 
 def quantize_v7_pair(fp32_onnx: Path, int8_onnx: Path, web_int8_onnx: Path):
-    """Exports compact INT8 (<=35 MB) and WASM/WebGPU-safe Web-INT8 (<=45 MB) with <=0.30% parity."""
+    """Exports compact INT8 (<=35 MB) and WASM/WebGPU-safe Web-INT8 (<=45 MB) with <=0.30% parity across all 7 locked splits."""
     prep_onnx = fp32_onnx.with_name(fp32_onnx.stem + "_prep.onnx")
     quant_pre_process(str(fp32_onnx), str(prep_onnx), skip_symbolic_shape=True)
 
     mp = onnx.load(str(prep_onnx), load_external_data=False)
     init_names = {init.name for init in mp.graph.initializer}
-    # Keep E_lex output bottleneck (kriya_out, arg_out), grounding gates, and tiny precision-critical
-    # final scoring heads across H1, H2, H3 in FP32.
+    # v7.1 Upgrade 5: SwiGLU w_down (silu*x products) and final Head-3 attention out_proj
+    # have the highest dynamic uint8 activation quantization sensitivity.
     # NOTE: ORT quantize_dynamic converts Gemm -> <name>_MatMul internally BEFORE matching
     # nodes_to_exclude, so we MUST exclude BOTH `nd.name` AND `nd.name + "_MatMul"`!
-    sens_keys = (
+    sens_keys_i8 = (
         "tail_gate", "ont_proj", "vritti_proj",
         "kriya_out", "arg_out",
+        "h1_blocks.1/ffn/w_down",
         "h1_role_head", "h1_pair_to_role", "h1_yog_mlp",
         "h2_bok_proj", "h2_attach_head", "h2_mod_rel_head",
-        "h3_kriya_tok_proj", "h3_cross_layers.1/out_proj", "h3_score_head",
+        "h3_kriya_tok_proj",
+        "h3_clause_layers.1/out_proj",
+        "h3_cross_layers.0/out_proj",
+        "h3_cross_layers.1/out_proj",
+        "h3_cross_layers.1/ffn/w_down",
+        "h3_score_head",
+    )
+    # In Web-INT8, e_prat (16.4 MB) & e_dhatu (1.3 MB) stay FP32 for WASM/WebGPU safety,
+    # leaving a tight 45.0 MB budget. Protect SwiGLU h1_blocks.1/ffn/w_down + all 4 H3 out_proj!
+    sens_keys_web = (
+        "tail_gate", "ont_proj", "vritti_proj",
+        "h1_blocks.1/ffn/w_down",
+        "h1_role_head", "h1_pair_to_role", "h1_yog_mlp.2",
+        "h2_attach_head", "h2_mod_rel_head",
+        "h3_clause_layers.0/out_proj",
+        "h3_clause_layers.1/out_proj",
+        "h3_cross_layers.0/out_proj",
+        "h3_cross_layers.1/out_proj",
+        "h3_score_head",
     )
     # In INT8, only quantize the two large lexical Gather tables (e_prat 16.4 MB, e_dhatu 1.3 MB);
     # keep all tiny morph/role/upasarga/char Gather tables (<0.08 MB total) in FP32!
     large_gather_keys = ("e_prat", "e_dhatu")
     excl_i8 = []
     excl_web = []
+    n_ops_i8 = 0
+    n_ops_web = 0
     for nd in mp.graph.node:
         nm = (nd.name or "").lower()
         if nd.op_type == "Gather":
             is_large_emb = (len(nd.input) > 0 and nd.input[0] in init_names and any(k in nd.input[0].lower() for k in large_gather_keys))
             if not is_large_emb:
                 excl_i8.append(nd.name)
-        elif nd.op_type in ("MatMul", "Gemm") and any(k in nm for k in sens_keys):
-            for cand_name in (nd.name, f"{nd.name}_MatMul"):
-                excl_i8.append(cand_name)
-                excl_web.append(cand_name)
+        elif nd.op_type in ("MatMul", "Gemm"):
+            if any(k in nm for k in sens_keys_i8):
+                n_ops_i8 += 1
+                for cand_name in (nd.name, f"{nd.name}_MatMul"):
+                    excl_i8.append(cand_name)
+            if any(k in nm for k in sens_keys_web):
+                n_ops_web += 1
+                for cand_name in (nd.name, f"{nd.name}_MatMul"):
+                    excl_web.append(cand_name)
 
-    print(f"  [V7 QUANT] Excluding {len(excl_i8)} entries for INT8 ({len(excl_web)//2} precision-critical FP32 scoring/bottleneck ops)", flush=True)
+    print(f"  [V7.1 QUANT] INT8 FP32 ops={n_ops_i8} ({len(excl_i8)} excl entries) | Web-INT8 FP32 ops={n_ops_web} ({len(excl_web)} excl entries)", flush=True)
 
     quantize_dynamic(
         model_input=str(prep_onnx),
@@ -147,15 +173,15 @@ def quantize_v7_pair(fp32_onnx: Path, int8_onnx: Path, web_int8_onnx: Path):
     )
 
     # Hard verification guard: ensure ZERO precision-critical scoring ops were silently quantized!
-    for out_p in (int8_onnx, web_int8_onnx):
+    for out_p, s_keys in ((int8_onnx, sens_keys_i8), (web_int8_onnx, sens_keys_web)):
         qm = onnx.load(str(out_p), load_external_data=False)
         leaked = [
             nd.name for nd in qm.graph.node
-            if nd.op_type == "MatMulInteger" and any(k in (nd.name or "").lower() for k in sens_keys)
+            if nd.op_type == "MatMulInteger" and any(k in (nd.name or "").lower() for k in s_keys)
         ]
         if leaked:
             raise RuntimeError(f"Quantization exclusion bug in {out_p.name}: leaked into MatMulInteger: {leaked}")
-        print(f"  [V7 QUANT VERIFIED] {out_p.name}: 0 precision-critical scoring ops leaked into INT8!", flush=True)
+        print(f"  [V7.1 QUANT VERIFIED] {out_p.name}: 0 precision-critical scoring ops leaked into INT8!", flush=True)
 
     if prep_onnx.exists():
         prep_onnx.unlink()
@@ -420,7 +446,7 @@ def main():
     print(f"Val Parity Web-INT8: {m_web} | delta={drift_web} (max_abs={max_abs_drift_web:.3f}%)", flush=True)
 
     manifest = {
-        "arch_version": "v7.0",
+        "arch_version": "v7.1",
         "checkpoint": str(args.checkpoint),
         "params": pstats,
         "sizes_mb": sizes,
@@ -436,6 +462,7 @@ def main():
             "V7_6_int8_le_35mb": sizes["int8_mb"] <= 35.0,
             "V7_6_web_le_45mb": sizes["web_int8_mb"] <= 45.0,
             "V7_6_parity_le_0_30": (max_abs_drift_i8 <= 0.30 and max_abs_drift_web <= 0.30),
+            "V7_6_latency_lt_2_5ms": (perf_i8["latency_3k_ms"] < 2.5 and perf_web["latency_3k_ms"] < 2.5),
             "V7_6_latency_lt_3ms": (perf_i8["latency_3k_ms"] < 3.0 and perf_web["latency_3k_ms"] < 3.0),
         },
         "lambda_h3_default": 0.85,

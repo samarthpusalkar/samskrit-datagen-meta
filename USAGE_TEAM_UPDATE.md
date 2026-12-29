@@ -1,10 +1,44 @@
-# Usage Team Update — PaniniGraph `v7.0` LIVE Release + `v6.0` Untouched Baseline
+# Usage Team Update — PaniniGraph `v7.1` LIVE Release + `v7.0` / `v6.0` Untouched Baselines
+
+> **[2026-12-29 `v7.1` LIVE RELEASE — DROP-IN UPGRADE OVER `v7.0`]**  
+> **`PaniniGraph v7.1`** (Audited Ontology, Zero-Oracle-Leakage & Full Ashtadhyayi Coverage, `27,150,755` params, **exact 28-in / 6-out ONNX contract & 12-class `MOD_REL_LABELS` unchanged from `v7.0`**) is **LIVE** on GitHub (`samarthpusalkar/samskrit-datagen-meta`, tag `v7.1`), HF Model (`CodeIsAbstract/PaniniGraph-70M`, tag `v7.1`), and HF Dataset (`CodeIsAbstract/PaniniGraph-Vakya`, tag `v7.1`).  
+> **`v6.0` (`paninigraph_70m_*`) and ALL immutable earlier tags (`v3.0..v7.0`) remain 100% live and untouched.**
+
+## Live `v7.1` Release — Quick Pull & Verified Ship Gates
+
+- **Locked ONNX Contract (28-in / 6-out, unchanged):** [`V7_DESIGN_CONFIRMATION.md`](./V7_DESIGN_CONFIRMATION.md)
+- **Full Technical Report & JSON Audits:** [`reports/v7.1/PANINIGRAPH_V7_1_TECHNICAL_REPORT.md`](./reports/v7.1/PANINIGRAPH_V7_1_TECHNICAL_REPORT.md) | [`reports/v7.1/`](./reports/v7.1/)
+
+```python
+from pipeline.v7_factorizer_solver import PaniniGraphV7Runner
+
+# Server/CPU compact INT8 (34.70 MB @ 0.552 ms 1-Kriya / 1.091 ms 3-Kriya):
+runner = PaniniGraphV7Runner.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_int8", revision="v7.1")
+# Browser WASM / WebGPU-Safe (44.91 MB @ 0.535 ms 1-Kriya / 1.086 ms 3-Kriya):
+# runner = PaniniGraphV7Runner.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_web_int8", revision="v7.1")
+
+parsed = runner.parse_record(vakya_record, mode="full")  # mode="raw" for pure Head 1/2 diagnostics
+print(parsed["edges"])
+```
+
+### What `v7.1` Upgraded Over `v7.0` (Identical Across FP32, INT8, and Web-INT8 ONNX)
+1. **Ontology & Dhatu Meta Purity (`tools/audit_ontology_purity.py`):** **`306 / 306 (100.0% PASS)`** across `28,243` stems (`avg_tags = 1.189`, `max_tags = 2`). Fixed all 10 wrong tags (`vidyAlaya`, `mAMsa`, `kASi/kASI`, `vEkuRWa`, `kARa`, `KaYja`, `vahni`, `samudra`, `satya`, `kamala`), added 32+ everyday & superlative stems, audited all place compounds (`Alaya/SAlA/pura/purI/nagara/nagarI/tIrTa/kzetra/vana`), and fixed `kas/sru/Sram/Bram` + `vi+kas` in `v7_dhatu_meta.json`.
+2. **Zero Oracle Ontology Leakage:** Eliminated all per-sentence oracle `"ont"` overrides in both training (`stage5_build_v7_tuples.py`) and evaluation (`verify_v7_13family.py` now defaults to `use_fixed_amarakosha=True`).
+3. **13-Family Unmasked Audit (Strictly Real Fixed Ontology — 130 tests):** **`97.7% RAW` (127/130) / `100.0% FULL` (130/130)** — 12/13 families hit **`100.0%` EVEN IN RAW** (`PermViol = 0`)!
+4. **204-Permutation Live Regression Suite:** **`204 / 204 (100.0%) FULL`**, `192 / 204 (94.1%) RAW`, **0 AI-Degraded**.
+5. **Unseen Ashtadhyayi + 5-Kriya Scaling Suite (`52` canonical+scrambled tests):** **`52 / 52 (100.0%) FULL` (`94.2%` RAW)** — `A02, B02, J03 (2.3.71 Kritya V6), J04 & L04 (2.3.41 Superlative Nirdharana), M01 (2.3.65 Rama-Raksha), 4-Kriya vyADaH + A+gam, ADV2_5KRIYA_SCALING, I02 (yatra DUmaH tatra vahniH), 2.3.20 Angavikara, 2.3.21 Itthambhuta Lakshana, SHATRI sub-clause, ca coordination, kamalaM vikasati` ALL PASS!
+6. **Blind 4-Kriya OOV & Upgrade-4 Reference Solver Unit Tests:** **`7 / 7 (100.0%)`** on both INT8 & Web-INT8 (`perm_eq = True`, `0.00e+00` bitwise ONNX perm diff, `0.0000%` Canon-vs-Scram drop on `disjoint_vocab_eval`).
+7. **Sizes, Latency & Quantization Parity:** INT8 **`34.70 MB`** (`<= 35 MB`) @ **`1.091 ms`** 3-Kriya (`< 2.5 ms`); Web-INT8 **`44.91 MB`** (`<= 45 MB`) @ **`1.086 ms`** 3-Kriya; Val parity **`0.289%` INT8 / `0.289%` Web-INT8** (`<= 0.30%`); Locked 7-split `H1` max drift **`<= 0.267%`** & `H2_rel` max drift **`<= 0.280%`** across ALL 7 splits on BOTH INT8 & Web-INT8 (eliminating `v7.0`'s `0.454%` Web-INT8 drift; honest disclosure of small-N `H3` & positive `H1_role` sub-metric deltas in [`reports/v7.1/PANINIGRAPH_V7_1_TECHNICAL_REPORT.md`](./reports/v7.1/PANINIGRAPH_V7_1_TECHNICAL_REPORT.md)).
+
+---
+
+## Previous `v7.0` Release (Immutable Archive Tag `v7.0`)
 
 > **[2026-12-29 `v7.0` LIVE RELEASE — ALL GATES V7-1..V7-6 PASSED]**  
 > **`PaniniGraph v7.0`** (Pure Order-Invariant Paninian Yogyata & Sub-Clause Coherence Scorer, `27,150,755` params) is **LIVE** on GitHub (`samarthpusalkar/samskrit-datagen-meta`, tags `v7.0`, `v7.0-rc1`), HF Model (`CodeIsAbstract/PaniniGraph-70M`, tags `v7.0`, `v7.0-rc1`), and HF Dataset (`CodeIsAbstract/PaniniGraph-Vakya`, tags `v7.0`, `v7.0-rc1`).  
 > **`v6.0` remains 100% live and untouched** on HF `main` (`paninigraph_70m_*`) and immutable tag `v6.0`; all `v7.0` weights ship under parallel `paninigraph_v7_*` filenames.
 
-## Live `v7.0` Release — Quick Pull & Verified Ship Gates
+### `v7.0` Release — Quick Pull & Verified Ship Gates
 
 - **Locked ONNX Contract (28-in / 6-out):** [`V7_DESIGN_CONFIRMATION.md`](./V7_DESIGN_CONFIRMATION.md)
 - **Full Technical Report & JSON Audits:** [`reports/v7.0/PANINIGRAPH_V7_TECHNICAL_REPORT.md`](./reports/v7.0/PANINIGRAPH_V7_TECHNICAL_REPORT.md) | [`reports/v7.0/`](./reports/v7.0/)

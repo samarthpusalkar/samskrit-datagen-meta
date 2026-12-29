@@ -39,18 +39,26 @@ def upload_wip_checkpoint(api: HfApi, ckpt_path: Path, remote_name: str):
     print(f"[PASS] Uploaded power-cut backup to checkpoints-wip/{remote_name}: {commit.commit_url}", flush=True)
 
 
-def upload_v7_release(api: HfApi, docs_dir: Path, commit_message: str, tags: list):
+IMMUTABLE_TAGS = {
+    "v3.0", "v4", "v4.0", "v5", "v5.0", "v5.0-rc1", "v5.1",
+    "v6.0", "v6.0-rc1", "v6.0-rc2", "v7.0", "v7.0-rc1",
+}
+
+
+def upload_v7_release(api: HfApi, docs_dir: Path, commit_message: str, tags: list, report_subdir: str = "reports/v7.1"):
     with tempfile.TemporaryDirectory(prefix="paninigraph_v7_hf_") as tmp:
         stage = Path(tmp)
-        (stage / "reports/v7.0").mkdir(parents=True, exist_ok=True)
+        rep_dst = stage / report_subdir
+        rep_dst.mkdir(parents=True, exist_ok=True)
 
-        # Parallel v7 weights & manifests ONLY (ZERO v6 paninigraph_70m_* files touched!)
+        # Parallel v7 weights, ontology & manifests ONLY (ZERO v6 paninigraph_70m_* files touched!)
         v7_export_files = [
             "paninigraph_v7_yogyata_int8.onnx",
             "paninigraph_v7_yogyata_web_int8.onnx",
             "paninigraph_v7_yogyata_fp32.onnx",
             "paninigraph_v7_yogyata_fp16.pt",
             "v7_export_manifest.json",
+            "amarakosha_ontology.json",
         ]
         for fn in v7_export_files:
             p = EXPORT_DIR / fn
@@ -77,21 +85,23 @@ def upload_v7_release(api: HfApi, docs_dir: Path, commit_message: str, tags: lis
         for src, dst in [
             (docs_dir / "README.md", stage / "README.md"),
             (docs_dir / "V7_DESIGN_CONFIRMATION.md", stage / "V7_DESIGN_CONFIRMATION.md"),
-            (docs_dir / "PANINIGRAPH_V7_TECHNICAL_REPORT.md", stage / "reports/v7.0/PANINIGRAPH_V7_TECHNICAL_REPORT.md"),
-            (EXPORT_DIR / "v7_export_manifest.json", stage / "reports/v7.0/v7_export_manifest.json"),
-            (EXPORT_DIR / "v7_locked_7split_scorecard.json", stage / "reports/v7.0/v7_locked_7split_scorecard.json"),
-            (EXPORT_DIR / "v7_13family_int8.json", stage / "reports/v7.0/v7_13family_int8.json"),
-            (EXPORT_DIR / "v7_13family_web_int8.json", stage / "reports/v7.0/v7_13family_web_int8.json"),
-            (EXPORT_DIR / "v7_13family_fp32.json", stage / "reports/v7.0/v7_13family_fp32.json"),
-            (V7_DATA_DIR / "v7_dataset_manifest.json", stage / "reports/v7.0/v7_dataset_manifest.json"),
+            (docs_dir / "PANINIGRAPH_V7_1_TECHNICAL_REPORT.md", rep_dst / "PANINIGRAPH_V7_1_TECHNICAL_REPORT.md"),
+            (EXPORT_DIR / "v7_export_manifest.json", rep_dst / "v7_export_manifest.json"),
+            (EXPORT_DIR / "v7_locked_7split_scorecard.json", rep_dst / "v7_locked_7split_scorecard.json"),
+            (EXPORT_DIR / "v7_13family_int8.json", rep_dst / "v7_13family_int8.json"),
+            (EXPORT_DIR / "v7_13family_web_int8.json", rep_dst / "v7_13family_web_int8.json"),
+            (EXPORT_DIR / "v7_13family_fp32.json", rep_dst / "v7_13family_fp32.json"),
+            (EXPORT_DIR / "v7_1_ontology_purity_audit.json", rep_dst / "v7_1_ontology_purity_audit.json"),
+            (V7_DATA_DIR / "v7_dataset_manifest.json", rep_dst / "v7_dataset_manifest.json"),
         ]:
             if src.exists():
                 shutil.copy2(src, dst)
 
         files = sorted(p.relative_to(stage) for p in stage.rglob("*") if p.is_file())
         tot_mb = sum((stage / f).stat().st_size for f in files) / 1e6
-        print(f"Staging {len(files)} parallel v7 files ({tot_mb:.2f} MB) — ZERO v6 files touched:", flush=True)
+        print(f"Staging {len(files)} parallel v7.1 files ({tot_mb:.2f} MB) — ZERO v6 files touched:", flush=True)
         for f in files:
+            assert "paninigraph_70m_" not in str(f), f"SAFETY VIOLATION: refusing to touch v6 file {f}"
             print(f"  {str(f):52s} {(stage / f).stat().st_size / 1e6:8.2f} MB", flush=True)
 
         commit = api.upload_folder(
@@ -100,23 +110,20 @@ def upload_v7_release(api: HfApi, docs_dir: Path, commit_message: str, tags: lis
             repo_type="model",
             commit_message=commit_message,
         )
-        print(f"[PASS] Uploaded v7 model bundle to HF: {commit.commit_url}", flush=True)
+        print(f"[PASS] Uploaded v7.1 model bundle to HF: {commit.commit_url}", flush=True)
 
         for tag in tags:
+            if tag in IMMUTABLE_TAGS:
+                raise RuntimeError(f"SAFETY VIOLATION: refusing to modify immutable tag {tag}!")
             try:
                 api.create_tag(repo_id=MODEL_REPO, repo_type="model", tag=tag, tag_message=commit_message)
                 print(f"  Created HF model tag: {tag}", flush=True)
             except Exception as e:
-                if tag == "v7.0":
-                    api.delete_tag(repo_id=MODEL_REPO, repo_type="model", tag=tag)
-                    api.create_tag(repo_id=MODEL_REPO, repo_type="model", tag=tag, tag_message=commit_message)
-                    print(f"  Updated HF model tag: {tag}", flush=True)
-                else:
-                    print(f"  Model tag {tag} preserved untouched: {e}", flush=True)
+                print(f"  Model tag {tag} note: {e}", flush=True)
 
 
 def upload_v7_dataset_metadata(api: HfApi, commit_message: str, tags: list):
-    """Uploads v7 tuple dataset manifest + sample JSONL inspection + tag v7.0 to PaniniGraph-Vakya (preserving v6 splits!)."""
+    """Uploads v7.1 tuple dataset manifest + val splits + tag v7.1 to PaniniGraph-Vakya (preserving all earlier tags!)."""
     with tempfile.TemporaryDirectory(prefix="paninigraph_v7_ds_") as tmp:
         stage = Path(tmp)
         (stage / "v7_tuples").mkdir(parents=True, exist_ok=True)
@@ -124,14 +131,19 @@ def upload_v7_dataset_metadata(api: HfApi, commit_message: str, tags: list):
             p = V7_DATA_DIR / fn
             if p.exists():
                 shutil.copy2(p, stage / "v7_tuples" / fn)
+        ont_p = EXPORT_DIR / "amarakosha_ontology.json"
+        if ont_p.exists():
+            shutil.copy2(ont_p, stage / "v7_tuples" / "amarakosha_ontology.json")
         commit = api.upload_folder(
             folder_path=str(stage),
             repo_id=DATASET_REPO,
             repo_type="dataset",
             commit_message=commit_message,
         )
-        print(f"[PASS] Uploaded v7 tuple dataset artifacts to HF Dataset: {commit.commit_url}", flush=True)
+        print(f"[PASS] Uploaded v7.1 tuple dataset artifacts to HF Dataset: {commit.commit_url}", flush=True)
         for tag in tags:
+            if tag in IMMUTABLE_TAGS:
+                raise RuntimeError(f"SAFETY VIOLATION: refusing to modify immutable dataset tag {tag}!")
             try:
                 api.create_tag(repo_id=DATASET_REPO, repo_type="dataset", tag=tag, tag_message=commit_message)
                 print(f"  Created immutable HF dataset tag: {tag}", flush=True)
@@ -143,10 +155,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["wip", "release", "dataset"], required=True)
     ap.add_argument("--ckpt", type=str, default=None)
-    ap.add_argument("--remote-name", type=str, default="v7/paninigraph_v7_s1_checkpoint_best.pt")
+    ap.add_argument("--remote-name", type=str, default="v7.1/paninigraph_v7_1_checkpoint_best.pt")
     ap.add_argument("--docs-dir", type=str, default="hf_docs_v7")
-    ap.add_argument("--commit-message", type=str, default="Release PaniniGraph v7.0 (Order-Invariant Yogyata Scorer)")
-    ap.add_argument("--tags", nargs="+", default=["v7.0-rc1", "v7.0"])
+    ap.add_argument("--report-subdir", type=str, default="reports/v7.1")
+    ap.add_argument("--commit-message", type=str, default="Release PaniniGraph v7.1 (Audited Ontology, Zero-Oracle-Leakage & Full Ashtadhyayi Coverage)")
+    ap.add_argument("--tags", nargs="+", default=["v7.1"])
     args = ap.parse_args()
 
     token = os.environ.get("HF_TOKEN")
@@ -158,7 +171,7 @@ def main():
         assert args.ckpt, "--ckpt required for wip mode"
         upload_wip_checkpoint(api, Path(args.ckpt), args.remote_name)
     elif args.mode == "release":
-        upload_v7_release(api, Path(args.docs_dir), args.commit_message, args.tags)
+        upload_v7_release(api, Path(args.docs_dir), args.commit_message, args.tags, report_subdir=args.report_subdir)
     elif args.mode == "dataset":
         upload_v7_dataset_metadata(api, args.commit_message, args.tags)
 

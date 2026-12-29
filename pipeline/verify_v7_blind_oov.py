@@ -118,7 +118,7 @@ def main():
     rng = random.Random(99)
     passed, total = 0, 0
     for cid, spec, checks in tests:
-        rec = build_clean_v7_record(eng, cid, spec)
+        rec = build_clean_v7_record(eng, cid, spec, use_fixed_amarakosha=True)
         p_canon = runner.parse_record(rec, mode="full")
         sig_c = _edge_signature(p_canon)
         # Verify permutation invariance on 3 random shuffles if T >= 2
@@ -134,6 +134,77 @@ def main():
         total += 1
         passed += int(ok)
         print(f"  [{'PASS' if ok else 'FAIL'}] {cid:30s} perm_eq={perm_ok} | edges={[(e['src_surface_slp1'], e['dst_surface_slp1'], e['label']) for e in p_canon['edges']]}", flush=True)
+
+    # --- v7.1 Upgrade 4 Unit Tests (resolve_compound_tail + _select_best_morph_candidates) ---
+    from v7_node_featurizer import resolve_compound_tail
+    from v7_factorizer_solver import _select_best_morph_candidates
+
+    # 1. resolve_compound_tail NEVER splits atomic known nouns or verbal Kridantas
+    tp_putra, _ = resolve_compound_tail("putra", None, pv, om, is_kridanta=False)
+    tp_datf, _ = resolve_compound_tail("dAtAra", None, pv, om, is_kridanta=True)
+    tp_apah, _ = resolve_compound_tail("apahartAra", None, pv, om, is_kridanta=True)
+    tp_oov, to_oov = resolve_compound_tail("mahArAjaputra", None, pv, om, is_kridanta=False)
+    up4_tail_ok = (tp_putra == 0 and tp_datf == 0 and tp_apah == 0 and tp_oov > 0 and (0 in to_oov))
+    total += 1; passed += int(up4_tail_ok)
+    print(f"  [{'PASS' if up4_tail_ok else 'FAIL'}] {'UP4_RESOLVE_COMPOUND_TAIL':30s} putra={tp_putra} dAtAra={tp_datf} apah={tp_apah} oov={tp_oov}/{to_oov}", flush=True)
+
+    # 2. _select_best_morph_candidates: consonant-stem -Am V6/3, fem -ayA V3/1, 1.4.101 nagare V7/1, neuter kamalaM V1/1, 7.1.72 M/N Sati-Saptami
+    def _sub_cand(cid_s, stem, vib, vac, lin, is_krd=False, krt_cls=None, did_s=""):
+        ks = {"dhatu_id": did_s, "upasargas_slp1": [], "sanadi_chain": [], "kridanta_class": krt_cls, "kridanta_abhihita_slot": "KARTA"} if is_krd else None
+        return {
+            "candidate_id": cid_s, "pada_kind": "SUBANTA", "tinanta": None,
+            "subanta": {
+                "pratipadika_id": f"PRAT:{stem}:1", "pratipadika_slp1": stem,
+                "vritti_flags": {"is_avyaya": False, "is_kridanta": is_krd, "is_taddhitanta": False, "is_samasta_pada": False},
+                "pratipadika_linga": lin, "pada_linga": lin, "pada_vibhakti": vib, "pada_vacana": vac,
+                "ontology_classes": [], "kridanta_spec": ks, "taddhita_spec": None, "sense_id": "SENSE_1",
+            },
+        }
+    def _tin_cand(did_s, karm="SAKARMAKA", abh="KARTA", vac=1, upas=None):
+        return {
+            "candidate_id": "t0", "pada_kind": "TINANTA", "subanta": None,
+            "tinanta": {
+                "dhatu_id": did_s, "upasargas_slp1": upas or [], "derivation_origin": "AUPADESHIKA",
+                "sanadi_chain": [], "yak_flag": abh == "KARMA", "padi": "P", "karmakatva": karm,
+                "lakara": "LAT", "purusha": 1, "vacana": vac, "abhihita_slot": abh, "sense_id": "SENSE_1",
+            },
+        }
+
+    # Test -Am V6/3 vs V2/1 + -ayA V3/1 + nagare V7/1 vs V1/2 + mahArAjaH V1/1 vs V1/3
+    rec_morph = {
+        "meta": {"sample_id": "UP4_MORPH"},
+        "tokens": [
+            {"token_id": "t0", "index": 0, "surface_slp1": "sarvasampadAm", "candidates": [_sub_cand("c0", "sarvasampad", 2, 1, "F"), _sub_cand("c1", "sarvasampad", 6, 3, "F")]},
+            {"token_id": "t1", "index": 1, "surface_slp1": "kzuDayA", "candidates": [_sub_cand("c0", "kzuDA", 1, 1, "F"), _sub_cand("c1", "kzuDA", 3, 1, "F")]},
+            {"token_id": "t2", "index": 2, "surface_slp1": "nagare", "candidates": [_sub_cand("c0", "nagara", 1, 2, "N"), _sub_cand("c1", "nagara", 7, 1, "N")]},
+            {"token_id": "t3", "index": 3, "surface_slp1": "mahArAjaH", "candidates": [_sub_cand("c0", "mahArAja", 1, 3, "M"), _sub_cand("c1", "mahArAja", 1, 1, "M")]},
+            {"token_id": "t4", "index": 4, "surface_slp1": "vasati", "candidates": [_tin_cand(did("vas"), "AKARMAKA", "KARTA", vac=1)]},
+        ],
+    }
+    sel_m, _ = _select_best_morph_candidates(rec_morph, dv, pv, om, dm)
+    # Test neuter kamalaM V1/1 when zero non-neuter V1 exists + Akarmaka vi+kas
+    rec_kam = {
+        "meta": {"sample_id": "UP4_KAMALA"},
+        "tokens": [
+            {"token_id": "t0", "index": 0, "surface_slp1": "kamalaM", "candidates": [_sub_cand("c0", "kamala", 2, 1, "N"), _sub_cand("c1", "kamala", 1, 1, "N")]},
+            {"token_id": "t1", "index": 1, "surface_slp1": "vikasati", "candidates": [_tin_cand("DHATU:01.0996", "AKARMAKA", "KARTA", vac=1, upas=["vi"])]},
+        ],
+    }
+    sel_k, _ = _select_best_morph_candidates(rec_kam, dv, pv, om, dm)
+    # Test Sati-Saptami 7.1.72 M/N syncretism (sidDe m. + rAtriBojane n.)
+    rec_sati = {
+        "meta": {"sample_id": "UP4_SATI_MN"},
+        "tokens": [
+            {"token_id": "t0", "index": 0, "surface_slp1": "rAtriBojane", "candidates": [_sub_cand("c0", "rAtriBojana", 1, 2, "N"), _sub_cand("c1", "rAtriBojana", 7, 1, "N")]},
+            {"token_id": "t1", "index": 1, "surface_slp1": "sidDe", "candidates": [_sub_cand("c0", "sidDa", 7, 1, "M", is_krd=True, krt_cls="KTA", did_s=did("siD"))]},
+            {"token_id": "t2", "index": 2, "surface_slp1": "jYAyatAm", "candidates": [_tin_cand(did("jYA"), "SAKARMAKA", "KARMA", vac=1)]},
+        ],
+    }
+    sel_s, _ = _select_best_morph_candidates(rec_sati, dv, pv, om, dm)
+    up4_morph_ok = (sel_m[:4] == [1, 1, 1, 1] and sel_k[0] == 1 and sel_s[0] == 1)
+    total += 1; passed += int(up4_morph_ok)
+    print(f"  [{'PASS' if up4_morph_ok else 'FAIL'}] {'UP4_MORPH_DISAMBIGUATION':30s} morph={sel_m[:4]} kamala={sel_k[0]} sati_mn={sel_s[0]}", flush=True)
+
     print(f"BLIND OOV & EDGE-CASE SUITE ({Path(args.onnx).name}): {passed}/{total} PASSED!", flush=True)
     if passed < total:
         raise SystemExit(1)

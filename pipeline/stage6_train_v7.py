@@ -403,6 +403,7 @@ def main():
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--no-warm-start", action="store_true")
+    ap.add_argument("--init-ckpt", type=str, default="")
     args = ap.parse_args()
 
     random.seed(args.seed)
@@ -446,7 +447,11 @@ def main():
     pstats = count_parameters(model)
     print(f"Model params: total={pstats['total']:,} (emb={pstats['embeddings']:,}, non-emb={pstats['non_embeddings']:,})", flush=True)
 
-    if not args.no_warm_start and V6_DCS_CKPT.exists():
+    if args.init_ckpt:
+        ic = torch.load(args.init_ckpt, map_location=device, weights_only=False)
+        model.load_state_dict(ic["model"])
+        print(f"Initialized weights from {args.init_ckpt}", flush=True)
+    elif not args.no_warm_start and V6_DCS_CKPT.exists():
         ws = model.warm_start_from_v6_dcs(str(V6_DCS_CKPT))
         print(f"Warm-started from v6 DCS pretrain: {ws}", flush=True)
 

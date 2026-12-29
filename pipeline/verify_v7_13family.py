@@ -82,10 +82,12 @@ def _make_tinanta_tok(surf: str, dhatu_id: str, karm: str = "SAKARMAKA", abh: st
     }
 
 
-def build_clean_v7_record(engine: PaniniEngine, cid: str, spec: List[dict], reg: str = "PROSE_KATHA") -> dict:
+def build_clean_v7_record(engine: PaniniEngine, cid: str, spec: List[dict], reg: str = "PROSE_KATHA", use_fixed_amarakosha: bool = True) -> dict:
     """
-    Builds a clean Vakya record matching verified frontend Vidyut morphological output
-    (V7_ARCHITECTURE_SPEC.txt Sec 2: clean vibhakti/linga/vacana/Avyaya/Kridanta/Tinanta).
+    Builds a clean Vakya record matching verified frontend Vidyut morphological output.
+    When `use_fixed_amarakosha=True` (v7.1 default — ZERO oracle ontology swapping!),
+    leaves `ontology_classes` empty so `featurize_v7_node` strictly pulls the fixed
+    vector from `amarakosha_ontology.json` (exact production `/vakya/` parity!).
     """
     tokens = []
     for idx, sp in enumerate(spec):
@@ -120,7 +122,7 @@ def build_clean_v7_record(engine: PaniniEngine, cid: str, spec: List[dict], reg:
                     "pada_linga": "AVY" if is_avy else sp.get("linga", "M"),
                     "pada_vibhakti": 0 if is_avy else int(sp.get("vib", 1)),
                     "pada_vacana": 0 if is_avy else int(sp.get("vac", 1)),
-                    "ontology_classes": list(sp.get("ont") or pmeta.get("ontology_classes") or []),
+                    "ontology_classes": [] if use_fixed_amarakosha else list(sp.get("ont") or pmeta.get("ontology_classes") or []),
                     "kridanta_spec": fk,
                     "taddhita_spec": None,
                     "sense_id": "SENSE_1",
@@ -148,7 +150,7 @@ def build_clean_v7_record(engine: PaniniEngine, cid: str, spec: List[dict], reg:
                     "pada_linga": "AVY" if is_avy else linga,
                     "pada_vibhakti": 0 if is_avy else vib,
                     "pada_vacana": vac,
-                    "ontology_classes": list(sp.get("ont") or pmeta.get("ontology_classes") or []),
+                    "ontology_classes": [] if use_fixed_amarakosha else list(sp.get("ont") or pmeta.get("ontology_classes") or []),
                     "kridanta_spec": None,
                     "taddhita_spec": None,
                     "sense_id": "SENSE_1",
@@ -827,6 +829,273 @@ def get_13_family_suite(engine: PaniniEngine) -> List[Tuple[str, str, List[dict]
     return suite
 
 
+def get_v71_unseen_ashtadhyayi_suite(engine: PaniniEngine) -> List[Tuple[str, str, List[dict], List[Tuple[str, Callable]], bool]]:
+    """
+    v7.1 Acceptance Gate & Unseen 8-Family Ashtadhyayi Coverage Suite (ALL evaluated
+    strictly with REAL fixed `amarakosha_ontology.json` — ZERO oracle ontology swapping!):
+      - Usage-Team target regressions: A02 (vidyAlayaM gataH), B02 (satyaM vacanaM + satyaM uktvA),
+        J03 (mama kAryaM kartavyam), J04 (kavInAM kAlidAsaH SrezWaH), L04 (narezu rAmaH uttamaH),
+        I02 (yatra DUmaH tatra vahniH asti), M01 (full Rama-Raksha shloka)
+      - Unseen 8-Family Ashtadhyayi & Scaling: 4-Kriya A+gam return chain (vyADaH),
+        2.3.21 predicate apposition (muniH jawABiH tApasaH dfSyate), 2.3.20 angavikara,
+        Upgrade 4 (non-V7 Sakarmaka SHATRI, ca coordination, Akarmaka vi+kas),
+        ADV2_5KRIYA_SCALING (5-Kriya sequential chain!)
+    """
+    EXACT = {"rac": "DHATU:10.0403", "as": "DHATU:02.0060", "kas": "DHATU:01.0996"}
+
+    def did(root: str) -> str:
+        if root in EXACT:
+            return EXACT[root]
+        c = engine.dhatu_lookup.get(root) or []
+        return c[0] if c else "DHATU:01.0001"
+
+    return [
+        (
+            "V71-1. Upgrade 1 Fixed Ont (A02)", "V71_A02_VIDYALAYAM_GATAH",
+            [
+                {"surf": "bAlakaH", "stem": "bAlaka", "vib": 1, "linga": "M"},
+                {"surf": "BojanaM", "stem": "Bojana", "vib": 2, "linga": "N"},
+                _make_kridanta_tok("kftvA", "kftvA", did("kf"), "KTVA_LYAP", "KARTA", 0, "AVY"),
+                {"surf": "vidyAlayaM", "stem": "vidyAlaya", "vib": 2, "linga": "M"},
+                _make_kridanta_tok("gataH", "gata", did("gam"), "KTA", "KARTA", 1, "M"),
+            ],
+            [("kftvA->BojanaM:KARMA", lambda p: _has(p, "kftvA", "BojanaM", "KARMA")),
+             ("gataH->vidyAlayaM:KARMA", lambda p: _has(p, "gataH", "vidyAlayaM", "KARMA")),
+             ("gataH->bAlakaH:KARTA", lambda p: _has(p, "gataH", "bAlakaH", "KARTA"))],
+            True,
+        ),
+        (
+            "V71-2. Upgrade 2 Fixed Ont Polysemy (B02)", "V71_B02_SATYAM_VACANAM_FIXED",
+            [
+                {"surf": "paRqitaH", "stem": "paRqita", "vib": 1, "linga": "M"},
+                {"surf": "satyaM", "stem": "satya", "vib": 2, "linga": "N"},
+                {"surf": "vacanaM", "stem": "vacana", "vib": 2, "linga": "N"},
+                _make_tinanta_tok("vadati", did("vad"), "SAKARMAKA", "KARTA"),
+            ],
+            [("vacanaM->satyaM:VISHESHANA", lambda p: _has(p, "vacanaM", "satyaM", "VISHESHANA_ATTRIBUTIVE")),
+             ("vadati->vacanaM:KARMA", lambda p: _has(p, "vadati", "vacanaM", "KARMA")),
+             ("vadati->paRqitaH:KARTA", lambda p: _has(p, "vadati", "paRqitaH", "KARTA"))],
+            True,
+        ),
+        (
+            "V71-2. Upgrade 2 Fixed Ont Polysemy (B02)", "V71_B02b_SATYAM_UKTVA_YASHAH",
+            [
+                {"surf": "paRqitaH", "stem": "paRqita", "vib": 1, "linga": "M"},
+                {"surf": "satyaM", "stem": "satya", "vib": 2, "linga": "N"},
+                _make_kridanta_tok("uktvA", "uktvA", did("vac"), "KTVA_LYAP", "KARTA", 0, "AVY"),
+                {"surf": "yaSaH", "stem": "yaSas", "vib": 2, "linga": "N"},
+                _make_tinanta_tok("laBate", did("laB"), "SAKARMAKA", "KARTA"),
+            ],
+            [("uktvA->satyaM:KARMA", lambda p: _has(p, "uktvA", "satyaM", "KARMA")),
+             ("laBate->yaSaH:KARMA", lambda p: _has(p, "laBate", "yaSaH", "KARMA")),
+             ("laBate->paRqitaH:KARTA", lambda p: _has(p, "laBate", "paRqitaH", "KARTA"))],
+            True,
+        ),
+        (
+            "V71-3A. Panini 2.3.71 Kritya V6 (J03)", "V71_J03_MAMA_KARYAM_KARTAVYAM",
+            [
+                {"surf": "mama", "stem": "asmad", "vib": 6, "linga": "M"},
+                {"surf": "kAryaM", "stem": "kArya", "vib": 1, "linga": "N"},
+                _make_kridanta_tok("kartavyam", "kartavya", did("kf"), "KRITYA_TAVYAT_ANIYAR_YAT", "KARMA", 1, "N"),
+            ],
+            [("kartavyam->mama:KARTA", lambda p: _has(p, "kartavyam", "mama", "KARTA")),
+             ("kartavyam->kAryaM:KARMA", lambda p: _has(p, "kartavyam", "kAryaM", "KARMA"))],
+            True,
+        ),
+        (
+            "V71-3A. Panini 2.3.71 Kritya V6 (J03)", "V71_J03b_TAVA_GRANTHAH_PATHITAVYAH",
+            [
+                {"surf": "tava", "stem": "yuzmad", "vib": 6, "linga": "M"},
+                {"surf": "granTaH", "stem": "granTa", "vib": 1, "linga": "M"},
+                _make_kridanta_tok("paWitavyaH", "paWitavya", did("paW"), "KRITYA_TAVYAT_ANIYAR_YAT", "KARMA", 1, "M"),
+            ],
+            [("paWitavyaH->tava:KARTA", lambda p: _has(p, "paWitavyaH", "tava", "KARTA")),
+             ("paWitavyaH->granTaH:KARMA", lambda p: _has(p, "paWitavyaH", "granTaH", "KARMA"))],
+            True,
+        ),
+        (
+            "V71-3A. Panini 2.3.71 Kritya V6 (J03)", "V71_J03c_RAMASYA_VACANAM_SHROTAVYAM",
+            [
+                {"surf": "rAmasya", "stem": "rAma", "vib": 6, "linga": "M"},
+                {"surf": "vacanaM", "stem": "vacana", "vib": 1, "linga": "N"},
+                _make_kridanta_tok("Srotavyam", "Srotavya", did("Sru"), "KRITYA_TAVYAT_ANIYAR_YAT", "KARMA", 1, "N"),
+            ],
+            [("Srotavyam->rAmasya:KARTA", lambda p: _has(p, "Srotavyam", "rAmasya", "KARTA")),
+             ("Srotavyam->vacanaM:KARMA", lambda p: _has(p, "Srotavyam", "vacanaM", "KARMA"))],
+            True,
+        ),
+        (
+            "V71-3B. Panini 2.3.41 Nirdharana (J04/L04)", "V71_J04_KAVINAM_KALIDASAH_SHRESHTHAH",
+            [
+                {"surf": "kavInAm", "stem": "kavi", "vib": 6, "linga": "M", "vac": 3},
+                {"surf": "kAlidAsaH", "stem": "kAlidAsa", "vib": 1, "linga": "M"},
+                {"surf": "SrezWaH", "stem": "SrezWa", "vib": 1, "linga": "M"},
+                _make_tinanta_tok("asti", did("as"), "AKARMAKA", "KARTA"),
+            ],
+            [("SrezWaH->kavInAm:NIRDHARANA", lambda p: _has(p, "SrezWaH", "kavInAm", "NIRDHARANA")),
+             ("asti->kAlidAsaH:KARTA", lambda p: _has(p, "asti", "kAlidAsaH", "KARTA"))],
+            True,
+        ),
+        (
+            "V71-3B. Panini 2.3.41 Nirdharana (J04/L04)", "V71_L04_NARESHU_RAMAH_UTTAMAH",
+            [
+                {"surf": "narezu", "stem": "nara", "vib": 7, "linga": "M", "vac": 3},
+                {"surf": "rAmaH", "stem": "rAma", "vib": 1, "linga": "M"},
+                {"surf": "uttamaH", "stem": "uttama", "vib": 1, "linga": "M"},
+                _make_tinanta_tok("asti", did("as"), "AKARMAKA", "KARTA"),
+            ],
+            [("uttamaH->narezu:NIRDHARANA", lambda p: _has(p, "uttamaH", "narezu", "NIRDHARANA")),
+             ("asti->rAmaH:KARTA", lambda p: _has(p, "asti", "rAmaH", "KARTA"))],
+            True,
+        ),
+        (
+            "V71-3B. Panini 2.3.41 Nirdharana (J04/L04)", "V71_L04b_PARVATESHU_HIMALAYAH",
+            [
+                {"surf": "parvatezu", "stem": "parvata", "vib": 7, "linga": "M", "vac": 3},
+                {"surf": "himAlayaH", "stem": "himAlaya", "vib": 1, "linga": "M"},
+                {"surf": "unnatatamaH", "stem": "unnatatama", "vib": 1, "linga": "M"},
+                _make_tinanta_tok("asti", did("as"), "AKARMAKA", "KARTA"),
+            ],
+            [("unnatatamaH->parvatezu:NIRDHARANA", lambda p: _has(p, "unnatatamaH", "parvatezu", "NIRDHARANA")),
+             ("asti->himAlayaH:KARTA", lambda p: _has(p, "asti", "himAlayaH", "KARTA"))],
+            True,
+        ),
+        (
+            "V71-3C. 4/5-Kriya Chains & Rama-Raksha (M01)", "V71_M01_RAMA_RAKSHA_FULL",
+            [
+                {"surf": "ApadAm", "stem": "Apad", "vib": 6, "linga": "F", "vac": 3},
+                _make_kridanta_tok("apahartAraM", "apahartf", did("hf"), "TRIN_NVUL", "KARTA", 2, "M", upas=["apa"]),
+                _make_kridanta_tok("dAtAraM", "dAtf", did("dA"), "TRIN_NVUL", "KARTA", 2, "M"),
+                {"surf": "sarvasampadAm", "stem": "sarvasampad", "vib": 6, "linga": "F", "vac": 3, "compound_split_slp1": ["sarva", "sampad"]},
+                {"surf": "SrIrAmaM", "stem": "SrIrAma", "vib": 2, "linga": "M", "compound_split_slp1": ["SrI", "rAma"]},
+                _make_tinanta_tok("namAmi", did("nam"), "SAKARMAKA", "KARTA", pur=3),
+            ],
+            [("apahartAraM->ApadAm:KARMA", lambda p: _has(p, "apahartAraM", "ApadAm", "KARMA")),
+             ("dAtAraM->sarvasampadAm:KARMA", lambda p: _has(p, "dAtAraM", "sarvasampadAm", "KARMA")),
+             ("namAmi->SrIrAmaM:KARMA", lambda p: _has(p, "namAmi", "SrIrAmaM", "KARMA"))],
+            True,
+        ),
+        (
+            "V71-3C. 4/5-Kriya Chains & Rama-Raksha (M01)", "V71_3C_4KRIYA_VYADHA_AGAM",
+            [
+                {"surf": "vyADaH", "stem": "vyADa", "vib": 1, "linga": "M"},
+                {"surf": "vanaM", "stem": "vana", "vib": 2, "linga": "N"},
+                _make_kridanta_tok("gatvA", "gatvA", did("gam"), "KTVA_LYAP", "KARTA", 0, "AVY"),
+                {"surf": "mfgaM", "stem": "mfga", "vib": 2, "linga": "M"},
+                _make_kridanta_tok("hatvA", "hatvA", did("han"), "KTVA_LYAP", "KARTA", 0, "AVY"),
+                {"surf": "mAMsaM", "stem": "mAMsa", "vib": 2, "linga": "N"},
+                _make_kridanta_tok("gfhItvA", "gfhItvA", did("grah"), "KTVA_LYAP", "KARTA", 0, "AVY"),
+                {"surf": "gfhaM", "stem": "gfha", "vib": 2, "linga": "N"},
+                _make_tinanta_tok("AgacCati", did("gam"), "SAKARMAKA", "KARTA", upas=["A"]),
+            ],
+            [("gatvA->vanaM:KARMA", lambda p: _has(p, "gatvA", "vanaM", "KARMA")),
+             ("hatvA->mfgaM:KARMA", lambda p: _has(p, "hatvA", "mfgaM", "KARMA")),
+             ("gfhItvA->mAMsaM:KARMA", lambda p: _has(p, "gfhItvA", "mAMsaM", "KARMA")),
+             ("AgacCati->gfhaM:KARMA", lambda p: _has(p, "AgacCati", "gfhaM", "KARMA")),
+             ("AgacCati->vyADaH:KARTA", lambda p: _has(p, "AgacCati", "vyADaH", "KARTA"))],
+            True,
+        ),
+        (
+            "V71-3C. 4/5-Kriya Chains & Rama-Raksha (M01)", "ADV2_5KRIYA_SCALING",
+            [
+                {"surf": "rAmaH", "stem": "rAma", "vib": 1, "linga": "M"},
+                {"surf": "vanaM", "stem": "vana", "vib": 2, "linga": "N"},
+                _make_kridanta_tok("gatvA", "gatvA", did("gam"), "KTVA_LYAP", "KARTA", 0, "AVY"),
+                {"surf": "rAvaRaM", "stem": "rAvaRa", "vib": 2, "linga": "M"},
+                _make_kridanta_tok("hatvA", "hatvA", did("han"), "KTVA_LYAP", "KARTA", 0, "AVY"),
+                {"surf": "sItAm", "stem": "sItA", "vib": 2, "linga": "F"},
+                _make_kridanta_tok("AnIya", "AnIya", did("nI"), "KTVA_LYAP", "KARTA", 0, "AVY", upas=["A"]),
+                {"surf": "rAjyaM", "stem": "rAjya", "vib": 2, "linga": "N"},
+                _make_kridanta_tok("prApya", "prApya", did("Ap"), "KTVA_LYAP", "KARTA", 0, "AVY", upas=["pra"]),
+                {"surf": "DarmaM", "stem": "Darma", "vib": 2, "linga": "M"},
+                _make_tinanta_tok("rakzati", did("rakz"), "SAKARMAKA", "KARTA"),
+            ],
+            [("gatvA->vanaM:KARMA", lambda p: _has(p, "gatvA", "vanaM", "KARMA")),
+             ("hatvA->rAvaRaM:KARMA", lambda p: _has(p, "hatvA", "rAvaRaM", "KARMA")),
+             ("AnIya->sItAm:KARMA", lambda p: _has(p, "AnIya", "sItAm", "KARMA")),
+             ("prApya->rAjyaM:KARMA", lambda p: _has(p, "prApya", "rAjyaM", "KARMA")),
+             ("rakzati->DarmaM:KARMA", lambda p: _has(p, "rakzati", "DarmaM", "KARMA")),
+             ("rakzati->rAmaH:KARTA", lambda p: _has(p, "rakzati", "rAmaH", "KARTA"))],
+            True,
+        ),
+        (
+            "V71-3D. Correlatives & 2.3.20/21 (I02)", "V71_I02_YATRA_DHUMAH_TATRA_VAHNIH",
+            [
+                {"surf": "yatra", "stem": "yatra", "vib": 0, "linga": "AVY"},
+                {"surf": "DUmaH", "stem": "DUma", "vib": 1, "linga": "M"},
+                {"surf": "tatra", "stem": "tatra", "vib": 0, "linga": "AVY"},
+                {"surf": "vahniH", "stem": "vahni", "vib": 1, "linga": "M"},
+                _make_tinanta_tok("asti", did("as"), "AKARMAKA", "KARTA"),
+            ],
+            [("NO_VISHESHANA_DHUMA_VAHNI", lambda p: not _has(p, "vahniH", "DUmaH", "VISHESHANA_ATTRIBUTIVE") and not _has(p, "DUmaH", "vahniH", "VISHESHANA_ATTRIBUTIVE")),
+             ("NO_APPOS_DHUMA_VAHNI", lambda p: not _has(p, "vahniH", "DUmaH", "APPOSITION") and not _has(p, "DUmaH", "vahniH", "APPOSITION")),
+             ("asti->vahniH_or_DUmaH:KARTA", lambda p: _has(p, "asti", "vahniH", "KARTA") or _has(p, "asti", "DUmaH", "KARTA"))],
+            True,
+        ),
+        (
+            "V71-3D. Correlatives & 2.3.20/21 (I02)", "V71_3D_2_3_21_MUNI_JATABHIH_TAPASAH",
+            [
+                {"surf": "muniH", "stem": "muni", "vib": 1, "linga": "M"},
+                {"surf": "jawABiH", "stem": "jawA", "vib": 3, "linga": "F", "vac": 3},
+                {"surf": "tApasaH", "stem": "tApasa", "vib": 1, "linga": "M"},
+                _make_tinanta_tok("dfSyate", did("dfS"), "SAKARMAKA", "KARMA"),
+            ],
+            [("dfSyate->tApasaH:VIDHEYA", lambda p: _has(p, "dfSyate", "tApasaH", "VIDHEYA_VISHESHANA")),
+             ("dfSyate->muniH:KARMA", lambda p: _has(p, "dfSyate", "muniH", "KARMA")),
+             ("dfSyate->jawABiH:LAKSHANA", lambda p: _has(p, "dfSyate", "jawABiH", "ITTHAMBHUTA_LAKSHANA"))],
+            True,
+        ),
+        (
+            "V71-3D. Correlatives & 2.3.20/21 (I02)", "V71_3D_2_3_20_ANGAVIKARA_KANA",
+            [
+                {"surf": "naraH", "stem": "nara", "vib": 1, "linga": "M"},
+                {"surf": "akzRA", "stem": "akzi", "vib": 3, "linga": "N"},
+                {"surf": "kARaH", "stem": "kARa", "vib": 1, "linga": "M"},
+                _make_tinanta_tok("asti", did("as"), "AKARMAKA", "KARTA"),
+            ],
+            [("asti->akzRA:ANGAVIKARA", lambda p: _has(p, "asti", "akzRA", "ANGAVIKARA")),
+             ("asti->naraH:KARTA", lambda p: _has(p, "asti", "naraH", "KARTA"))],
+            True,
+        ),
+        (
+            "V71-4. Upgrade 4 Solver Parity", "V71_UP4_SHATRI_PATHAN_PATHAM",
+            [
+                {"surf": "bAlaH", "stem": "bAla", "vib": 1, "linga": "M"},
+                {"surf": "granTaM", "stem": "granTa", "vib": 2, "linga": "M"},
+                _make_kridanta_tok("paWan", "paWat", did("paW"), "SHATRI", "KARTA", 1, "M"),
+                {"surf": "grAmaM", "stem": "grAma", "vib": 2, "linga": "M"},
+                _make_tinanta_tok("gacCati", did("gam"), "SAKARMAKA", "KARTA"),
+            ],
+            [("paWan->granTaM:KARMA", lambda p: _has(p, "paWan", "granTaM", "KARMA")),
+             ("gacCati->grAmaM:KARMA", lambda p: _has(p, "gacCati", "grAmaM", "KARMA")),
+             ("gacCati->bAlaH:KARTA", lambda p: _has(p, "gacCati", "bAlaH", "KARTA"))],
+            True,
+        ),
+        (
+            "V71-4. Upgrade 4 Solver Parity", "V71_UP4_COORD_CA_HARIM_GURUM",
+            [
+                {"surf": "hariM", "stem": "hari", "vib": 2, "linga": "M"},
+                {"surf": "guruM", "stem": "guru", "vib": 2, "linga": "M"},
+                {"surf": "ca", "stem": "ca", "vib": 0, "linga": "AVY"},
+                _make_tinanta_tok("namAmi", did("nam"), "SAKARMAKA", "KARTA", pur=3),
+            ],
+            [("namAmi->hariM:KARMA", lambda p: _has(p, "namAmi", "hariM", "KARMA")),
+             ("namAmi->guruM:KARMA", lambda p: _has(p, "namAmi", "guruM", "KARMA")),
+             ("namAmi->ca:COORD", lambda p: _has(p, "namAmi", "ca", "COORDINATION_CA_VA"))],
+            True,
+        ),
+        (
+            "V71-4. Upgrade 4 Solver Parity", "V71_UP1_AKARMAKA_KAMALAM_VIKASATI",
+            [
+                {"surf": "kamalaM", "stem": "kamala", "vib": 1, "linga": "N"},
+                _make_tinanta_tok("vikasati", did("kas"), "AKARMAKA", "KARTA", upas=["vi"]),
+            ],
+            [("vikasati->kamalaM:KARTA", lambda p: _has(p, "vikasati", "kamalaM", "KARTA"))],
+            False,
+        ),
+    ]
+
+
 def _permute_record(rec: dict, perm: List[int]) -> dict:
     """Permutes rec['tokens'] cleanly without touching any token content."""
     toks = [dict(rec["tokens"][i]) for i in perm]
@@ -851,7 +1120,7 @@ def run_v7_audit(runner: PaniniGraphV7Runner, engine: PaniniEngine, tag: str = "
     failures_raw = []
 
     for fam, cid, spec, checks, do_scram in suite:
-        base_rec = build_clean_v7_record(engine, cid, spec)
+        base_rec = build_clean_v7_record(engine, cid, spec, use_fixed_amarakosha=True)
         T = len(spec)
         # Canonical + 2 deterministic non-identity scrambles
         orders = [("CANON", list(range(T)))]
@@ -907,9 +1176,53 @@ def run_v7_audit(runner: PaniniGraphV7Runner, engine: PaniniEngine, tag: str = "
                     "missed": [cn for cn, cfn in checks if not cfn(p_raw)],
                 })
 
+    # --- v7.1 UNSEEN ASHTADHYAYI + ACCEPTANCE GATE SUITE (ZERO ORACLE ONTOLOGY!) ---
+    v71_suite = get_v71_unseen_ashtadhyayi_suite(engine)
+    v71_total = v71_full_pass = v71_raw_pass = 0
+    v71_case_results = {}
+    v71_failures = []
+    for fam, cid, spec, checks, do_scram in v71_suite:
+        base_rec = build_clean_v7_record(engine, cid, spec, use_fixed_amarakosha=True)
+        T = len(spec)
+        orders = [("CANON", list(range(T)))]
+        if do_scram and T >= 3:
+            seen_o = {tuple(range(T))}
+            for s_idx in range(1, 3):
+                for _ in range(30):
+                    p = list(range(T))
+                    rng.shuffle(p)
+                    if tuple(p) not in seen_o:
+                        seen_o.add(tuple(p))
+                        orders.append((f"SCRAM{s_idx}", p))
+                        break
+        canon_sig_f = None
+        c_ok_all = True
+        c_raw_all = True
+        for ord_name, perm in orders:
+            rec_use = base_rec if ord_name == "CANON" else _permute_record(base_rec, perm)
+            p_raw = runner.parse_record(rec_use, mode="raw")
+            p_full = runner.parse_record(rec_use, mode="full")
+            sf = _edge_signature(p_full)
+            if ord_name == "CANON":
+                canon_sig_f = sf
+            elif sf != canon_sig_f:
+                perm_invariance_violations += 1
+            ok_r = all(cfn(p_raw) for _, cfn in checks)
+            ok_f = all(cfn(p_full) for _, cfn in checks)
+            v71_total += 1
+            v71_raw_pass += int(ok_r)
+            v71_full_pass += int(ok_f)
+            c_ok_all = c_ok_all and ok_f
+            c_raw_all = c_raw_all and ok_r
+            if not ok_f and ord_name == "CANON":
+                v71_failures.append({
+                    "id": cid, "fam": fam,
+                    "edges": [(e["src_surface_slp1"], e["dst_surface_slp1"], e["label"]) for e in p_full["edges"]],
+                    "missed": [cn for cn, cfn in checks if not cfn(p_full)],
+                })
+        v71_case_results[cid] = {"full_pass": c_ok_all, "raw_pass": c_raw_all}
+
     # --- 204-PERMUTATION LIVE REGRESSION SUITE ---
-    # Take 17 core classical & multi-Kriya sentences x 12 distinct permutations each = 204 permutations!
-    # Explicitly includes F05 P15 (rAtriBojane sidDe atra jYAyatAm) & F08 P10 (svargaM jagAma citrakUwaM daSaraTaH rAme gate rAjA)!
     perm204_cases = [
         x for x in suite if x[1] in {
             "A01_KTVA_KTA_PASSIVE", "A02_KTVA_KTAVATU", "A03_TUMUN_KTAVATU",
@@ -923,7 +1236,7 @@ def run_v7_audit(runner: PaniniGraphV7Runner, engine: PaniniEngine, tag: str = "
     ]
     p204_total, p204_pass, p204_raw_pass = 0, 0, 0
     for fam, cid, spec, checks, _ in perm204_cases:
-        base_rec = build_clean_v7_record(engine, cid, spec)
+        base_rec = build_clean_v7_record(engine, cid, spec, use_fixed_amarakosha=True)
         T = len(spec)
         all_perms = list(itertools.permutations(range(T))) if T <= 4 else None
         if all_perms and len(all_perms) <= 12:
@@ -947,8 +1260,8 @@ def run_v7_audit(runner: PaniniGraphV7Runner, engine: PaniniEngine, tag: str = "
             p204_raw_pass += int(all(cfn(pr) for _, cfn in checks))
             p204_pass += int(all(cfn(pf) for _, cfn in checks))
 
-    # Print formatted table matching V7_ARCHITECTURE_SPEC.txt Section 2!
-    print(f"\n================ UNMASKED 13-FAMILY AUDIT [{tag}] ================", flush=True)
+    # Print formatted table matching V7_ARCHITECTURE_SPEC.txt Section 2 (REAL FIXED ONTOLOGY!)
+    print(f"\n================ UNMASKED 13-FAMILY AUDIT (FIXED ONT) [{tag}] ================", flush=True)
     print(f"{'Family':34s} {'N':>4s} {'v7-RAW':>8s} {'v7-FULL':>8s} {'Canon':>8s} {'Scram':>8s}", flush=True)
     print("-" * 74, flush=True)
     tot_n = tot_raw = tot_full = tot_cn = tot_cf = tot_sn = tot_sf = tot_cr = tot_sr = 0
@@ -973,22 +1286,29 @@ def run_v7_audit(runner: PaniniGraphV7Runner, engine: PaniniEngine, tag: str = "
     ov_sr = 100.0 * tot_sr / max(1, tot_sn)
     p204_pct = 100.0 * p204_pass / max(1, p204_total)
     p204_raw_pct = 100.0 * p204_raw_pass / max(1, p204_total)
+    v71_full_pct = 100.0 * v71_full_pass / max(1, v71_total)
+    v71_raw_pct = 100.0 * v71_raw_pass / max(1, v71_total)
 
     print("-" * 74, flush=True)
     print(f"{'OVERALL (130 tests)':34s} {tot_n:4d} {ov_raw:7.1f}% {ov_full:7.1f}% {ov_cf:7.1f}% {ov_sf:7.1f}%", flush=True)
     print(f"  Canonical RAW={ov_cr:.1f}% FULL={ov_cf:.1f}% | Scrambled RAW={ov_sr:.1f}% FULL={ov_sf:.1f}% | PermViol={perm_invariance_violations}", flush=True)
     print(f"  204-Permutation Regression Suite: FULL={p204_pass}/{p204_total} ({p204_pct:.1f}%) | RAW={p204_raw_pass}/{p204_total} ({p204_raw_pct:.1f}%)", flush=True)
+    print(f"  v7.1 Unseen Ashtadhyayi + 5-Kriya Suite: FULL={v71_full_pass}/{v71_total} ({v71_full_pct:.1f}%) | RAW={v71_raw_pass}/{v71_total} ({v71_raw_pct:.1f}%)", flush=True)
 
     if failures_full:
-        print("\nFULL-PIPELINE FAILURES (Canonical):", flush=True)
+        print("\nFULL-PIPELINE FAILURES (13-Family Canonical):", flush=True)
         for fl in failures_full:
             print(f"  [FAIL-FULL] {fl['id']} ({fl['fam']}): missed={fl['missed']} | edges={fl['edges']}", flush=True)
+    if v71_failures:
+        print("\nv7.1 ASHTADHYAYI SUITE FAILURES (Canonical):", flush=True)
+        for fl in v71_failures:
+            print(f"  [FAIL-V71]  {fl['id']} ({fl['fam']}): missed={fl['missed']} | edges={fl['edges']}", flush=True)
     if failures_raw:
-        print(f"\nRAW-NEURAL FAILURES (Canonical, {len(failures_raw)} cases):", flush=True)
-        for fl in failures_raw[:12]:
+        print(f"\nRAW-NEURAL FAILURES (13-Family Canonical, {len(failures_raw)} cases):", flush=True)
+        for fl in failures_raw[:15]:
             print(f"  [FAIL-RAW]  {fl['id']} ({fl['fam']}): missed={fl['missed']}", flush=True)
 
-    # Check ALL Ship Gates V7-1..V7-6
+    # Check ALL Ship Gates V7.1
     gates = {
         "GATE_V7_1_perm_0pct": (perm_invariance_violations == 0),
         "GATE_V7_2_famA_ge_95": fam_summary["A. 0-Tinanta Multi-Kriya"]["full_pct"] >= 95.0,
@@ -999,14 +1319,18 @@ def run_v7_audit(runner: PaniniGraphV7Runner, engine: PaniniEngine, tag: str = "
         "GATE_V7_4_famJ_ge_90": fam_summary["J. 5-Way Shashthi (V6)"]["full_pct"] >= 90.0,
         "GATE_V7_5_famL_ge_90": fam_summary["L. 4-Way Saptami (V7)"]["full_pct"] >= 90.0,
         "GATE_V7_5_famM_raw_ge_95": fam_summary["M. Real Classical Shloka/Prose"]["raw_pct"] >= 95.0,
-        "GATE_V7_6_perm204_ge_99": p204_pct >= 99.0,
-        "GATE_V7_6_overall_ge_90": ov_full >= 90.0,
+        "GATE_V7_6_perm204_100": (p204_pass == p204_total),
+        "GATE_V7_1_overall_full_ge_95": ov_full >= 95.0,
+        "GATE_V7_1_overall_raw_ge_85": ov_raw >= 85.0,
+        "GATE_V7_1_targets_100": len(v71_failures) == 0,
     }
     print(f"\nSHIP GATES [{tag}]: {gates}", flush=True)
     return {
         "tag": tag,
+        "fixed_ontology_no_oracle": True,
         "overall": {"n": tot_n, "raw_pct": round(ov_raw, 2), "full_pct": round(ov_full, 2), "canon_full_pct": round(ov_cf, 2), "scram_full_pct": round(ov_sf, 2), "perm_violations": perm_invariance_violations},
         "perm204": {"pass": p204_pass, "raw_pass": p204_raw_pass, "total": p204_total, "full_pct": round(p204_pct, 2), "raw_pct": round(p204_raw_pct, 2)},
+        "v71_unseen_suite": {"pass": v71_full_pass, "raw_pass": v71_raw_pass, "total": v71_total, "full_pct": round(v71_full_pct, 2), "raw_pct": round(v71_raw_pct, 2), "cases": v71_case_results, "failures": v71_failures},
         "families": fam_summary,
         "failures_full": failures_full,
         "failures_raw": failures_raw,

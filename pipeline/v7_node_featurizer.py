@@ -49,7 +49,7 @@ PANINI_3_4_72_ROOTS = {
     "dru", "DAv", "kram", "tF", "tf", "svap", "mf", "jIv", "has", "rud", "krIq",
     "tuz", "kup", "BI", "lajj", "rAj", "SuB", "dIp", "BAs", "naS", "ram", "sAd",
     "sad", "Sram", "klam", "mfz", "kzuB", "sru", "syand", "prAp", "Ap", "nam",
-    "ud+i", "A+gam", "pra+viS", "ni+vas", "upa+viS", "prati+sTA",
+    "kas", "vi+kas", "Bram", "ud+i", "A+gam", "pra+viS", "ni+vas", "upa+viS", "prati+sTA",
 }
 
 # Panini 1.4.48 (upAnvaDyANvasaH) & 1.4.46 (aDiSINsTAsAM karma)
@@ -62,15 +62,35 @@ VERBAL_KRT_CLASSES = {
     "KRITYA_TAVYAT_ANIYAR_YAT", "TRIN_NVUL",
 }
 
+# Panini 2.3.41 (yataSca nirDAraRam): superlative / comparative / selectional O10 adjective heads
+SUPERLATIVE_ADJ_STEMS = {
+    "SrezWa", "uttama", "varizWa", "pramuKa", "aDama", "jyezWa", "kanizWa",
+    "garizWa", "laGizWa", "balizWa", "pavitratama", "unnatatama", "mahattama",
+    "priyatama", "SrezWatama", "uttamatama", "prADAnyA", "pramuKatama", "agrya",
+    "muKya", "viSizwa", "nikfzwa", "praveka", "uttara", "para", "parama",
+}
+
+
+def is_superlative_adj_node(node: dict) -> bool:
+    """Detects Panini 2.3.41 superlative/selectional O10 adjective heads."""
+    st = node.get("stem_slp1") or ""
+    if st in SUPERLATIVE_ADJ_STEMS:
+        return True
+    if len(st) >= 6 and (st.endswith("tama") or st.endswith("izWa") or st.endswith("Iyas")):
+        return True
+    return False
+
+
 # High-frequency Trilinga / quality / Bahuvrihi adjective stems for compat flag 3
 TRILINGA_ADJ_STEMS = {
-    "nIla", "sundara", "maDura", "satya", "priya", "uttama", "mahat", "mahAn",
-    "vIra", "SUra", "sADu", "dIrGa", "hrasva", "kfzRa", "Sukla", "rakta", "pIta",
+    "nIla", "sundara", "maDura", "satya", "priya", "uttama", "SrezWa", "varizWa", "pramuKa", "aDama",
+    "mahat", "mahAn", "vIra", "SUra", "sADu", "dIrGa", "hrasva", "kfzRa", "Sukla", "rakta", "pIta",
     "harita", "navIna", "purARa", "nUtana", "uttara", "pUrva", "dakziRa", "paScima",
     "sarva", "viSva", "anya", "eka", "dvi", "tri", "catur", "bahu", "alpa",
     "SIGra", "manda", "tIvra", "mfdu", "kaWina", "sTUla", "sUkzma", "SuBa", "aSuBa",
     "pApa", "puRya", "hita", "ahita", "yogyA", "yogya", "kuSala", "nipuRa", "vidvas",
     "paRqita", "mUrKa", "Dfzwa", "SAnta", "krudDa", "prIta", "duHKita", "suKita",
+    "kARa", "KaYja", "baDira", "anDa", "pavitra", "pavitratama", "unnatatama",
     "pItAmbara", "caturBuja", "nIlakaRWa", "mahAbAhu", "daSAnana", "jitendriya",
     "kftakftya", "prAptakAla", "rAjaputra", "DarmAtman", "mahAtman",
 }
@@ -105,6 +125,12 @@ def compute_effective_karmakatva(
     # Classical Sakarmaka overrides where Dhatupatha metadata marked AKARMAKA (e.g. gE "sing a song")
     if root in ("gE", "raca", "rac"):
         base_k = "SAKARMAKA"
+
+    # v7.1 Upgrade 1: Akarmaka root audit (kas / vi+kas vikasati = "blooms", sru, Sram, Bram)
+    if (root == "kas" or aup == "kasa") and (not upasargas or "vi" in upasargas):
+        base_k = "AKARMAKA"
+    if root in ("sru", "Sram", "Bram") and not upasargas:
+        base_k = "AKARMAKA"
 
     # Explicit Panini 1.4.48: upa/anu/aDi/A + vas -> SAKARMAKA (bare vas is AKARMAKA!)
     if root == "vas" or aup in ("vas", "vasa"):
@@ -166,21 +192,26 @@ def resolve_compound_tail(
     compound_split_slp1: Optional[List[str]],
     p_vocab: Dict[str, int],
     ont_map: Optional[Dict[str, List[int]]] = None,
+    is_kridanta: bool = False,
 ) -> Tuple[int, List[int]]:
     """
     Extracts Uttarapada (final head component) prat_id & ontology indices for Samasas
     so OOV compounds (`rAjaputra->putra`, `sarvasampad->sampad`, `putralABa->lABa`,
     `rAtriBojana->Bojana`) ground cleanly (Panini 2.4.26).
+
+    v7.1 Upgrade 4 Fix 1:
+      NEVER split atomic known nouns (in `ont_map`, like `putra`) or verbal Kridantas
+      (`dAtAra`, `apahartAra`) into `is_samasta_pada = True`!
+      Only split when `compound_split_slp1` has >= 2 parts OR (`not is_kridanta`,
+      `stem` is NOT in `ont_map`, and `len(stem) >= 7`).
     """
     tail_str = ""
     if compound_split_slp1 and len(compound_split_slp1) >= 2:
         tail_str = canonicalize_slp1_surface(compound_split_slp1[-1])
-    elif stem and len(stem) >= 6:
-        # Longest known suffix stem (len >= 3, prefix >= 2) in p_vocab or ont_map
+    elif stem and not is_kridanta:
         st_c = canonicalize_slp1_surface(stem)
-        # Skip if stem itself is already a short non-compound core word in ont_map & p_vocab
-        is_known = (f"PRAT:{st_c}:1" in p_vocab) and bool(ont_map and st_c in ont_map)
-        if not is_known or len(st_c) >= 8:
+        in_ont = bool(ont_map and (stem in ont_map or st_c in ont_map))
+        if not in_ont and len(st_c) >= 7:
             for cut in range(2, len(st_c) - 2):
                 cand_tail = st_c[cut:]
                 if len(cand_tail) < 3:
@@ -210,18 +241,21 @@ def backfill_ontology_vec(
     surface_slp1: str,
     tail_ont: List[int],
     ont_map: Optional[Dict[str, List[int]]] = None,
+    force_fixed_ont: bool = False,
 ) -> np.ndarray:
     """
     Builds 14-dim Primary-Sense Amarakosha multi-hot vector.
-    Strictly preserves caller-supplied specific ontologies; backfills empty/generic
-    from amarakosha_ontology.json, inflected stem fallback, or compound tail fallback.
+    When `force_fixed_ont=True` (v7.1 Upgrade 2 training & fixed-ontology evaluation),
+    ALWAYS uses the exact fixed `amarakosha_ontology.json` vector (zero context-dependent
+    oracle ontology swapping!), falling back to `tail_ont` only for OOV compounds.
     """
     vec = np.zeros(len(ONTOLOGY_LIST), dtype=np.float32)
-    for o in ont_cls:
-        if o in ONTOLOGY_TO_ID:
-            vec[ONTOLOGY_TO_ID[o]] = 1.0
+    if not force_fixed_ont:
+        for o in ont_cls:
+            if o in ONTOLOGY_TO_ID:
+                vec[ONTOLOGY_TO_ID[o]] = 1.0
 
-    is_generic = (not ont_cls) or (
+    is_generic = force_fixed_ont or (not ont_cls) or (
         len(ont_cls) == 1 and ont_cls[0] in ("O13_ABSTRACT_VALUE_GOAL", "O9_SUBSTANCE_DRAVYA")
     )
     if is_generic:
@@ -259,6 +293,7 @@ def featurize_v7_node(
     p_vocab: Dict[str, int],
     ont_map: Optional[Dict[str, List[int]]] = None,
     dhatu_meta: Optional[Dict[str, dict]] = None,
+    force_fixed_ont: bool = False,
 ) -> dict:
     """
     Converts a single (token, candidate) pair into the exact 16 position-free v7 node features
@@ -283,6 +318,7 @@ def featurize_v7_node(
         abh_str = tin.get("abhihita_slot", "KARTA")
         if tin.get("yak_flag") and abh_str == "KARTA":
             abh_str = "BHAVA" if karm_str == "AKARMAKA" else "KARMA"
+        root_s = (dhatu_meta.get(did_str) or {}).get("root_slp1", "")
         return {
             "node_pada_kind": 1,  # TINANTA
             "node_dhatu_id": int(d_vocab.get(did_str, 1)),
@@ -305,6 +341,7 @@ def featurize_v7_node(
             "is_tinanta": True,
             "is_verbal_kridanta": False,
             "dhatu_str": did_str,
+            "root_slp1": root_s,
             "upasargas": upas_list,
             "sanadi": san_list,
             "karmakatva_str": karm_str,
@@ -328,18 +365,23 @@ def featurize_v7_node(
     is_avy = bool(vf.get("is_avyaya", False)) or sub.get("pada_linga") == "AVY"
     is_krd = bool(vf.get("is_kridanta", False)) or bool(ks)
     is_tad = bool(vf.get("is_taddhitanta", False))
-    is_sam = bool(vf.get("is_samasta_pada", False)) or bool(tok.get("compound_split_slp1"))
+    is_sam = bool(vf.get("is_samasta_pada", False)) or bool(tok.get("compound_split_slp1") and len(tok.get("compound_split_slp1") or []) >= 2)
 
-    # Compound Uttarapada tail grounding
-    tail_pid, tail_ont = resolve_compound_tail(stem, tok.get("compound_split_slp1"), p_vocab, ont_map)
+    # Compound Uttarapada tail grounding (v7.1 Upgrade 4 Fix 1: never split atomic known nouns or verbal Kridantas!)
+    tail_pid, tail_ont = resolve_compound_tail(
+        stem, tok.get("compound_split_slp1"), p_vocab, ont_map, is_kridanta=is_krd,
+    )
     if tail_pid > 0:
         is_sam = True
 
-    ont_vec = backfill_ontology_vec(sub.get("ontology_classes") or [], stem, surf, tail_ont, ont_map)
+    ont_vec = backfill_ontology_vec(
+        sub.get("ontology_classes") or [], stem, surf, tail_ont, ont_map, force_fixed_ont=force_fixed_ont,
+    )
 
     # Full Kridanta voice & transitivity enrichment (Gate V7-2!)
     did_str = ks.get("dhatu_id", "") if ks else ""
     d_id = int(d_vocab.get(did_str, 0)) if did_str else 0
+    root_s = (dhatu_meta.get(did_str) or {}).get("root_slp1", "") if did_str else ""
     upas_list = list((ks.get("upasargas_slp1") or [])[:3]) if ks else []
     san_list = list(ks.get("sanadi_chain") or []) if ks else []
     upas_ids = [UPASARGA_TO_ID.get(u, 0) for u in upas_list]
@@ -394,6 +436,7 @@ def featurize_v7_node(
         "is_tinanta": False,
         "is_verbal_kridanta": bool(is_verbal_krd),
         "dhatu_str": did_str,
+        "root_slp1": root_s,
         "upasargas": upas_list,
         "sanadi": san_list,
         "karmakatva_str": karm_str,

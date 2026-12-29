@@ -337,6 +337,73 @@ CANONICAL_AUDIT_STEMS: List[Tuple[str, Set[int], Set[int]]] = [
     ("daSan", {13}, {0, 6, 7}),
     ("Sata", {13}, {0, 6, 7}),
     ("sahasra", {13}, {0, 6, 7}),
+
+    # --- v7.1 Upgrade 1: 10 Fixed Wrong Tags & 32+ Core Stems ---
+    # Fixed wrong tags
+    ("vidyAlaya", {5}, {0, 4, 6, 7, 11}),
+    ("mAMsa", {8}, {0, 6, 7}),
+    ("kASi", {5}, {0, 3, 6, 7}),
+    ("kASI", {5}, {0, 3, 6, 7}),
+    ("vEkuRWa", {5}, {0, 6, 7}),
+    ("kARa", {9}, {0, 6, 7, 13}),
+    ("KaYja", {9}, {0, 6, 7}),
+    ("vahni", {8}, {6, 7}),
+    ("samudra", {5}, {0, 6, 7}),
+    # Added everyday Places (O6)
+    ("ayoDyA", {5}, {0, 6, 7}),
+    ("citrakUwa", {5}, {0, 6, 7}),
+    ("pAWaSAlA", {5}, {0, 6, 7}),
+    ("cikitsAlaya", {5}, {0, 6, 7}),
+    ("raRaraNga", {5}, {0, 6, 7}),
+    ("devAlaya", {5}, {0, 6, 7}),
+    ("kASIpura", {5}, {0, 6, 7}),
+    ("himAlaya", {5}, {0, 6, 7}),
+    ("svarga", {5}, {0, 6, 7}),
+    # Added everyday Humans (O1)
+    ("Bikzuka", {0}, {6, 7}),
+    ("tApasa", {0}, {6, 7, 10}),
+    ("vyADa", {0}, {6, 7}),
+    ("nAvika", {0}, {6, 7, 8}),
+    ("kulAla", {0}, {6, 7}),
+    ("Silpin", {0}, {6, 7}),
+    ("svAmin", {0}, {6, 7}),
+    ("kAlidAsa", {0}, {6, 7}),
+    # Added everyday Food/Substances (O9)
+    ("modaka", {8}, {0, 6, 7}),
+    ("tEla", {8}, {0, 6, 7}),
+    ("DUma", {8}, {0, 6, 7}),
+    # Added everyday Tools/Furniture (O5)
+    ("siMhAsana", {4}, {0, 6, 7}),
+    ("leKanI", {4}, {0, 6, 7}),
+    ("paraSu", {4}, {0, 6, 7}),
+    # Added everyday Abstracts (O13)
+    ("santoza", {12}, {0, 6, 7}),
+    ("vinaya", {12}, {0, 6, 7}),
+    ("kzuDA", {12}, {0, 6, 7}),
+    ("paropakAra", {12}, {0, 6, 7}),
+    ("puRya", {12}, {0, 6, 7}),
+    ("pApa", {12}, {0, 6, 7}),
+    ("kfpA", {12}, {0, 6, 7}),
+    ("dayA", {12}, {0, 6, 7, 10}),
+    # Superlatives & body parts for v7.1 Upgrade 3
+    ("varizWa", {9}, {0, 6, 7}),
+    ("pramuKa", {9}, {0, 3, 6, 7}),
+    ("aDama", {9}, {0, 6, 7}),
+    ("jawA", {3}, {0, 6, 7}),
+]
+
+# Strict v7.1 multi-tag / exact-set invariants (require ALL tags in required_all and ZERO in forbidden)
+STRICT_V71_CHECKS: List[Tuple[str, Set[int], Set[int]]] = [
+    ("vidyAlaya", {5}, {0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13}),
+    ("mAMsa", {8}, {0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13}),
+    ("kASi", {5}, {0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13}),
+    ("vEkuRWa", {5}, {0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13}),
+    ("kARa", {9}, {0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13}),
+    ("KaYja", {9}, {0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13}),
+    ("vahni", {8}, {6, 7}),
+    ("samudra", {5, 8}, {0, 6, 7}),
+    ("satya", {9, 12}, {0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 13}),
+    ("kamala", {2}, {0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13}),
 ]
 
 
@@ -355,7 +422,7 @@ def audit_ontology(ont_path: Path, prat_meta_path: Path = None) -> dict:
             if 0 <= i < len(ONTOLOGY_LIST):
                 class_dist[ONTOLOGY_LIST[i]] += 1
 
-    # Stem-level checks (>= 240 stems)
+    # Stem-level checks (>= 280 stems)
     failures = []
     passed_stems = 0
     for stem, req_any, forbid in CANONICAL_AUDIT_STEMS:
@@ -381,6 +448,29 @@ def audit_ontology(ont_path: Path, prat_meta_path: Path = None) -> dict:
         else:
             passed_stems += 1
 
+    # Strict v7.1 Upgrade 1 exact/multi-tag checks
+    strict_failures = []
+    for stem, req_all, forbid in STRICT_V71_CHECKS:
+        got = ont.get(stem)
+        if not got:
+            strict_failures.append({"stem": stem, "reason": "MISSING", "got": []})
+            continue
+        got_set = set(got)
+        errs = []
+        missing_all = req_all - got_set
+        if missing_all:
+            errs.append(f"missing_required_all={[ONTOLOGY_LIST[i] for i in sorted(missing_all)]}")
+        bad = got_set & forbid
+        if bad:
+            errs.append(f"forbidden_present={[ONTOLOGY_LIST[i] for i in sorted(bad)]}")
+        if errs:
+            strict_failures.append({
+                "stem": stem,
+                "got": [ONTOLOGY_LIST[i] for i in got if 0 <= i < len(ONTOLOGY_LIST)],
+                "errors": errs,
+            })
+    failures.extend(strict_failures)
+
     # Global structural gates
     global_checks = {
         "n_stems_ge_20000": n_stems >= 20000,
@@ -389,6 +479,7 @@ def audit_ontology(ont_path: Path, prat_meta_path: Path = None) -> dict:
         "all_14_classes_populated": len(class_dist) == 14,
         "canonical_stems_count_ge_200": len(CANONICAL_AUDIT_STEMS) >= 200,
         "canonical_stems_100pct_pass": len(failures) == 0,
+        "strict_v71_100pct_pass": len(strict_failures) == 0,
     }
 
     prat_meta_gt3 = None

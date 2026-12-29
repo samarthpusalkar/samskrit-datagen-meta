@@ -69,12 +69,12 @@ PRIMARY_GLOSS_RULES = [
     (8, re.compile(r"\b(water|food|meal|milk|ghee|butter|oil|honey|wine|liquor|rice|grain|barley|wheat|bread|meat|flesh|salt|sugar|medicine|drug|remedy|potion|poison|nectar|juice|gold|silver|iron|copper|brass|jewel|gem|diamond|pearl|stone|rock|sand|dust|mud|clay|ash|smoke|flame|fire|air|wind|rain|snow|ice|cloud|lightning|sun|moon|star|substance|material|wealth|money|coin|liquor|beverage)\b", re.I)),
     (3, re.compile(r"(?<!ear-)\b(eye|eyes|hand|hands|foot|feet|head|arm|arms|leg|legs|ear|ears|nose|mouth|tooth|teeth|tongue|heart|blood|bone|bones|skin|hair|neck|belly|limb|finger|body|face|lip|lips|shoulder|knee|throat|nail|wing|tail|horn|forehead|cheek|chest|bosom|navel|thigh|wrist|palm)\b(?!-shot)", re.I)),
     (4, re.compile(r"\b(sword|arrow|bow|spear|lance|axe|club|mace|weapon|chariot|cart|carriage|boat|ship|knife|dagger|stick|staff|rod|rope|cord|net|pot|vessel|jar|cup|bowl|lamp|mirror|wheel|plough|hammer|needle|instrument|tool|garment|cloth|dress|robe|ring|crown|ornament|necklace|bracelet|drum|lute|flute|pen|seat|bed|throne|umbrella|banner|flag|shield|armor|mail)\b", re.I)),
-    (5, re.compile(r"\b(city|town|village|house|home|dwelling|palace|temple|shrine|forest|woods|grove|mountain|hill|peak|cave|cavern|river|stream|lake|ocean|sea|pond|pool|well|field|ground|earth|world|heaven|sky|hell|place|region|country|land|kingdom|realm|island|shore|bank|garden|park|room|hall|door|gate|court|hermitage|ashrama|direction|quarter|space|abode)\b", re.I)),
+    (5, re.compile(r"\b(city|town|village|house|home|dwelling|palace|temple|shrine|forest|woods|wood|grove|mountain|hill|peak|cave|cavern|river|stream|lake|ocean|sea|pond|pool|well|field|ground|earth|world|heaven|sky|hell|place|region|country|land|kingdom|realm|island|shore|bank|garden|park|room|hall|door|gate|court|hermitage|ashrama|direction|quarter|space|abode|school|citadel|sanctuary|monastery|hospital|battlefield|capital)\b", re.I)),
     (11, re.compile(r"\b(speech|word|language|voice|sound|song|verse|stanza|hymn|veda|scripture|treatise|shastra|knowledge|wisdom|science|learning|grammar|logic|philosophy|mantra|story|tale|poetry|poem|letter|syllable|sentence|meaning|doctrine|text|book|discourse|commentary|sutra)\b", re.I)),
-    (9, re.compile(r"\b(slow|sluggish|quick|swift|fast|rapid|sweet|bitter|sour|sharp|dull|soft|hard|gentle|mild|fierce|cruel|brave|heroic|valiant|warlike|wise|learned|foolish|white|black|red|blue|swarthy|yellow|green|dark|bright|shining|radiant|pure|clean|impure|dirty|great|large|big|small|little|tiny|long|short|tall|high|low|deep|wide|broad|narrow|heavy|light|hot|warm|cold|cool|new|fresh|old|aged|young|ancient|true|false|happy|glad|sad|angry|calm|peaceful|kind|dear|beloved|best|worst|excellent|chief|firm|steady|constant|continuous|clear|distinct|beautiful|handsome|lovely|ugly|rich|poor|strong|mighty|weak|empty|full|wet|dry|ripe|unripe|auspicious|sacred|holy|divine)\b", re.I)),
-    (0, re.compile(r"\b(king|monarch|ruler|queen|prince|princess|man|woman|person|human|mortal|sage|rishi|ascetic|saint|brahmin|priest|warrior|soldier|hero|servant|slave|master|lord|god|deity|goddess|demon|asura|rakshasa|yaksha|gandharva|nymph|apsaras|father|mother|son|daughter|brother|sister|husband|wife|child|boy|girl|maiden|friend|companion|enemy|foe|teacher|guru|preceptor|student|pupil|disciple|guest|thief|robber|merchant|trader|artisan|poet|minister|counselor|messenger|envoy|charioteer|hunter|shepherd|farmer|citizen|people|folk|r[aā]ma|k[rṛ][sṣ][nṇ]a|vi[sṣ][nṇ]u|[sś]iva|indra|brahm[aā]|s[iī]t[aā]|arjuna|buddha)\b", re.I)),
+    (9, re.compile(r"\b(slow|sluggish|quick|swift|fast|rapid|sweet|bitter|sour|sharp|dull|soft|hard|gentle|mild|fierce|cruel|brave|heroic|valiant|warlike|wise|learned|foolish|white|black|red|blue|swarthy|yellow|green|dark|bright|shining|radiant|pure|clean|impure|dirty|great|large|big|small|little|tiny|long|short|tall|high|low|deep|wide|broad|narrow|heavy|light|hot|warm|cold|cool|new|fresh|old|aged|young|ancient|true|false|happy|glad|sad|angry|calm|peaceful|kind|dear|beloved|best|worst|excellent|chief|firm|steady|constant|continuous|clear|distinct|beautiful|handsome|lovely|ugly|rich|poor|strong|mighty|weak|empty|full|wet|dry|ripe|unripe|auspicious|sacred|holy|divine|blind|lame|deaf|dumb)\b", re.I)),
+    (0, re.compile(r"\b(king|monarch|ruler|queen|prince|princess|man|woman|person|human|mortal|sage|rishi|ascetic|saint|brahmin|priest|warrior|soldier|hero|servant|slave|master|lord|god|deity|goddess|demon|asura|rakshasa|yaksha|gandharva|nymph|apsaras|father|mother|son|daughter|brother|sister|husband|wife|child|boy|girl|maiden|friend|companion|enemy|foe|teacher|guru|preceptor|student|pupil|disciple|guest|thief|robber|merchant|trader|artisan|poet|minister|counselor|messenger|envoy|charioteer|hunter|shepherd|farmer|citizen|people|folk|beggar|boatman|potter|r[aā]ma|k[rṛ][sṣ][nṇ]a|vi[sṣ][nṇ]u|[sś]iva|indra|brahm[aā]|s[iī]t[aā]|arjuna|buddha)\b", re.I)),
     (10, re.compile(r"\b(action|act|deed|work|sacrifice|yajna|ritual|worship|battle|war|fight|combat|play|sport|dance|journey|going|coming|birth|death|sleep|dream|eating|drinking|giving|gift|theft|killing|slaughter|protection|reign|marriage|penance|austerity|meditation|yoga|movement|motion|fall|rise|growth|decay|destruction|creation|victory|defeat|service|command|punishment|curse|blessing|study|recitation)\b", re.I)),
-    (12, re.compile(r"\b(health|diseaselessness|dharma|virtue|merit|sin|duty|law|right|justice|truth|fame|glory|honor|prosperity|welfare|happiness|joy|bliss|pleasure|pain|sorrow|grief|fear|anger|love|desire|lust|greed|envy|pride|shame|pity|compassion|patience|courage|strength|power|energy|force|beauty|grace|splendor|result|goal|purpose|aim|cause|reason|benefit|profit|loss|danger|calamity|misfortune|fortune|luck|fate|destiny|life|liberation|moksha|peace|freedom|friendship|enmity|state|condition|quality|nature)\b", re.I)),
+    (12, re.compile(r"\b(health|diseaselessness|dharma|virtue|merit|sin|duty|law|right|justice|truth|fame|glory|honor|prosperity|welfare|happiness|joy|bliss|pleasure|pain|sorrow|grief|fear|anger|love|desire|lust|greed|envy|pride|shame|pity|compassion|patience|courage|strength|power|energy|force|beauty|grace|splendor|result|goal|purpose|aim|cause|reason|benefit|profit|loss|danger|calamity|misfortune|fortune|luck|fate|destiny|life|liberation|moksha|peace|freedom|friendship|enmity|state|condition|quality|nature|contentment|humility|hunger|charity|mercy)\b", re.I)),
     (13, re.compile(r"\b(one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand|million|number|measure|weight|half|quarter|pair|couple|dozen|count|quantity|first|second|third|fourth|fifth|double|triple)\b", re.I)),
 ]
 
@@ -87,12 +87,16 @@ CANONICAL_PRIMARY_OVERRIDES: Dict[str, List[int]] = {
     "manda": [9], "SIGra": [9], "maDura": [9], "druta": [9], "sPuTa": [9], "tIvra": [9], "mfdula": [9], "mfdu": [9],
     "satata": [9], "nitya": [9], "kzipra": [9], "sUkzma": [9], "gAQa": [9], "spazwa": [9], "dIrGa": [9], "sTira": [9],
     "nirantara": [9], "laGu": [9], "gamBIra": [9], "suKa": [9, 12], "duHKa": [12, 9], "sADu": [9, 0], "vispazwa": [9],
-    "cAru": [9], "cira": [9, 6], "nIla": [9], "rakta": [9], "Sveta": [9], "pIta": [9], "harita": [9], "kfzRa": [9, 0],
-    "mahat": [9], "uttama": [9], "SrezWa": [9], "nUtana": [9], "pakva": [9], "SItala": [9], "uzRa": [9], "ramya": [9],
+    "cAru": [9], "cira": [9, 6], "nIla": [9], "rakta": [9], "Sveta": [9], "Sukla": [9], "pIta": [9], "harita": [9], "kfzRa": [9, 0],
+    "mahat": [9], "uttama": [9], "SrezWa": [9], "varizWa": [9], "pramuKa": [9], "aDama": [9], "parama": [9],
+    "pavitratama": [9], "unnatatama": [9], "priya": [9], "uttara": [9, 11],
+    "nUtana": [9], "navIna": [9], "pakva": [9], "SItala": [9], "uzRa": [9], "ramya": [9],
     "pavitra": [9], "divya": [9], "SuBra": [9], "sundara": [9], "DArmika": [9], "prAjYa": [9], "vidvas": [9, 0],
     "balavat": [9], "dayAlu": [9], "tIkzRa": [9], "sTUla": [9], "DIra": [9], "SAnta": [9], "krUra": [9], "prabala": [9],
-    "kuSala": [9], "vfdDa": [9, 0], "taruRa": [9, 0],
+    "kuSala": [9], "nipuRa": [9], "yogya": [9], "vfdDa": [9, 0], "taruRa": [9, 0], "mUrKa": [9, 0],
     "SUra": [9, 0], "vIra": [9, 0],
+    # v7.1 Upgrade 1: Panini 2.3.20 angavikara quality adjectives (strictly O10!)
+    "kARa": [9], "KaYja": [9], "baDira": [9], "mUka": [9], "anDa": [9], "kubja": [9], "paNgu": [9],
     # Additional primary-sense manner adverbs & physical adjectives (O10_QUALITY_GUNA, NEVER O1!)
     "tvarita": [9], "vilambita": [9], "komala": [9], "lalita": [9], "sOmya": [9], "acira": [9],
     "caYcala": [9], "vegin": [9], "capala": [9], "tarala": [9], "nirmala": [9], "avicala": [9],
@@ -100,26 +104,49 @@ CANONICAL_PRIMARY_OVERRIDES: Dict[str, List[int]] = {
     "udAra": [9], "alpa": [9], "bfhat": [9], "prasanna": [9], "nIca": [9], "ucca": [9],
     "samAna": [9], "vizaRa": [9], "hrasva": [9], "kfSa": [9], "nava": [9], "purARa": [9],
     "SIta": [9], "SudDa": [9], "malina": [9], "vimala": [9], "rucira": [9], "Sobhana": [9],
-    "pAvana": [9], "puRya": [9, 12], "kAnta": [9], "Bavya": [9], "ucita": [9], "pARqu": [9],
+    "pAvana": [9], "puRya": [12, 9], "pApa": [12, 9], "kAnta": [9], "Bavya": [9], "ucita": [9], "pARqu": [9],
     "gaura": [9], "SyAma": [9], "kapila": [9], "lohita": [9], "aruRa": [9], "DUsara": [9],
     "citra": [9], "viSAla": [9], "vipula": [9], "pfTu": [9], "tanu": [9], "karkaSa": [9],
     "SlakzRa": [9], "snigDa": [9], "rUkza": [9], "Ardra": [9], "Suzka": [9], "svAdu": [9],
     "tikta": [9], "katu": [9], "amla": [9], "lavaRa": [9, 8], "kazAya": [9], "suganDi": [9],
-    "surabhi": [9], "aprOQa": [9], "kuraRwa": [9],
-    "rAjan": [0], "nfpa": [0], "nfpati": [0], "rAma": [0], "sItA": [0], "rAvaRa": [0], "daSaraTa": [0],
-    "muni": [0], "fzi": [0], "guru": [0, 9], "AcArya": [0], "Sizya": [0], "CAtra": [0], "bAla": [0], "kanyA": [0],
-    "brAhmaRa": [0], "kzatriya": [0], "sEnika": [0], "kavi": [0], "gAyaka": [0], "paTika": [0], "dUta": [0],
-    "deva": [0], "devI": [0], "hari": [0], "jana": [0], "nara": [0], "puruza": [0], "strI": [0], "mAtf": [0], "pitf": [0], "putra": [0],
+    "surabhi": [9], "aprOQa": [9], "kuraRwa": [9], "SuBa": [9], "aSuBa": [9], "hita": [9, 12], "ahita": [9, 12],
+    "krudDa": [9], "prIta": [9], "suKita": [9], "duHKita": [9],
+    # Core Humans (O1_HUMAN_DEVA) including v7.1 Upgrade 1 additions
+    "rAjan": [0], "nfpa": [0], "nfpati": [0], "mahArAja": [0], "rAma": [0], "sItA": [0], "rAvaRa": [0], "daSaraTa": [0],
+    "lakzmaRa": [0], "hanumat": [0], "yuDizWira": [0], "arjuna": [0], "BIma": [0], "karRa": [0], "kAlidAsa": [0],
+    "vAlmIki": [0], "vyAsa": [0], "vAmana": [0], "bali": [0],
+    "muni": [0], "fzi": [0], "guru": [0, 9], "AcArya": [0], "Sizya": [0], "CAtra": [0], "bAla": [0], "bAlaka": [0], "kanyA": [0],
+    "paRqita": [0, 9], "brAhmaRa": [0], "kzatriya": [0], "sEnika": [0], "kavi": [0], "gAyaka": [0], "paTika": [0], "dUta": [0],
+    "deva": [0], "devI": [0], "hari": [0], "Siva": [0], "vizRu": [0], "jana": [0], "nara": [0], "puruza": [0], "strI": [0],
+    "mAtf": [0], "pitf": [0], "putra": [0], "suta": [0], "tanaya": [0], "BrAtf": [0], "janaka": [0],
+    "Bikzuka": [0], "tApasa": [0], "vyADa": [0], "nAvika": [0], "kulAla": [0], "Silpin": [0], "svAmin": [0],
+    "yAcaka": [0], "vEdya": [0], "senApati": [0], "gopa": [0], "mantrin": [0], "Bftya": [0], "Bakta": [0],
+    "Satru": [0], "cora": [0], "atithi": [0],
     # True inanimate substances / foods / artifacts / places / abstracts (NEVER O1!)
     "jala": [8], "vAri": [8], "udaka": [8], "payas": [8], "dugDa": [8], "kzIra": [8], "Gfta": [8], "maDu": [8],
+    "tEla": [8], "modaka": [8], "mAMsa": [8], "odana": [8], "toya": [8], "salila": [8], "pAnIya": [8], "soma": [8],
+    "DUma": [8], "vahni": [8], "agni": [8], "vAyu": [8], "sUrya": [8, 0], "candra": [8, 0], "meGa": [8],
     "Bojana": [8, 10], "anna": [8], "Pala": [2, 8], "puzpa": [2], "patra": [2], "vfkza": [2], "latA": [2],
     "vastra": [4], "bARa": [4], "Sastra": [4], "astra": [4], "pustaka": [4, 11], "granTa": [11, 4], "raTa": [4], "yAna": [4],
-    "ratna": [8], "suvarRa": [8], "Dana": [8, 12], "SilA": [8], "agni": [8], "vAyu": [8], "sUrya": [8, 0], "candra": [8, 0], "meGa": [8],
+    "ratna": [8], "suvarRa": [8], "Dana": [8, 12], "SilA": [8], "mft": [8], "kAzWa": [8], "loha": [8], "rajata": [8], "tAmra": [8],
+    # Places (O6_PLACE_SPACE) including ALL v7.1 Upgrade 1 fixes & additions
     "gfha": [5], "grAma": [5], "nagara": [5], "nagarI": [5], "vana": [5], "ASrama": [5], "giri": [5], "nadI": [5],
-    "sAgara": [5], "saBA": [5], "rAjya": [5, 12], "tIrTa": [5], "kzetra": [5], "udyAna": [5], "gurukula": [5], "loka": [5],
+    "sAgara": [5], "samudra": [5, 8], "gaNgA": [5, 8], "saBA": [5], "rAjya": [5, 12], "tIrTa": [5], "kzetra": [5],
+    "udyAna": [5], "gurukula": [5], "loka": [5], "svarga": [5], "himAlaya": [5],
+    "vidyAlaya": [5], "kASi": [5], "kASI": [5], "vEkuRWa": [5],
+    "ayoDyA": [5], "citrakUwa": [5], "pAWaSAlA": [5], "cikitsAlaya": [5], "raRaraNga": [5], "devAlaya": [5], "kASIpura": [5],
+    "laNkA": [5], "maTurA": [5], "rAjagfha": [5], "prAsAda": [5], "Bavana": [5], "mandira": [5], "raRa": [5, 10],
+    "upavana": [5], "pramadavana": [5], "tapovana": [5], "surAlaya": [5], "tridaSAlaya": [5], "tripura": [5], "mUlanagara": [5],
+    # Knowledge & Speech (O12)
     "SAstra": [11], "veda": [11], "kAvya": [11], "gIta": [11], "vAkya": [11], "vacana": [11], "mantra": [11],
     "vyAkaraRa": [11], "nyAya": [11], "Sloka": [11], "sUtra": [11], "BAzya": [11], "smfti": [11], "Sruti": [11], "vidyA": [11],
-    "Darma": [12], "arTa": [12], "kAma": [12], "mokza": [12], "satya": [12], "yaSas": [12], "putralABa": [12, 10], "kArya": [10, 12],
+    # Abstract / Value / Goal (O13) including ALL v7.1 Upgrade 1 fixes & additions
+    "Darma": [12], "arTa": [12], "kAma": [12], "mokza": [12], "satya": [9, 12], "yaSas": [12],
+    "putralABa": [12, 10], "kArya": [10, 12],
+    "santoza": [12], "vinaya": [12], "kzuDA": [12], "paropakAra": [12], "kfpA": [12], "dayA": [12],
+    "harza": [12], "loBa": [12], "Soka": [12], "moha": [12], "dveza": [12], "pipAsA": [12], "Srama": [12], "dAridrya": [12],
+    "kIrti": [12], "mukti": [12], "siddhi": [12], "vijaya": [12], "lABa": [12], "Apad": [12], "sarvasampad": [12], "sampad": [12],
+    "viGna": [12], "bala": [12], "parAkrama": [12], "Bakti": [12],
     # Strictly reserved O8_PATH_ADHVA (7) & O7_TIME_KALA (6)
     "kroSa": [7, 13], "yojana": [7, 13], "gavyUti": [7, 13],
     "aDvan": [7], "paTin": [7], "mArga": [7], "paTa": [7], "saraRi": [7], "vartman": [7], "rATyA": [7], "vITi": [7],
@@ -129,13 +156,14 @@ CANONICAL_PRIMARY_OVERRIDES: Dict[str, List[int]] = {
     # Core body parts (Amarakosha places these inside manuzyavargaH -> must be O4_BODY_PART, NEVER O1!)
     "hasta": [3], "pAda": [3], "netra": [3], "akzi": [3], "Siras": [3], "muKa": [3], "karRa": [3],
     "nAsikA": [3], "jihvA": [3], "danta": [3], "hfdaya": [3], "bAhu": [3], "aNga": [3], "SarIra": [3],
-    "keSa": [3], "asTi": [3], "deha": [3], "gAtra": [3], "kAya": [3], "tvac": [3], "rakta": [9, 3],
+    "keSa": [3], "jawA": [3], "asTi": [3], "deha": [3], "gAtra": [3], "kAya": [3], "tvac": [3], "rakta": [9, 3],
     "carmman": [3], "jaWG": [3], "jaNGA": [3], "skanDa": [3], "kaRWa": [3], "grIvA": [3], "udaram": [3], "udara": [3],
-    # Core artifacts/tools/vehicles (NEVER O1!)
-    "nO": [4], "Asana": [4], "SayyA": [4], "Kaqga": [4], "Danus": [4], "daRqa": [4],
+    # Core artifacts/tools/vehicles (NEVER O1!) including v7.1 Upgrade 1 additions
+    "nO": [4], "nOkA": [4], "Asana": [4], "siMhAsana": [4], "SayyA": [4], "Kaqga": [4], "Danus": [4], "daRqa": [4],
+    "leKanI": [4], "paraSu": [4], "kuWAra": [4], "rajju": [4], "vIRA": [4], "kuRqala": [4], "hAra": [4], "mudrikA": [4],
     "pAtra": [4], "Gawa": [4], "dIpa": [4], "darpaRa": [4], "cakra": [4],
     # Core plants/places/substances/animals/actions/abstracts
-    "taru": [2], "druma": [2], "SAKA": [2], "mUla": [2], "bIja": [2], "tfRa": [2], "kusuma": [2], "Amra": [2], "candana": [2, 8], "padma": [2], "kamala": [2],
+    "taru": [2], "druma": [2], "SAKA": [2], "mUla": [2], "bIja": [2], "tfRa": [2], "kusuma": [2], "Amra": [2], "candana": [2, 8], "padma": [2], "kamala": [2], "utpala": [2],
     "araRya": [5], "parvata": [5], "pfTivI": [5], "AkASa": [5],
     "viza": [8], "amfta": [8],
     "SfgAla": [1], "SfNgAla": [1], "vAnara": [1], "kAka": [1], "haMsa": [1], "mayUra": [1], "Suka": [1],
@@ -146,6 +174,15 @@ CANONICAL_PRIMARY_OVERRIDES: Dict[str, List[int]] = {
     # Core numbers (O14_NUMBER_MEASURE)
     "eka": [13], "dvi": [13], "tri": [13], "catur": [13], "paYcan": [13], "zaz": [13],
     "saptan": [13], "azwan": [13], "navan": [13], "daSan": [13], "Sata": [13], "sahasra": [13],
+}
+
+# Genuine Uttarapada place-compound suffixes (Panini 2.4.26): compounds ending in these carry O6_PLACE_SPACE (5)
+UTTARAPADA_PLACE_SUFFIXES = ("Alaya", "SAlA", "pura", "purI", "nagara", "nagarI", "tIrTa", "kzetra")
+UTTARAPADA_PLACE_EXCEPTIONS = {"kaNkAlaya", "nUpura", "satIrTa"}
+# Explicit forest/grove -vana compounds (avoids false positives on Lyut -ana stems like jIvana, pAvana, BAvana, pavana!)
+VANA_PLACE_COMPOUNDS = {
+    "upavana", "pramadavana", "tapovana", "maDuvana", "nandanavana", "vfndAvana",
+    "devavana", "rAjavana", "mahAvana", "citravana", "aSokavana", "daRqakavana",
 }
 
 
@@ -244,7 +281,30 @@ def export_ontology(out_path: Path, update_prat_meta: bool = False) -> dict:
             old = [x for x in info["old_onts"] if x not in (6, 7)]
             stem_to_ids[slp1] = [old[0]] if old else [12]
 
-    # Ensure every canonical override is included
+    # v7.1 Upgrade 1: Audit compound place suffixes across all entries so Uttarapada
+    # place compounds (-Alaya, -SAlA, -pura, -purI, -nagara, -nagarI, -tIrTa, -kzetra,
+    # and true -vana forest compounds) consistently carry O6_PLACE_SPACE (5)!
+    uttarapada_o6_fixed = 0
+    for slp1 in list(stem_to_ids.keys()):
+        if slp1 in CANONICAL_PRIMARY_OVERRIDES or slp1 in UTTARAPADA_PLACE_EXCEPTIONS:
+            continue
+        is_place_cpd = (
+            any(slp1.endswith(sf) and len(slp1) > len(sf) + 1 for sf in UTTARAPADA_PLACE_SUFFIXES)
+            or slp1 in VANA_PLACE_COMPOUNDS
+        )
+        if is_place_cpd and 5 not in stem_to_ids[slp1]:
+            stem_to_ids[slp1] = [5]
+            uttarapada_o6_fixed += 1
+    # Also ensure any prat_meta entry with a genuine Uttarapada place suffix is included as O6
+    for slp1 in stem_best:
+        if slp1 in stem_to_ids or slp1 in UTTARAPADA_PLACE_EXCEPTIONS:
+            continue
+        if any(slp1.endswith(sf) and len(slp1) > len(sf) + 1 for sf in UTTARAPADA_PLACE_SUFFIXES) or slp1 in VANA_PLACE_COMPOUNDS:
+            stem_to_ids[slp1] = [5]
+            uttarapada_o6_fixed += 1
+    print(f"  [v7.1 Upgrade 1] Uttarapada place-compound audit normalized {uttarapada_o6_fixed} stems -> O6_PLACE_SPACE", flush=True)
+
+    # Ensure every canonical override is included (highest priority)
     for k, vals in CANONICAL_PRIMARY_OVERRIDES.items():
         stem_to_ids[k] = list(vals)
 
