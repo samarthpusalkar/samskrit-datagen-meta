@@ -1,0 +1,99 @@
+================================================================================
+PANINIGRAPH-70M v6.0 FINAL — DELTA PROMPT (FROM v5.1 / v6.0-rc1 -> v6.0 FINAL)
+================================================================================
+FIRST — EXCELLENT EXECUTION ON v5.1 / v6.0-rc1 (`0177f9f` / `447761ad92`):
+  - Gate G2 (Primary-Sense `amarakosha_ontology.json`, 28,044 stems, max<=2,
+    262/262 = 100.0% PASS) is COMPLETELY SOLVED!
+  - New `v6` backbone (32k frequency-ranked `prat_vocab`, 3-step ONNX-safe
+    2nd-order MFVI, 11-way Nested Samasa CKY, Web-INT8 shrunk -38 MB) is live
+    and already deployed in `/vakya/`!
+  - Samasa leaped massively: `test` 74.28% -> 78.23% (+3.95%), `ood_shloka`
+    60.30% -> 65.28% (+4.98%), `ood_shastra` 63.71% -> 69.47% (+5.76%)!
+  - `ood_shastra` LAS hit all-time high `56.73%` (+1.35%), `test` LAS `78.84%`
+    (`worst C2 = 70.00%`), `error_tracer` `79.17%` (+0.89%), `disjoint_vocab`
+    `96.74%` Canon / `96.19%` Scrambled (`-0.55%` drop), `0.00%` INV viol!
+  - All 4 v5.0 regressions (Dvikarmaka 1.4.51, Hyperbaton V1/V2, Tumun V1
+    Karta, AMB-38 manner-adverb vs adjective) are 100% FIXED!
+
+THIS DELTA PROMPT TARGETS ONLY THE REMAINING OPEN GATES FOR `v6.0` FINAL
+(KEEP ALL v5.1 / v6.0-rc1 WINS INTACT — ZERO REGRESSION!):
+
+================================================================================
+DELTA 1 [G4 & G5 — HIGHEST PRIORITY]: BREAK OOD SHLOKA & SHASTRA (~56% -> >=72-74%)
+================================================================================
+Current v6.0-rc1 INT8 LAS:
+  - `ood_shloka`:  55.57% INT8 (56.31% FP32 — note -0.74% INT8 drift > 0.50% gate!)
+  - `ood_shastra`: 56.73% INT8 (56.59% FP32)
+  - Target:        `ood_shloka >= 74.0%`, `ood_shastra >= 72.0%`, `|ΔINT8| <= 0.50%`
+
+Why OOD Samasa jumped +5.4% while OOD LAS only moved +0.7%:
+  - DCS v6.2 + Compound MLM gave the encoder strong lexical & compound features,
+    but supervised Karaka-edge training STILL lacked enough real gold Kavya
+    verse & Shastra/Bhashya dependency trees!
+
+Required Action:
+  1. Ingest / construct >= 8,000 non-held-out **KAVYA_VERSE** gold trees and
+     >= 5,000 non-held-out **SHASTRA_BHASHYA** gold trees (STRICTLY `0/27`
+     held-out OOD works excluded, verified by Vidyut + `INV-01..24`, NO weak
+     checkpoint self-distillation!).
+  2. Focus Kavya gold trees on: long-distance Hyperbaton, dropped copulas,
+     poetic V6/V7 inversions, multi-clause Sati-Saptami, and Bahuvrihi/
+     Karmadhāraya compounds acting as V1/V2 modifiers.
+  3. Focus Shastra/Bhashya gold trees on: `iti`-embedded clauses, `yat...tat`
+     correlatives, V3/V5 `HETU`, V6/V7 `NIRDHARANA`, nominalized `lyut/ktin`
+     chains, and 16-55 token sentences (`MAX_TOKS=64`).
+  4. Fix the `-0.74%` INT8 quantization drift on `ood_shloka` (`56.31% ->
+     55.57%`) so EVERY split satisfies `G10` (`|ΔINT8 LAS| <= 0.50%`) — e.g.
+     exclude sensitive MFVI / biaffine attention projection layers from INT8
+     weight quantization if they drive the Shloka drift while keeping Main
+     INT8 <= 90 MB.
+
+================================================================================
+DELTA 2 [G6 — HIGH PRIORITY]: RECOVER & LIFT `scrambled_multikriya_stress`
+================================================================================
+Current v6.0-rc1 INT8 LAS:
+  - `scrambled_multikriya_stress`: 50.87% (dipped -2.66% vs v5.0's 53.53%!),
+    `worst C2 = 11.54%`!
+  - Target: `>= 72.0%` INT8 LAS, `worst C2 >= 55%`!
+
+Specific Order-Invariance Edge Cases Still Seen Under Full Scrambling:
+  1. **Passive V3 `KARTA` vs `KARANA` (`AMB-17`) under scrambled word order:**
+     When a passive sentence has BOTH an animate `O1_HUMAN_DEVA` agent in V3
+     AND an inanimate `O5_TOOL_WEAPON_ARTIFACT` instrument in V3 (plus a V7
+     locative), full scrambling occasionally assigns `KARTA` to the tool
+     (`O5`) instead of `KARANA`!
+     -> Enforce strong open-vocab contrastive training + zero-param Paninian
+        tie-break when a passive Tinanta receives TWO V3 `KARTA` edges (no
+        coord particle): keep `KARTA` on the higher-animacy (`O1/O2`) agent
+        and demote the inanimate `O5_TOOL_WEAPON_ARTIFACT` / `O9` to `KARANA`!
+  2. **Split Sati-Saptami (`2.3.37`) + V3 `HETU` (`2.3.23`) under scrambling:**
+     When a V3 abstract cause (`O13_ABSTRACT_VALUE_GOAL` / `O11_ACTION_BHAVA`)
+     sits next to a split Sati-Saptami participle in scrambled order, it can
+     mis-attach to the Sati-Saptami participle as `KARANA` instead of to the
+     main finite verb as `HETU`!
+     -> Add open-vocab scrambled training pairs combining Sati-Saptami + V3
+        `HETU` on the main verb.
+  3. **Curriculum Weighting:** Restore & increase multi-kriya scrambled
+     curriculum weight (2-kriya & 3-kriya sentences with `Tumun`, `Ktva/Lyap`,
+     `Sati-Saptami`, `Visheshana Kridanta`, and passive main verbs) so the
+     Layer-3 Word-Order Linearity Gate achieves near-0% CANON->SCRAM drop on
+     hard multi-kriya stress too!
+
+================================================================================
+DELTA 3 [G3, G7, G8]: LOCKED TEST >= 83%, DISJOINT >= 97.5%, SAMASA >= 82/74%
+================================================================================
+  - `test` INT8 LAS: `78.84% -> >= 83.0%` (`error_tracer >= 83%`)
+  - `disjoint_vocab_eval` (1,500): `96.74% / 96.19% -> >= 97.5%` BOTH Canon & Scram
+  - Samasa Full F1: `test 78.23% -> >= 82.0%`, OOD avg `67.38% -> >= 74.0%`
+  - Preserve **100% unchanged Dual ONNX signatures** (Main: 20 in / 6 out,
+    `MAX_TOKS=64`; Samasa: 9 in / 3 out; Main INT8 <= 90 MB, CPU <= 8 ms).
+  - Preserve `G1 = 0.00%` INV violations & `G2 = 262/262` ontology purity.
+
+================================================================================
+REMOTE PUSH & VERIFICATION CHECKLIST (TAG: `v6.0`)
+================================================================================
+Before reporting `v6.0` Final done, verify ALL 3 remotes are live at tag `v6.0`:
+  1. GitHub `samarthpusalkar/samskrit-datagen-meta` (`origin/main` + tag `v6.0`)
+  2. HF Model `CodeIsAbstract/PaniniGraph-70M` (`main` + tag `v6.0`)
+  3. HF Dataset `CodeIsAbstract/PaniniGraph-Vakya` (`main` + tag `v6.0`)
+================================================================================
