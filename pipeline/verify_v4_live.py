@@ -74,7 +74,21 @@ def build_live_record(engine: PaniniEngine, sid: str, tokens_spec: list, reg: st
         surf = item["surf"]
         cands = item.get("cands")
         if cands is None:
-            cands = engine.get_candidates(surf, max_cands=6)
+            raw_cands = engine.get_candidates(surf, max_cands=16)
+            seen_sig = set()
+            cands = []
+            for c in raw_cands:
+                if c["pada_kind"] == "TINANTA" and c.get("tinanta"):
+                    t = c["tinanta"]
+                    sig = ("TIN", t.get("lakara"), t.get("purusha"), t.get("vacana"), t.get("abhihita_slot"))
+                else:
+                    s = c.get("subanta") or {}
+                    sig = ("SUB", s.get("pada_vibhakti"), s.get("pada_linga"), s.get("pada_vacana"), (s.get("vritti_flags") or {}).get("is_kridanta"))
+                if sig not in seen_sig:
+                    seen_sig.add(sig)
+                    cands.append(c)
+                if len(cands) >= 8:
+                    break
         if not cands:
             # Synthesize canonical morphological fallback when Vidyut Kosha lacks an exact compound/inflected surface
             vib = item.get("vib", 2 if surf.endswith(("am", "im", "In")) else (4 if surf.endswith("Aya") else (3 if surf.endswith(("ena", "eRa")) else 1)))

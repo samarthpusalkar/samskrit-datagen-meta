@@ -139,6 +139,7 @@ KRT_CLASS_MAP = {
     "ktvA": ("KTVA_LYAP", "AVYAYA", True),
     "lyap": ("KTVA_LYAP", "AVYAYA", True),
     "tumu~n": ("TUMUN", "AVYAYA", True),
+    "tumun": ("TUMUN", "AVYAYA", True),
     "tavya": ("KRITYA_TAVYAT_ANIYAR_YAT", "KARMA", True),
     "tavyat": ("KRITYA_TAVYAT_ANIYAR_YAT", "KARMA", True),
     "anIyar": ("KRITYA_TAVYAT_ANIYAR_YAT", "KARMA", True),
@@ -313,7 +314,8 @@ class PaniniEngine:
         if isinstance(entry, vkosha.PadaEntry.Subanta):
             pe = entry.pratipadika_entry
             is_krd = isinstance(pe, vkosha.PratipadikaEntry.Krdanta)
-            is_avy = False
+            pr_obj = getattr(pe, "pratipadika", None)
+            is_avy = bool(getattr(pr_obj, "is_avyaya", False))
             kridanta_spec = None
             if is_krd:
                 de = pe.dhatu_entry
@@ -323,7 +325,14 @@ class PaniniEngine:
                 upas = [clean_slp1(p) for p in (getattr(d, "prefixes", None) or []) if clean_slp1(p)]
                 sanadi = [SANADI_CANON_MAP[repr(s)] for s in (getattr(d, "sanadi", None) or []) if repr(s) in SANADI_CANON_MAP]
                 krt_raw = str(pe.krt).split(".")[-1]
-                k_cls, k_abh, is_live = KRT_CLASS_MAP.get(krt_raw, ("OTHER_KRIT", "KARTA", False))
+                krt_repr = repr(pe.krt).split(".")[-1]
+                krt_clean = krt_raw.replace("~", "")
+                k_cls, k_abh, is_live = (
+                    KRT_CLASS_MAP.get(krt_raw)
+                    or KRT_CLASS_MAP.get(krt_repr)
+                    or KRT_CLASS_MAP.get(krt_clean)
+                    or ("OTHER_KRIT", "KARTA", False)
+                )
                 if k_abh == "AVYAYA":
                     is_avy = True
                 stem_slp = clean_slp1(de.clean_text) or "kft"
@@ -337,14 +346,14 @@ class PaniniEngine:
                     "is_live_kriya": is_live,
                 }
             else:
-                stem_slp = clean_slp1(getattr(pe, "text", "") or getattr(pe, "clean_text", "") or "")
+                stem_slp = clean_slp1(getattr(pe, "text", "") or getattr(pe, "clean_text", "") or getattr(pr_obj, "text", "") or "")
                 if not stem_slp:
                     # Fallback parse from repr
                     m = re.search(r"text='([^']+)'", repr(pe))
                     stem_slp = clean_slp1(m.group(1)) if m else "pada"
 
             pid, pmeta = self.resolve_pratipadika(stem_slp)
-            pada_linga = LINGA_ENUM_TO_CANON.get(repr(entry.linga), "AVY" if is_avy else "M")
+            pada_linga = "AVY" if is_avy else LINGA_ENUM_TO_CANON.get(repr(entry.linga), "M")
             pada_vib = 0 if is_avy else VIBHAKTI_ENUM_TO_INT.get(repr(entry.vibhakti), 1)
             pada_vac = 0 if is_avy else VACANA_ENUM_TO_INT.get(repr(entry.vacana), 1)
             base_linga = "AVY" if is_avy else pmeta["base_linga"]
@@ -410,8 +419,22 @@ class PaniniEngine:
                 raw_entries = list(self.kosha.get(key))
             except Exception:
                 raw_entries = []
+            has_oblique_subanta = any(
+                isinstance(e, vkosha.PadaEntry.Subanta)
+                and not isinstance(e.pratipadika_entry, vkosha.PratipadikaEntry.Krdanta)
+                and not bool(getattr(getattr(e.pratipadika_entry, "pratipadika", None), "is_avyaya", False))
+                and VIBHAKTI_ENUM_TO_INT.get(repr(e.vibhakti), 0) in (2, 3, 4, 5, 6, 7)
+                for e in raw_entries
+            )
             # Prioritize basic Subanta + Tinanta + distinct Krdanta so we get rich ambiguity
             for entry in raw_entries:
+                if (
+                    has_oblique_subanta
+                    and isinstance(entry, vkosha.PadaEntry.Subanta)
+                    and not isinstance(entry.pratipadika_entry, vkosha.PratipadikaEntry.Krdanta)
+                    and bool(getattr(getattr(entry.pratipadika_entry, "pratipadika", None), "is_avyaya", False))
+                ):
+                    continue
                 cand = self._entry_to_candidate(entry, len(cands))
                 if not cand:
                     continue

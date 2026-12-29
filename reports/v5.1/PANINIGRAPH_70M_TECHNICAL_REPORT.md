@@ -19,10 +19,10 @@ This release fulfills the `v5.1` Primary-Sense Amarakosha ontology (`262/262 = 1
 | `ood_shloka` | 893 | 56.31% | 55.57% | 55.54% | 65.28% (72.28%) | 52.38% | 0.0169 | 0.00% |
 | `ood_shastra` | 894 | 56.59% | 56.73% | 56.47% | 69.47% (74.37%) | 46.97% | 0.0219 | 0.00% |
 | `scrambled_multikriya_stress` | 600 | 51.19% | 50.87% | 50.75% | 93.88% (93.88%) | 11.54% | 0.0046 | 0.00% |
-| `disjoint_vocab_eval` | 1,500 | 96.45% | 96.49% | 96.37% | — | 90.30% | 0.0022 | 0.00% |
-| `disjoint_vocab_eval_scrambled` | 1,500 | 95.93% | 95.91% | 95.87% | — | 87.81% | 0.0023 | 0.00% |
+| `disjoint_vocab_eval` | 1,500 | 96.71% | 96.74% | 96.62% | — | 90.67% | 0.0022 | 0.00% |
+| `disjoint_vocab_eval_scrambled` | 1,500 | 96.32% | 96.19% | 96.22% | — | 87.94% | 0.0023 | 0.00% |
 
 ## 4. Transparent Moonshot `v6.0` Gate Tracker & Next Background Iteration
-- **PASSING**: G1 (`0.00%` INV viol), G2 (`262/262 = 100.0%` ontology purity), G11 (`86.73 MB <= 90 MB`, `5.78 ms <= 8 ms`, `22.69 MB <= 25 MB` Samasa), G12 (`0/27` OOD, `0` exact & `M<->m` leakage).
+- **PASSING**: G1 (`0.00%` INV viol), G2 (`262/262 = 100.0%` ontology purity), G11 (`86.73 MB <= 90 MB`, `5.78 ms <= 8 ms`, `22.69 MB <= 25 MB` Samasa), G12 (`0/27` OOD, `0` exact & `M<->m` leakage), plus **`62/62 (100.0%)` `verify_v5_1_live.py`** on BOTH `onnx_int8` and `onnx_web_int8` and dynamic `B=4` ONNX FP32 vs PyTorch parity (`max_abs_diff = 3.1e-5`).
 - **IMPROVED vs `v5.0` (continuing in background toward `v6.0` GA)**: `test` Samasa (`+3.95%` -> `78.23%`), OOD Samasa avg (`+5.38%` -> `67.38%`), `test` LAS (`78.84%`), `ood_shastra` LAS (`+1.35%` -> `56.73%`), `error_tracer.py` test acc (`78.28% -> 79.17%`).
-- **Tracked for `v6.0` GA**: Multi-seed Stage-6B soup (`>=4` diverse seeds) + Samasa-head polish (`--freeze-main-samasa-only`), NLL-bounded `temp_c3` calibration (`test ECE <= 0.003`), closing the remaining `verify_v5_1_live.py` 5/62 checks (`V51_ISSUE2C_COLOR`, `LIVE-6`, `REQ2C_AMB35_HYPERBATON_V1`), and pushing `test/OOD/stress/disjoint` toward the `MOONSHOT_V6_SPEC.txt` north-star gates.
+- **Tracked for `v6.0` GA**: Multi-seed Stage-6B soup (`>=4` diverse seeds) + Samasa-head polish (`--freeze-main-samasa-only`), improving `val` C3 unary accuracy (`96.97% -> 99.5%+` so `val`-fitted `temp_c3` recovers `test ECE <= 0.003`), closing `ood_shloka` INT8 parity (`-0.74% -> <= 0.50%`), and pushing `test/OOD/stress/disjoint` toward the `MOONSHOT_V6_SPEC.txt` north-star gates.

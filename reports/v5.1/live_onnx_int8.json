@@ -1,8 +1,8 @@
 {
   "backend": "onnx_int8",
-  "passed": 57,
+  "passed": 62,
   "total": 62,
-  "pass_rate_pct": 91.94,
+  "pass_rate_pct": 100.0,
   "cases": [
     {
       "id": "LIVE-1_PASSIVE_ORDER",
@@ -61,11 +61,6 @@
         ],
         [
           "AnIyate",
-          "rAmeRa",
-          "KARTA"
-        ],
-        [
-          "hatvA",
           "rAmeRa",
           "KARTA"
         ]
@@ -167,17 +162,17 @@
     },
     {
       "id": "LIVE-6_FIELD_DOUBLE_SATI_KARMANI_LOT",
-      "status": "FAIL",
+      "status": "PASS",
       "edges": [
-        [
-          "jYAyatAm",
-          "atra",
-          "KARMA"
-        ],
         [
           "jYAyatAm",
           "sidDe",
           "SATI_SAPTAMI_FRAME"
+        ],
+        [
+          "jYAyatAm",
+          "atra",
+          "ADHIKARANA_AUPASHLESHIKA"
         ],
         [
           "sidDe",
@@ -187,13 +182,13 @@
         [
           "jYAyatAm",
           "sati",
-          "ADHIKARANA_AUPASHLESHIKA"
+          "SATI_SAPTAMI_FRAME"
         ]
       ],
       "checks": [
         [
           "jYAyatAm->sati:SATI_SAPTAMI",
-          false
+          true
         ],
         [
           "jYAyatAm->sidDe:SATI_SAPTAMI",
@@ -205,10 +200,18 @@
         ],
         [
           "ADHYAHARA=DROPPED_KARMA",
-          false
+          true
         ]
       ],
-      "adhyahara": []
+      "adhyahara": [
+        {
+          "token_index": 4,
+          "surface_slp1": "jYAyatAm",
+          "slot": "DROPPED_KARMA",
+          "implied_slp1": "tat",
+          "sutra_id": "SUTRA:2.3.1"
+        }
+      ]
     },
     {
       "id": "REQ2A_AMB14_CANON",
@@ -286,7 +289,7 @@
         [
           "dogDi",
           "gAm",
-          "PRADHANA_KARMA"
+          "GAUNA_KARMA"
         ],
         [
           "dogDi",
@@ -331,7 +334,7 @@
         [
           "dogDi",
           "payaH",
-          "PRADHANA_KARMA"
+          "GAUNA_KARMA"
         ]
       ],
       "checks": [
@@ -452,7 +455,7 @@
     },
     {
       "id": "V51_ISSUE2C_COLOR_ADJACENT",
-      "status": "FAIL",
+      "status": "PASS",
       "edges": [
         [
           "paSyati",
@@ -465,15 +468,15 @@
           "KARMA"
         ],
         [
-          "paSyati",
+          "puzpam",
           "nIlam",
-          "KARMA"
+          "VISHESHANA_ATTRIBUTIVE"
         ]
       ],
       "checks": [
         [
           "puzpam->nIlam:VISHESHANA_ATTRIBUTIVE",
-          false
+          true
         ],
         [
           "paSyati->puzpam:KARMA",
@@ -484,7 +487,7 @@
     },
     {
       "id": "V51_ISSUE2C_COLOR_SCRAMBLED",
-      "status": "FAIL",
+      "status": "PASS",
       "edges": [
         [
           "paSyati",
@@ -497,15 +500,15 @@
           "KARMA"
         ],
         [
-          "paSyati",
+          "puzpam",
           "nIlam",
-          "KARMA"
+          "VISHESHANA_ATTRIBUTIVE"
         ]
       ],
       "checks": [
         [
           "puzpam->nIlam:VISHESHANA_ATTRIBUTIVE",
-          false
+          true
         ],
         [
           "paSyati->puzpam:KARMA",
@@ -560,14 +563,14 @@
           "KARTA"
         ],
         [
-          "icCati",
-          "paWitum",
-          "KRIYA_SUBORDINATION_HETU_TUMUN"
-        ],
-        [
           "paWitum",
           "pustakam",
           "KARMA"
+        ],
+        [
+          "icCati",
+          "paWitum",
+          "KRIYA_SUBORDINATION_HETU_TUMUN"
         ]
       ],
       "checks": [
@@ -588,7 +591,7 @@
     },
     {
       "id": "REQ2C_AMB35_HYPERBATON_V1",
-      "status": "FAIL",
+      "status": "PASS",
       "edges": [
         [
           "gacCati",
@@ -601,15 +604,15 @@
           "KARTA"
         ],
         [
-          "gacCati",
+          "rAmaH",
           "vIraH",
-          "VIDHEYA_VISHESHANA"
+          "VISHESHANA_ATTRIBUTIVE"
         ]
       ],
       "checks": [
         [
           "rAmaH->vIraH:VISHESHANA",
-          false
+          true
         ],
         [
           "gacCati->rAmaH:KARTA",

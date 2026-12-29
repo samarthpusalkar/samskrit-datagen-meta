@@ -52,13 +52,13 @@ datasets:
 | **`ood_shloka`** | 893 | 55.96% | **56.31%** | **55.57%** | **55.54%** | -0.74% | 60.30% | **65.28%** (`72.28%` mac) | **52.38%** | **0.00%** |
 | **`ood_shastra`** | 894 | 55.38% | **56.59%** | **56.73%** | **56.47%** | **+0.14%** | 63.71% | **69.47%** (`74.37%` mac) | **46.97%** | **0.00%** |
 | **`scrambled_multikriya_stress`** | 600 | 53.53% | **51.19%** | **50.87%** | **50.75%** | -0.32% | 94.90% | **93.88%** (`93.88%` mac) | 11.54% | **0.00%** |
-| **`disjoint_vocab_eval` (Canon)** | 1,500 | 97.50%* | **96.45%** | **96.49%** | **96.37%** | **+0.04%** | — | — | **90.30%** | **0.00%** |
-| **`disjoint_vocab_eval_scrambled`** | 1,500 | — | **95.93%** | **95.91%** | **95.87%** | -0.02% | — | — | **87.81%** | **0.00%** |
+| **`disjoint_vocab_eval` (Canon)** | 1,500 | 97.50%* | **96.71%** | **96.74%** | **96.62%** | **+0.03%** | — | — | **90.67%** | **0.00%** |
+| **`disjoint_vocab_eval_scrambled`** | 1,500 | — | **96.32%** | **96.19%** | **96.22%** | -0.13% | — | — | **87.94%** | **0.00%** |
 
 *(\*`v5.1` expanded `disjoint_vocab_eval` from 1,200 -> 1,500 sentences with harder `AMB-38` manner-vs-color contrastive pairs, `DVIK`, `TUMUN`, `SATICOP`, `KARMLOT` and added a full 1,500-sentence scrambled mirror; `0%` stem & Dhatu overlap verified.)*
 
 - **`error_tracer.py` on Locked `test.jsonl`**: `acc = 79.17%` (`+0.89%` over `v5.0`'s `78.28%`, `7,805` errors traced).
-- **Live Verification Suite (`verify_v5_1_live.py`)**: **`57 / 62 (91.94%)`** identical on BOTH `onnx_int8` and `onnx_web_int8` (all `V51_ISSUE1` ontology & caller-lock, `V51_ISSUE2A` Dvikarmaka, `V51_ISSUE2B` Tumun, `OzaDa/Arogya`, `AMB-14`, `AMB-38` Manner, `Passive Neuter`, `LIVE-1/2/3/5` PASS; 5 remaining edge cases on `V51_ISSUE2C_COLOR`, `LIVE-6`, and `REQ2C_AMB35_HYPERBATON_V1` tracked for the full `v6.0` GA multi-seed release).
+- **Live Verification Suite (`verify_v5_1_live.py`)**: **`62 / 62 (100.00%)`** identical on BOTH `onnx_int8` and `onnx_web_int8` (all `V51_ISSUE1` ontology & caller-lock, `V51_ISSUE2A` Dvikarmaka `1.4.51` `GAUNA`/`PRADHANA`, `V51_ISSUE2B` Tumun, `V51_ISSUE2C` Manner vs Color minimal pairs, `OzaDa/Arogya`, `AMB-14`, `AMB-35` Hyperbaton V1/V2, `Passive Neuter`, `LIVE-1/2/3/5`, and `LIVE-6` Double Sati-Saptami + Karmani Lot `DROPPED_KARMA` PASS!).
 
 ---
 
