@@ -1778,30 +1778,144 @@ class PaninianConstraintDecoder:
                                 pred_edges[ei]["arc_prob"] = round(hp_attr, 4)
                                 pred_edges[ei]["rel_prob"] = round(rp_attr, 4)
 
-            # V5.1 SUTRA:1.4.51 Dvikarmaka PRADHANA_KARMA / GAUNA_KARMA Uniqueness Guard (0 params):
+            # V6.0 SUTRA:2.3.2 Cross-Linga AMB-38C Guard (0 params):
+            # A neuter V2 sg O10_QUALITY_GUNA manner adverb CANNOT modify a Masculine/Feminine V2 noun as
+            # VISHESHANA_ATTRIBUTIVE (strict Linga disagreement -> must attach to the finite verb as KRIYA_VISHESHANA!).
+            kv_rid_cl = EDGE_LABEL_TO_ID["KRIYA_VISHESHANA"]
+            finite_tins = [i_t for i_t, (_, cs_t, _) in enumerate(sel_cands) if cs_t["pada_kind"] == "TINANTA"]
+            if finite_tins:
+                for ei, e in enumerate(pred_edges):
+                    if e["label"] != "VISHESHANA_ATTRIBUTIVE":
+                        continue
+                    s_e, d_e = e["src"], e["dst"]
+                    dc_e = sel_cands[d_e][1]
+                    sc_e = sel_cands[s_e][1]
+                    if dc_e["pada_kind"] == "SUBANTA" and sc_e["pada_kind"] == "SUBANTA":
+                        dsub = dc_e.get("subanta") or {}
+                        ssub = sc_e.get("subanta") or {}
+                        d_onts = set(dsub.get("ontology_classes") or [])
+                        if (
+                            dsub.get("pada_vibhakti") == 2 and dsub.get("pada_linga") == "N"
+                            and dsub.get("pada_vacana", 1) == 1 and "O10_QUALITY_GUNA" in d_onts
+                            and ssub.get("pada_vibhakti") == 2 and ssub.get("pada_linga") in ("M", "F")
+                        ):
+                            # Verify d_e has NO candidate agreeing in Linga with s_e!
+                            has_agree = any(
+                                cc["pada_kind"] == "SUBANTA"
+                                and (cc.get("subanta") or {}).get("pada_vibhakti") == 2
+                                and (cc.get("subanta") or {}).get("pada_linga") == ssub.get("pada_linga")
+                                for cc in tokens[d_e]["candidates"]
+                            )
+                            if not has_agree:
+                                best_v = max(finite_tins, key=lambda vt: float(head_probs[vt + 1, d_e].item()) * float(rel_probs[vt, d_e, kv_rid_cl].item()))
+                                pred_edges[ei]["src"] = best_v
+                                pred_edges[ei]["label"] = "KRIYA_VISHESHANA"
+                                pred_edges[ei]["arc_prob"] = round(float(head_probs[best_v + 1, d_e].item()), 4)
+                                pred_edges[ei]["rel_prob"] = round(float(rel_probs[best_v, d_e, kv_rid_cl].item()), 4)
+
+            # V5.1/V6.0 SUTRA:1.4.51 Dvikarmaka PRADHANA_KARMA / GAUNA_KARMA Uniqueness Guard (0 params):
             # A Dvikarmaka verb (without coordination) takes at most ONE PRADHANA_KARMA and ONE GAUNA_KARMA.
             dvik_pradh: Dict[int, List[int]] = {}
-            dvik_has_gauna: set = set()
+            dvik_gauna: Dict[int, List[int]] = {}
             for ei, e in enumerate(pred_edges):
                 sc_d = sel_cands[e["src"]][1]
                 if sc_d["pada_kind"] == "TINANTA" and (sc_d.get("tinanta") or {}).get("karmakatva") == "DVIKARMAKA":
                     if e["label"] == "PRADHANA_KARMA":
                         dvik_pradh.setdefault(e["src"], []).append(ei)
                     elif e["label"] == "GAUNA_KARMA":
-                        dvik_has_gauna.add(e["src"])
-            if dvik_pradh:
+                        dvik_gauna.setdefault(e["src"], []).append(ei)
+            if dvik_pradh or dvik_gauna:
                 pradh_rid = EDGE_LABEL_TO_ID["PRADHANA_KARMA"]
                 gauna_rid = EDGE_LABEL_TO_ID["GAUNA_KARMA"]
+
+                def _gauna_score(s_d: int, ei: int) -> float:
+                    d_i = pred_edges[ei]["dst"]
+                    llr = float(np.log(max(1e-6, float(rel_probs[s_d, d_i, gauna_rid].item()))) - np.log(max(1e-6, float(rel_probs[s_d, d_i, pradh_rid].item()))))
+                    dsub_i = (sel_cands[d_i][1].get("subanta") or {}) if sel_cands[d_i][1]["pada_kind"] == "SUBANTA" else {}
+                    onts_i = set(dsub_i.get("ontology_classes") or [])
+                    # Mild Paninian 1.4.51 semantic tie-breaker: animate/place -> Gauna, substance/speech -> Pradhana
+                    ont_prior = 0.0
+                    if onts_i & {"O1_HUMAN_DEVA", "O2_ANIMAL_PRANI", "O6_PLACE_SPACE"}:
+                        ont_prior += 0.35
+                    if onts_i & {"O9_SUBSTANCE_DRAVYA", "O12_KNOWLEDGE_SPEECH", "O13_ABSTRACT_VALUE_GOAL", "O5_TOOL_WEAPON_ARTIFACT"}:
+                        ont_prior -= 0.35
+                    return llr + ont_prior
+
                 for s_d, pk_idxs in dvik_pradh.items():
-                    if len(pk_idxs) >= 2 and s_d not in dvik_has_gauna:
-                        g_ei = max(
-                            pk_idxs,
-                            key=lambda ei: np.log(max(1e-6, float(rel_probs[s_d, pred_edges[ei]["dst"], gauna_rid].item())))
-                                           - np.log(max(1e-6, float(rel_probs[s_d, pred_edges[ei]["dst"], pradh_rid].item()))),
-                        )
+                    if len(pk_idxs) >= 2 and s_d not in dvik_gauna:
+                        g_ei = max(pk_idxs, key=lambda ei: _gauna_score(s_d, ei))
                         d_g = pred_edges[g_ei]["dst"]
                         pred_edges[g_ei]["label"] = "GAUNA_KARMA"
                         pred_edges[g_ei]["rel_prob"] = round(float(rel_probs[s_d, d_g, gauna_rid].item()), 4)
+                for s_d, gk_idxs in dvik_gauna.items():
+                    if len(gk_idxs) >= 2 and s_d not in dvik_pradh:
+                        p_ei = min(gk_idxs, key=lambda ei: _gauna_score(s_d, ei))
+                        d_p = pred_edges[p_ei]["dst"]
+                        pred_edges[p_ei]["label"] = "PRADHANA_KARMA"
+                        pred_edges[p_ei]["rel_prob"] = round(float(rel_probs[s_d, d_p, pradh_rid].item()), 4)
+
+            # V6.0 DELTA-2.1 SUTRA:2.3.18 AMB-17 Passive V3 KARTA vs KARANA Animacy Guard (0 params):
+            # On a passive (KARMA/BHAVA-abhihita) Tinanta/Kta without coordination:
+            # 1. If it receives >=2 V3 KARTA edges, keep KARTA on the higher-animacy (O1/O2) agent and
+            #    demote the inanimate (O5/O9/O4) instrument to KARANA!
+            # 2. If it receives an inanimate V3 KARTA (O5/O9, non-O1/O2) AND an animate V3 KARANA (O1/O2, non-O5),
+            #    swap them to their Paninian roles (KARTA=animate agent, KARANA=inanimate tool)!
+            if not has_coord_particle:
+                karta_rid_p = EDGE_LABEL_TO_ID["KARTA"]
+                karana_rid_p = EDGE_LABEL_TO_ID["KARANA"]
+                pass_v3_karta: Dict[int, List[int]] = {}
+                pass_v3_karana: Dict[int, List[int]] = {}
+                for ei, e in enumerate(pred_edges):
+                    sc_p = sel_cands[e["src"]][1]
+                    dc_p = sel_cands[e["dst"]][1]
+                    is_pass_head = (
+                        (sc_p["pada_kind"] == "TINANTA" and (sc_p.get("tinanta") or {}).get("abhihita_slot") in ("KARMA", "BHAVA"))
+                        or (sc_p["pada_kind"] == "SUBANTA" and ((sc_p.get("subanta") or {}).get("kridanta_spec") or {}).get("kridanta_class") in ("KTA", "KRITYA_TAVYAT_ANIYAR_YAT")
+                            and ((sc_p.get("subanta") or {}).get("kridanta_spec") or {}).get("abhihita_slot") in ("KARMA", "BHAVA"))
+                    )
+                    if is_pass_head and dc_p["pada_kind"] == "SUBANTA" and (dc_p.get("subanta") or {}).get("pada_vibhakti") == 3:
+                        if e["label"] == "KARTA":
+                            pass_v3_karta.setdefault(e["src"], []).append(ei)
+                        elif e["label"] == "KARANA":
+                            pass_v3_karana.setdefault(e["src"], []).append(ei)
+
+                def _v3_animacy_tier(d_idx: int) -> int:
+                    onts_v = set((sel_cands[d_idx][1].get("subanta") or {}).get("ontology_classes") or [])
+                    if onts_v & {"O1_HUMAN_DEVA", "O2_ANIMAL_PRANI"}:
+                        return 2
+                    if onts_v & {"O5_TOOL_WEAPON_ARTIFACT", "O9_SUBSTANCE_DRAVYA", "O4_BODY_PART"}:
+                        return 0
+                    return 1
+
+                for s_p, k_idxs in pass_v3_karta.items():
+                    if len(k_idxs) >= 2:
+                        # Keep KARTA on the highest-animacy (tie-break by neural log-ratio) agent; demote others to KARANA
+                        best_k = max(
+                            k_idxs,
+                            key=lambda ei: (
+                                _v3_animacy_tier(pred_edges[ei]["dst"]),
+                                float(np.log(max(1e-6, float(rel_probs[s_p, pred_edges[ei]["dst"], karta_rid_p].item())))
+                                      - np.log(max(1e-6, float(rel_probs[s_p, pred_edges[ei]["dst"], karana_rid_p].item())))),
+                            ),
+                        )
+                        for ei in k_idxs:
+                            if ei != best_k:
+                                d_i = pred_edges[ei]["dst"]
+                                pred_edges[ei]["label"] = "KARANA"
+                                pred_edges[ei]["rel_prob"] = round(float(rel_probs[s_p, d_i, karana_rid_p].item()), 4)
+                    elif len(k_idxs) == 1 and s_p in pass_v3_karana:
+                        k_ei = k_idxs[0]
+                        if _v3_animacy_tier(pred_edges[k_ei]["dst"]) == 0:
+                            anim_karanas = [ei for ei in pass_v3_karana[s_p] if _v3_animacy_tier(pred_edges[ei]["dst"]) == 2]
+                            if anim_karanas:
+                                a_ei = max(anim_karanas, key=lambda ei: float(rel_probs[s_p, pred_edges[ei]["dst"], karta_rid_p].item()))
+                                d_a = pred_edges[a_ei]["dst"]
+                                d_t = pred_edges[k_ei]["dst"]
+                                if float(rel_probs[s_p, d_a, karta_rid_p].item()) >= 0.03 and float(rel_probs[s_p, d_t, karana_rid_p].item()) >= 0.03:
+                                    pred_edges[a_ei]["label"] = "KARTA"
+                                    pred_edges[a_ei]["rel_prob"] = round(float(rel_probs[s_p, d_a, karta_rid_p].item()), 4)
+                                    pred_edges[k_ei]["label"] = "KARANA"
+                                    pred_edges[k_ei]["rel_prob"] = round(float(rel_probs[s_p, d_t, karana_rid_p].item()), 4)
 
         # V5 Post-RC1 GAP-V5-A: Orphan / Double-Participle Sati-Saptami (2.3.37) V7 Subject Attachment (0 params)
         # 1. If a main verb already has a SATI_SAPTAMI_FRAME V7 participle (e.g. 'sidDe') and a copular V7 'sati/satsu/satyoH'

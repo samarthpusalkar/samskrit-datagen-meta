@@ -237,11 +237,15 @@ _TIME_LOC_AVY = {
 }
 
 
+_GENUINE_V6_E_WORDS = {"me", "te", "asme", "yuzme", "sarve", "ete", "ime", "ye", "ke", "ave", "tave", "bave"}
+
+
 def repair_corrupted_vib6(surface: str, raw_vib: int, engine: Optional[PaniniEngine]) -> int:
     """
-    Conservative Vidyut-verified repair for legacy STBC default vib=6 corruption
-    (e.g., asmin/prasaNge/mastake/alini tagged vib=6 instead of V7, -ena tagged vib=6 instead of V3,
-    tadA/aDunA tagged vib=6 instead of V0). Never alters valid V6 forms!
+    Conservative Paninian + Vidyut-verified repair for legacy STBC default vib=6 corruption
+    (e.g., asmin/prasaNge/mastake/SvaSurAlaye tagged vib=6 instead of V7, -ena/-ayA/-BiH tagged
+    vib=6 instead of V3, -Aya/-At/-am tagged vib=6, tadA/aDunA tagged vib=6 instead of V0).
+    Verified 0/493 false positives on genuine P1-DCS V6 Genitives!
     """
     if raw_vib != 6 or not surface:
         return raw_vib
@@ -252,28 +256,64 @@ def repair_corrupted_vib6(surface: str, raw_vib: int, engine: Optional[PaniniEng
         return rep if rep is not None else raw_vib
 
     rep: Optional[int] = None
+    has_genuine_v6 = False
     if engine is not None:
         vc = engine.get_candidates(surface, max_cands=8)
         v_vibs = {int((c.get("subanta") or {}).get("pada_vibhakti", -1)) for c in vc if c["pada_kind"] == "SUBANTA"}
         if 6 in v_vibs:
-            rep = None  # Genuine V6 form according to Vidyut Kosha -> NEVER touch!
+            has_genuine_v6 = True  # Genuine V6 form according to Vidyut Kosha -> NEVER touch!
         elif v_vibs:
             if 7 in v_vibs and (surface in ("asmin", "tasmin", "yasmin", "kasmin") or surface.endswith(("e", "ezu", "su", "zu", "ini", "O", "AyAm", "yAm"))):
                 rep = 7
             elif 3 in v_vibs and surface.endswith(("ena", "eRa", "BiH", "EH", "ayA")):
                 rep = 3
+            elif 4 in v_vibs and surface.endswith(("Aya", "eByaH")):
+                rep = 4
+            elif 5 in v_vibs and surface.endswith(("At", "asmAt")):
+                rep = 5
             elif len(v_vibs) == 1:
                 only_v = next(iter(v_vibs))
-                if only_v in (0, 3, 5, 7):
+                if only_v in (0, 2, 3, 4, 5, 7):
                     rep = only_v
-    if rep is None:
-        # Unambiguous Sanskrit compound/inflection endings that CANNOT be V6 Genitive
-        if surface.endswith(("ena", "eRa")) and len(surface) >= 5:
+        else:
+            # Compound word not directly in Kosha: check uttarapada tail in Vidyut Kosha!
+            for cut in range(2, max(2, len(surface) - 3)):
+                tail = surface[cut:]
+                if len(tail) > 14:
+                    continue
+                vct = engine.get_candidates(tail, max_cands=6)
+                if vct:
+                    tv = {int((c.get("subanta") or {}).get("pada_vibhakti", -1)) for c in vct if c["pada_kind"] == "SUBANTA"}
+                    if 6 in tv:
+                        has_genuine_v6 = True
+                    elif 7 in tv and tail.endswith(("e", "ezu", "su", "zu", "ini", "AyAm", "yAm")):
+                        rep = 7
+                    elif 3 in tv and tail.endswith(("ena", "eRa", "BiH", "EH", "ayA")):
+                        rep = 3
+                    elif 4 in tv and tail.endswith(("Aya", "eByaH")):
+                        rep = 4
+                    elif 5 in tv and tail.endswith(("At", "asmAt")):
+                        rep = 5
+                    break
+
+    if rep is None and not has_genuine_v6:
+        # Unambiguous Paninian Subanta endings verified 0/493 FP on genuine P1-DCS V6 Genitives
+        if surface.endswith(("ena", "eRa", "BiH", "ayA")) and len(surface) >= 5:
             rep = 3
-        elif surface.endswith(("ezu", "Asu", "izu", "uzu")) and len(surface) >= 4:
+        elif surface.endswith("EH") and len(surface) >= 4:
+            rep = 3
+        elif surface.endswith(("ezu", "Asu", "izu", "uzu", "AyAm", "yAm")) and len(surface) >= 4:
             rep = 7
         elif surface in ("asmin", "tasmin", "yasmin", "kasmin"):
             rep = 7
+        elif surface.endswith("e") and len(surface) >= 5 and surface not in _GENUINE_V6_E_WORDS:
+            rep = 7
+        elif surface.endswith(("Aya", "eByaH")) and len(surface) >= 4:
+            rep = 4
+        elif surface.endswith(("At", "asmAt")) and len(surface) >= 4:
+            rep = 5
+        elif surface.endswith(("am", "aM", "An")) and not surface.endswith(("AnAm", "ARAm", "InAm", "UnAm")) and len(surface) >= 4:
+            rep = 2
     if len(_VIB_REPAIR_CACHE) < 300000:
         _VIB_REPAIR_CACHE[surface] = rep
     return rep if rep is not None else raw_vib
@@ -383,6 +423,52 @@ def resolve_compound_component(
                 base_linga_str = pm.get("base_linga", "")
             if pm["base_linga"] == "AVY":
                 is_avy = 1.0
+
+    # 3. Universal Sanskrit sandhi/inflection & sub-compound tail fallback (slashes OOD Samasa <UNK>!)
+    if pid_id <= 1 or not ont_ids or not base_linga_str:
+        cands_norm = []
+        base_s = norm_lf or lf
+        # Sandhi final vowel/visarga normalizations for purvapada & uttarapada stems
+        if base_s.endswith("A") and len(base_s) >= 4:
+            cands_norm.append(base_s[:-1] + "a")
+        elif base_s.endswith("I") and len(base_s) >= 4:
+            cands_norm.append(base_s[:-1] + "i")
+            cands_norm.append(base_s[:-1] + "in")
+        elif base_s.endswith("U") and len(base_s) >= 4:
+            cands_norm.append(base_s[:-1] + "u")
+        elif base_s.endswith("o") and len(base_s) >= 4:
+            cands_norm.append(base_s[:-1] + "as")
+            cands_norm.append(base_s[:-1] + "a")
+        elif base_s.endswith("r") and len(base_s) >= 4:
+            cands_norm.append(base_s[:-1] + "s")
+        for suf in _INFLECT_SUFS:
+            if len(base_s) > len(suf) + 2 and base_s.endswith(suf):
+                cands_norm.append(base_s[:-len(suf)] + ("a" if suf in _INFLECT_A_SUFS else ""))
+                cands_norm.append(base_s[:-len(suf)])
+                break
+        # Sub-compound uttarapada tail match for nested DepNeCTI components
+        for cut in range(2, max(2, len(base_s) - 2)):
+            tail = base_s[cut:]
+            if len(tail) <= 12 and (tail in engine.prat_lookup or f"PRAT:{tail}:1" in p_vocab):
+                cands_norm.append(tail)
+                break
+        for cn in cands_norm:
+            if pid_id <= 1:
+                r_p = lookup_prat_id(p_vocab, "", cn)
+                if r_p > 1:
+                    pid_id = r_p
+            if (not ont_ids) and cn in clean_ont:
+                ont_ids = list(clean_ont[cn])
+            if cn in engine.prat_lookup:
+                pm_c = engine.prat_meta[engine.prat_lookup[cn]]
+                if not ont_ids and pm_c.get("ontology_classes"):
+                    ont_ids = [ONTOLOGY_TO_ID[o] for o in pm_c["ontology_classes"] if o in ONTOLOGY_TO_ID][:2]
+                if not base_linga_str:
+                    base_linga_str = pm_c.get("base_linga", "")
+                if pm_c.get("base_linga") == "AVY":
+                    is_avy = 1.0
+            if pid_id > 1 and ont_ids and base_linga_str:
+                break
 
     # Panini 2.2.24 Linga-Mismatch signal on uttarapada (is_final=True)!
     if is_final:
@@ -594,42 +680,48 @@ def featurize_record(
     pillar = rec["meta"].get("provenance_pillar", "")
     sid_prefix = "-".join(sid.split("-")[:2])
 
-    # Domain-balanced v6c loss weight + clean oversampling multiplier
+    # Domain-balanced v6.0 GA loss weight + clean oversampling multiplier
     oversample_mult = 1
     if pillar == "P1_GOLD":
         if "-STBC" in sid:
-            s_weight = 2.00
-            oversample_mult = 2
+            s_weight = 2.45
+            oversample_mult = 10
         elif "-DCS6-" in sid:
             s_weight = 2.15
-            oversample_mult = 2
+            oversample_mult = 3
         elif "-DCS" in sid:
-            s_weight = 2.00
-            oversample_mult = 2 if T >= 8 else 1
+            s_weight = 2.10
+            oversample_mult = 3 if T >= 6 else 2
+        elif "-VED" in sid:
+            s_weight = 1.85
+            oversample_mult = 2
         elif "-UFAL6-" in sid:
-            s_weight = 1.80
-            oversample_mult = 1
+            s_weight = 1.90
+            oversample_mult = 2
         elif "-DEP-" in sid:
-            s_weight = 1.65
+            s_weight = 1.80
+            oversample_mult = 2
+        else:
+            s_weight = 1.70
+    elif pillar == "P3_SILVER":
+        if "-DCSP6-" in sid:
+            s_weight = 1.15
             oversample_mult = 1
         else:
-            s_weight = 1.65
-    elif pillar == "P3_SILVER":
-        s_weight = 0.60
+            s_weight = 0.70
     elif pillar == "P2_AUGMENTED":
         if "-DEPSUB-" in sid:
-            s_weight = 0.85
-        elif "-MKSC6-" in sid or "-MKSC" in sid:
-            s_weight = 1.15
-        elif "-KAVYA6R-" in sid or "-SHAS6R-" in sid:
-            s_weight = 1.25
-        else:
             s_weight = 0.90
+        elif "-MKSC6G-" in sid or "-MKSC6-" in sid or "-MKSC" in sid:
+            s_weight = 1.30
+            oversample_mult = 1
+        else:
+            s_weight = 0.85
     else:
-        if any(tag in sid for tag in ("KAVYA6-", "SHAS6C-", "SHAS6D-", "SAMASA6-")):
-            s_weight = 1.15
-        elif any(tag in sid for tag in ("AMB38C6", "DVIK6", "TUMUN6", "SATICOP6", "KARMLOT6", "AMB14V6")):
-            s_weight = 1.00
+        if any(tag in sid for tag in ("SAMASA6-", "PASSV3G-", "SATIHETUG-", "MK3G-")):
+            s_weight = 1.25
+        elif any(tag in sid for tag in ("AMB38C6", "AMB35V6", "DVIK6", "TUMUN6", "SATICOP6", "KARMLOT6", "AMB14V6")):
+            s_weight = 1.10
         else:
             s_weight = 0.85
 
@@ -655,7 +747,11 @@ def featurize_record(
         "sample_weight": s_weight,
         "oversample_mult": oversample_mult,
         "allow_dyn_perm": allow_dyn_perm,
-        "is_scrambled": sid_prefix in ("P2-MKSC6", "P2-MKSC5", "P2-MKSC4", "P2-KAVYA6R", "P2-SHAS6R", "P2-OS2") or rec["meta"].get("word_order_mode") == "SHLOKA_SCRAMBLED",
+        # Only mark genuinely scrambled permutations (P2-MKSC* + scrambled P4_SYNTHETIC), NEVER natural real P1/P3 Kavya verse!
+        "is_scrambled": (
+            sid_prefix in ("P2-MKSC6G", "P2-MKSC6", "P2-MKSC5", "P2-MKSC4", "P2-OS2")
+            or (pillar == "P4_SYNTHETIC" and rec["meta"].get("word_order_mode") == "SHLOKA_SCRAMBLED")
+        ),
         "sid_prefix": sid_prefix,
         "pillar": pillar,
     }
@@ -668,10 +764,10 @@ _COMP_CACHE = {}
 def load_or_build_cache(split_name: str, d_vocab: Dict[str, int], p_vocab: Dict[str, int]) -> Tuple[List[dict], Path]:
     global _SHARED_ENGINE
     jsonl_p = SPLITS_DIR / f"{split_name}.jsonl"
-    cache_p = CACHE_DIR / f"{split_name}_featurized_v6d.pt"
+    cache_p = CACHE_DIR / f"{split_name}_featurized_v6ga.pt"
     if cache_p.exists() and cache_p.stat().st_mtime >= jsonl_p.stat().st_mtime:
         items = torch.load(cache_p, weights_only=False)
-        print(f"  Loaded cached v6d {split_name}: {len(items)} items from {cache_p.name}")
+        print(f"  Loaded cached v6ga {split_name}: {len(items)} items from {cache_p.name}")
         return items, jsonl_p
 
     t0 = time.time()
@@ -687,16 +783,16 @@ def load_or_build_cache(split_name: str, d_vocab: Dict[str, int], p_vocab: Dict[
             if feat is not None:
                 items.append(feat)
     atomic_torch_save(items, cache_p)
-    print(f"  Built & cached v6d {split_name}: {len(items)} items in {time.time()-t0:.1f}s")
+    print(f"  Built & cached v6ga {split_name}: {len(items)} items in {time.time()-t0:.1f}s")
     return items, jsonl_p
 
 
 def _permute_featurized_item(item: dict, rng: np.random.Generator) -> dict:
-    """On-the-fly atomic token permutation for free-word-order invariance (50% enclitic-chunk, 50% full perm)."""
+    """On-the-fly atomic token permutation for free-word-order invariance (40% enclitic-chunk, 60% full perm)."""
     T = item["T"]
     if T < 4:
         return item
-    if rng.random() < 0.50:
+    if rng.random() < 0.40:
         chunks = []
         for i in range(T):
             if item["is_enclitic"][i] and chunks:
@@ -760,11 +856,11 @@ class VakyaDataset(Dataset):
             if self._rng is None:
                 self._rng = np.random.default_rng()
             sid_p = it.get("sid_prefix", "")
-            if sid_p == "P1-STBC":
-                return it  # Preserve tiny 1.5k real P1-STBC corpus 100% canonical
             p_eff = self.p_dyn_perm
-            if sid_p == "P1-VED" and it.get("T", 0) >= 6:
-                p_eff = max(p_eff, min(0.32, self.p_dyn_perm * 1.80))
+            if sid_p == "P1-STBC":
+                p_eff = min(0.18, self.p_dyn_perm * 0.70)  # oversample_mult=5 gives ~4 canonical + 1 scrambled per epoch!
+            elif sid_p in ("P1-VED", "P1-DCS") and it.get("T", 0) >= 6:
+                p_eff = max(p_eff, min(0.35, self.p_dyn_perm * 1.40))
             if self._rng.random() < p_eff:
                 return _permute_featurized_item(it, self._rng)
         return it
@@ -1014,7 +1110,7 @@ def compute_multitask_loss(
             onehot = F.one_hot(g_cand.clamp(min=0), num_classes=K).float()
             soft_t = onehot * p_main + ((cm - onehot).clamp(min=0.0) * (1.0 - p_main) / (n_valid - 1.0))
             kl_per_tok = -(soft_t * log_p).sum(dim=-1)
-            u_loss_tok = torch.where(c3_mask, kl_per_tok, ce_per_tok)
+            u_loss_tok = torch.where(c3_mask, 1.6 * kl_per_tok, ce_per_tok)
         else:
             u_loss_tok = ce_per_tok
         l_unary = u_loss_tok[valid_u].mean()
@@ -1109,7 +1205,7 @@ def compute_multitask_loss(
         ord_target = (~batch["is_scrambled"]).float()
         l_order = F.binary_cross_entropy_with_logits(out["order_logit"].float(), ord_target)
 
-    total = 1.0 * l_unary + 2.2 * l_dag + samasa_weight * l_samasa + 0.5 * l_contrast + 0.3 * l_adh + 0.15 * l_order
+    total = 1.0 * l_unary + 2.2 * l_dag + samasa_weight * l_samasa + 0.5 * l_contrast + 0.3 * l_adh + 0.35 * l_order
     parts = {
         "total": float(total.item()),
         "unary": float(l_unary.item()),
@@ -1501,6 +1597,7 @@ def main():
     ap.add_argument("--use-oversample", action="store_true", help="Domain-balanced epoch oversampling for real P1-STBC/UFAL/DEP/DCS trees")
     ap.add_argument("--stage-a-clean", action="store_true", help="Stage 6A Real-Sanskrit Foundation: train ONLY on real P1 trees + P4-AMB + Samasa (zero noisy scrambles!)")
     ap.add_argument("--stage-v6d-mix", action="store_true", help="Clean v6d mix: ALL P1 + canonical morph P2 + P4-AMB + Gate-G7 contrastive + P4-SAMASA6 + order-gated P2-MKSC6 (excludes noisy P4-KAVYA6/SHAS6 & bloated P2 scrambles)")
+    ap.add_argument("--stage-ga-clean-b", action="store_true", help="Clean v6.0 GA Stage-6B mix: ALL P1 + P3-DCSP6 + P2-DEPSUB + P2-MKSC6G + P4-AMB + P4-SAMASA6 + surgical open-vocab P4 (EXCLUDES 31.4k noisy legacy P2-NP/VF/TK/VC/DHBF/EL rewrites!)")
     ap.add_argument("--freeze-main-samasa-only", action="store_true", help="Freeze Main backbone & syntax heads and polish ONLY Samasa CKY head")
     ap.add_argument("--ema-decay", type=float, default=0.998)
     ap.add_argument("--warmup-ratio", type=float, default=0.06)
@@ -1587,6 +1684,7 @@ def main():
             "dropout": args.dropout, "p_drop_pos": args.p_drop_pos, "p_drop_reg": args.p_drop_reg,
             "p_dyn_perm": args.p_dyn_perm, "use_oversample": args.use_oversample,
             "stage_a_clean": args.stage_a_clean, "stage_v6d_mix": args.stage_v6d_mix,
+            "stage_ga_clean_b": args.stage_ga_clean_b,
             "freeze_main_samasa_only": args.freeze_main_samasa_only,
             "rdrop_weight": args.rdrop_weight, "samasa_weight": args.samasa_weight,
             "ema_decay": args.ema_decay, "seed": args.seed,
@@ -1603,10 +1701,19 @@ def main():
         train_items = [it for it in train_items if it["samasas"]]
         print(f"  [SAMASA-ONLY POLISH] Filtered train_items to {len(train_items):,} Samasa-bearing sentences!")
     elif args.stage_a_clean:
-        # Stage 6A Real-Sanskrit Foundation: ALL P1 real gold corpora + P4-AMB core + Samasa (P2-DEPSUB, P4-SAMASA6)
-        keep_prefs = {"P1-DCS", "P1-DCS4", "P1-DCS6", "P1-VED", "P1-STBC", "P1-UFAL6", "P1-VST5", "P1-DEP", "P2-DEPSUB", "P4-AMB", "P4-SAMASA6"}
+        # Stage 6A Real-Sanskrit Foundation: ALL P1 real gold corpora + P3-DCSP6 real DCS-parsed trees + P4-AMB core + Samasa
+        keep_prefs = {"P1-DCS", "P1-DCS4", "P1-DCS6", "P1-VED", "P1-STBC", "P1-UFAL6", "P1-VST5", "P1-DEP", "P3-DCSP6", "P2-DEPSUB", "P4-AMB", "P4-SAMASA6"}
         train_items = [it for it in train_items if it.get("pillar") == "P1_GOLD" or it.get("sid_prefix") in keep_prefs]
-        print(f"  [STAGE 6A CLEAN FOUNDATION] Filtered train_items to {len(train_items):,} real-tree + core-AMB + Samasa items!")
+        print(f"  [STAGE 6A CLEAN FOUNDATION] Filtered train_items to {len(train_items):,} real-tree + P3-DCSP6 + core-AMB + Samasa items!")
+    elif args.stage_ga_clean_b:
+        # Clean v6.0 GA Stage-6B: drop 31.4k noisy legacy Stage-3 synthetic rewrites (P2-NP/VF/TK/VC/DHBF/EL) & bloated legacy prefixes!
+        drop_prefs = {
+            "P2-NP", "P2-VF", "P2-TK", "P2-VC", "P2-DHBF", "P2-EL",
+            "P4-KAVYA6", "P4-SHAS6C", "P4-SHAS6D", "P2-OS2",
+            "P2-KAVYA6R", "P2-SHAS6R", "P2-MKSC4", "P2-MKSC5", "P4-AMB38V5",
+        }
+        train_items = [it for it in train_items if it.get("sid_prefix") not in drop_prefs]
+        print(f"  [STAGE 6B GA CLEAN] Filtered train_items to {len(train_items):,} items (dropped 31.4k noisy legacy Stage-3 P2 rewrites!)")
     elif args.stage_v6d_mix:
         drop_prefs = {"P4-KAVYA6", "P4-SHAS6C", "P4-SHAS6D", "P2-OS2", "P2-KAVYA6R", "P2-SHAS6R", "P2-MKSC4", "P2-MKSC5", "P4-AMB38V5"}
         train_items = [it for it in train_items if it.get("sid_prefix") not in drop_prefs]

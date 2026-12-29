@@ -327,6 +327,23 @@ def run_live(bundle_dir: str, backend: str = "onnx_int8", checkpoint: str = None
              ("gIyate->gItam:KARMA", lambda r, p: _has_edge(p, "gIyate", "gItam", "KARMA")),
              ("gIyate->sItayA:KARTA", lambda r, p: _has_edge(p, "gIyate", "sItayA", "KARTA"))],
         ),
+        # --- V6.0 DELTA-2: Scrambled Passive V3 KARTA vs KARANA + V7 & Split Sati-Saptami + V3 HETU ---
+        (
+            "V6_DELTA2_PASSIVE_V3_SCRAMBLED",
+            [{"surf": "bARena"}, {"surf": "vane"}, {"surf": "hanyate"}, {"surf": "rAmeRa"}, {"surf": "rAvaRaH"}],
+            "KAVYA_VERSE",
+            [("hanyate->rAmeRa:KARTA", lambda r, p: _has_edge(p, "hanyate", "rAmeRa", "KARTA")),
+             ("hanyate->bARena:KARANA", lambda r, p: _has_edge(p, "hanyate", "bARena", "KARANA")),
+             ("hanyate->rAvaRaH:KARMA", lambda r, p: _has_edge(p, "hanyate", "rAvaRaH", "KARMA"))],
+        ),
+        (
+            "V6_DELTA2_SATI_HETU_SCRAMBLED",
+            [{"surf": "sUrye"}, {"surf": "Bayena"}, {"surf": "udite"}, {"surf": "gacCati"}, {"surf": "grAmam"}, {"surf": "bAlaH"}],
+            "KAVYA_VERSE",
+            [("udite->sUrye:KARTA", lambda r, p: _has_edge(p, "udite", "sUrye", "KARTA")),
+             ("gacCati->udite:SATI_SAPTAMI_FRAME", lambda r, p: _has_edge(p, "gacCati", "udite", "SATI_SAPTAMI_FRAME")),
+             ("gacCati->Bayena:HETU", lambda r, p: _has_edge(p, "gacCati", "Bayena", "HETU"))],
+        ),
     ]
 
     results = []

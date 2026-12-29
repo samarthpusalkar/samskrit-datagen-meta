@@ -58,7 +58,7 @@ def build_purified_train_and_audit(out_train_path: Path) -> tuple:
         (9 vs ood_shloka, 12 vs test, 5 vs val) -> 0 M<->m cross-split overlap!
     """
     eval_m_norm = set()
-    for sp in ("val", "test", "ood_shloka", "ood_shastra", "scrambled_multikriya_stress", "disjoint_vocab_eval"):
+    for sp in ("val", "test", "ood_shloka", "ood_shastra", "scrambled_multikriya_stress", "disjoint_vocab_eval", "disjoint_vocab_eval_scrambled"):
         if not (SPLITS_DIR / f"{sp}.jsonl").exists():
             continue
         with open(SPLITS_DIR / f"{sp}.jsonl", "r", encoding="utf-8") as f:
@@ -81,7 +81,7 @@ def build_purified_train_and_audit(out_train_path: Path) -> tuple:
     print(f"  Purified HF train split: removed {removed_ood} NFKD-OOD rows + {removed_m} M<->m eval near-dups", flush=True)
 
     audit = {}
-    for sp in ("train", "val", "test", "ood_shloka", "ood_shastra", "scrambled_multikriya_stress", "disjoint_vocab_eval"):
+    for sp in ("train", "val", "test", "ood_shloka", "ood_shastra", "scrambled_multikriya_stress", "disjoint_vocab_eval", "disjoint_vocab_eval_scrambled"):
         src_p = out_train_path if sp == "train" else (SPLITS_DIR / f"{sp}.jsonl")
         if not src_p.exists():
             continue
@@ -147,7 +147,7 @@ DATASET_CARD_MD = """---
 language:
 - sa
 license: cc-by-4.0
-pretty_name: PaniniGraph-Vakya v5.0 (Sanskrit Neuro-Symbolic Dependency, Morphology, Samasa & Karaka Dataset)
+pretty_name: PaniniGraph-Vakya v6.0 (Sanskrit Neuro-Symbolic Dependency, Morphology, Samasa & Karaka Dataset)
 task_categories:
 - token-classification
 - text-classification
@@ -184,13 +184,15 @@ configs:
     path: data/scrambled_multikriya_stress.jsonl.gz
   - split: disjoint_vocab_eval
     path: data/disjoint_vocab_eval.jsonl.gz
+  - split: disjoint_vocab_eval_scrambled
+    path: data/disjoint_vocab_eval_scrambled.jsonl.gz
 ---
 
-# PaniniGraph-Vakya v5.0 — Paninian Sanskrit Vakya Graph, Morphology, Samasa & Ontology Dataset
+# PaniniGraph-Vakya v6.0 — Paninian Sanskrit Vakya Graph, Morphology, Samasa & Ontology Dataset
 
-**PaniniGraph-Vakya v5.0** is an open, strictly provenance-tracked, Paninian-invariant-verified (`INV-01..INV-24`) dataset of **197,932 Sanskrit sentences (Vakya graphs)** in canonical **SLP1** transliteration, built to train and benchmark neuro-symbolic Sanskrit parsers (including [`CodeIsAbstract/PaniniGraph-70M`](https://huggingface.co/CodeIsAbstract/PaniniGraph-70M)).
+**PaniniGraph-Vakya v6.0** is an open, strictly provenance-tracked, Paninian-invariant-verified (`INV-01..INV-24`) dataset of **197,932 Sanskrit sentences (Vakya graphs)** in canonical **SLP1** transliteration, built to train and benchmark neuro-symbolic Sanskrit parsers (including [`CodeIsAbstract/PaniniGraph-70M`](https://huggingface.co/CodeIsAbstract/PaniniGraph-70M)).
 
-Every single record is aligned to the **Vidyut 0.4.0** Paninian morphological lattice, grounded in the **14-class Amarakosha semantic ontology (`O1..O14`)**, validated against **24 formal Ashtadhyayi invariants (`0.00%` violations)**, and audited for **zero train/eval surface and source-group leakage** across all 6 splits.
+Every single record is aligned to the **Vidyut 0.4.0** Paninian morphological lattice, grounded in the **Primary-Sense 14-class Amarakosha semantic ontology (`O1..O14`, 262/262 Gate G2 PASS, `avg_tags=1.189`, `max_tags=2`)**, validated against **24 formal Ashtadhyayi invariants (`0.00%` violations)**, and audited for **zero train/eval surface, `M<->m`, OOD-work (`0/27`), and source-group leakage** across all 8 splits (5 locked eval splits byte-identical to `v5.x`, plus dual canonical & scrambled `disjoint_vocab_eval` with 0% stem/Dhatu overlap).
 
 ---
 

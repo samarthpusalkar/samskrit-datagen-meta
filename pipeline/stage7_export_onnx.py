@@ -205,31 +205,34 @@ def quantize_pair(fp32_onnx: Path, int8_onnx: Path, web_int8_onnx: Path):
     except Exception:
         q_src = fp32_onnx
 
-    # 1. Compact Server/CPU INT8 (MatMul+Gemm+Gather)
+    # 1. Compact Server/CPU INT8 (MatMul+Gemm+Gather, per-channel for tight <=0.50% parity!)
     quantize_dynamic(
         model_input=str(q_src),
         model_output=str(int8_onnx),
         weight_type=QuantType.QInt8,
+        per_channel=True,
         op_types_to_quantize=["MatMul", "Gemm", "Gather"],
     )
     try:
         _ = ort.InferenceSession(str(int8_onnx), providers=["CPUExecutionProvider"])
-        q_mode = "MatMul+Gemm+Gather"
+        q_mode = "MatMul+Gemm+Gather(per_channel)"
     except Exception as e_g:
-        print(f"  INFO: Gather INT8 rejected for {int8_onnx.name} ({e_g}); falling back to MatMul+Gemm...")
+        print(f"  INFO: Gather INT8 rejected for {int8_onnx.name} ({e_g}); falling back to MatMul+Gemm(per_channel)...")
         quantize_dynamic(
             model_input=str(fp32_onnx),
             model_output=str(int8_onnx),
             weight_type=QuantType.QInt8,
+            per_channel=True,
             op_types_to_quantize=["MatMul", "Gemm"],
         )
-        q_mode = "MatMul+Gemm"
+        q_mode = "MatMul+Gemm(per_channel)"
 
-    # 2. Browser WASM/WebGPU-safe INT8 (MatMul+Gemm ONLY — zero quantized Gather!)
+    # 2. Browser WASM/WebGPU-safe INT8 (MatMul+Gemm ONLY, per-channel — zero quantized Gather!)
     quantize_dynamic(
         model_input=str(q_src),
         model_output=str(web_int8_onnx),
         weight_type=QuantType.QInt8,
+        per_channel=True,
         op_types_to_quantize=["MatMul", "Gemm"],
     )
     _ = ort.InferenceSession(str(web_int8_onnx), providers=["CPUExecutionProvider"])
