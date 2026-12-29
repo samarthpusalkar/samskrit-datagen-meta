@@ -222,9 +222,9 @@ def run_live(bundle_dir: str, backend: str = "onnx_int8", checkpoint: str = None
              {"surf": "dogDi"}],
             "PROSE_KATHA",
             [("dogDi->gopaH:KARTA", lambda r, p: _has_edge(p, "dogDi", "gopaH", "KARTA")),
-             ("dogDi->gAm:GAUNA_or_KARMA", lambda r, p: _has_edge_any_label(p, "dogDi", "gAm", ("GAUNA_KARMA", "KARMA", "PRADHANA_KARMA"))),
+             ("dogDi->gAm:GAUNA_KARMA", lambda r, p: _has_edge(p, "dogDi", "gAm", "GAUNA_KARMA")),
              ("gAm_NOT_2.3.5", lambda r, p: _no_edge_label(p, "gAm", "ATYANTASAMYOGA_KALA_ADHVA")),
-             ("dogDi->payaH:PRADHANA_or_KARMA", lambda r, p: _has_edge_any_label(p, "dogDi", "payaH", ("PRADHANA_KARMA", "KARMA", "GAUNA_KARMA")))],
+             ("dogDi->payaH:PRADHANA_KARMA", lambda r, p: _has_edge(p, "dogDi", "payaH", "PRADHANA_KARMA"))],
         ),
         (
             "V51_ISSUE2A_DVIKARMAKA_SCRAMBLED",
@@ -235,7 +235,8 @@ def run_live(bundle_dir: str, backend: str = "onnx_int8", checkpoint: str = None
             "KAVYA_VERSE",
             [("dogDi->gopaH:KARTA", lambda r, p: _has_edge(p, "dogDi", "gopaH", "KARTA")),
              ("gAm_NOT_2.3.5", lambda r, p: _no_edge_label(p, "gAm", "ATYANTASAMYOGA_KALA_ADHVA")),
-             ("dogDi->gAm:GAUNA_or_KARMA", lambda r, p: _has_edge_any_label(p, "dogDi", "gAm", ("GAUNA_KARMA", "KARMA", "PRADHANA_KARMA")))],
+             ("dogDi->gAm:GAUNA_KARMA", lambda r, p: _has_edge(p, "dogDi", "gAm", "GAUNA_KARMA")),
+             ("dogDi->payaH:PRADHANA_KARMA", lambda r, p: _has_edge(p, "dogDi", "payaH", "PRADHANA_KARMA"))],
         ),
         # --- V5.1 ISSUE 1: OzaDa & Arogya animacy ---
         (

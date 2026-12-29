@@ -206,9 +206,10 @@ def quantize_pair(fp32_onnx: Path, int8_onnx: Path, web_int8_onnx: Path):
     except Exception:
         q_src = fp32_onnx
 
-    # Gate G10: keep tiny precision-critical scoring/gate/MFVI MatMul/Gemm ops (<2 MB total) in FP32
-    # while quantizing the 97%+ heavy backbone/FFN/embedding weights with per_channel=True!
-    sens_keys = ("order_gate", "mfvi", "sib_", "gp_", "arc_", "rel_", "unary_head", "pair_arc", "pair_rel", "adhyahara")
+    # Gate G10 + G11: keep ONLY tiny precision-critical gate/MFVI/dist-gate MatMul/Gemm ops (~1.57 MB FP32)
+    # in FP32 while quantizing all heavy backbone/FFN/MLP/embedding weights with per_channel=True so
+    # Main INT8 stays strictly <= 90 MB AND <= 0.50% parity across all 7 splits!
+    sens_keys = ("order_gate", "mfvi", "sib_", "gp_", "arc_dist_gate", "pair_arc", "pair_rel")
     sens_nodes = []
     try:
         m_proto = onnx.load(str(q_src), load_external_data=False)

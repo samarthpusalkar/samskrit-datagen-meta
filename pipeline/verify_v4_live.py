@@ -75,6 +75,12 @@ def build_live_record(engine: PaniniEngine, sid: str, tokens_spec: list, reg: st
         cands = item.get("cands")
         if cands is None:
             raw_cands = engine.get_candidates(surf, max_cands=16)
+            req_stem = item.get("stem")
+            if req_stem:
+                raw_cands = sorted(
+                    raw_cands,
+                    key=lambda c: (0 if (c.get("subanta") or {}).get("pratipadika_id", "").startswith(f"PRAT:{req_stem}:") else 1),
+                )
             seen_sig = set()
             cands = []
             for c in raw_cands:
@@ -89,6 +95,27 @@ def build_live_record(engine: PaniniEngine, sid: str, tokens_spec: list, reg: st
                     cands.append(c)
                 if len(cands) >= 8:
                     break
+            if req_stem and not any((c.get("subanta") or {}).get("pratipadika_id", "").startswith(f"PRAT:{req_stem}:") for c in cands):
+                vib = item.get("vib", 2 if surf.endswith(("am", "im", "In", "Am")) else (4 if surf.endswith("Aya") else (3 if surf.endswith(("ena", "eRa")) else 1)))
+                lg = item.get("linga", "M")
+                vac = item.get("vac", 3 if surf.endswith("In") else 1)
+                pid, pm = engine.resolve_pratipadika(req_stem)
+                ont = item.get("ont", list(pm.get("ontology_classes", ["O13_ABSTRACT_VALUE_GOAL"])))
+                cands = [{
+                    "candidate_id": f"T{i}-Cstem",
+                    "pada_kind": "SUBANTA",
+                    "subanta": {
+                        "pratipadika_id": pid, "pratipadika_linga": lg, "pada_linga": lg,
+                        "pada_vibhakti": vib, "pada_vacana": vac, "ontology_classes": ont,
+                        "sense_id": "SENSE_1",
+                        "vritti_flags": {
+                            "is_avyaya": False,
+                            "is_kridanta": bool(item.get("is_krd", False)),
+                            "is_taddhitanta": False,
+                            "is_samasta_pada": bool(item.get("compound_split_slp1")),
+                        },
+                    },
+                }] + cands[:7]
         if not cands:
             # Synthesize canonical morphological fallback when Vidyut Kosha lacks an exact compound/inflected surface
             vib = item.get("vib", 2 if surf.endswith(("am", "im", "In")) else (4 if surf.endswith("Aya") else (3 if surf.endswith(("ena", "eRa")) else 1)))

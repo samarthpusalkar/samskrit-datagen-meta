@@ -1318,7 +1318,7 @@ def fit_temperature_scaling(model: PaniniGraph70M, val_loader: DataLoader, devic
         L = torch.cat(logits_list, dim=0)
         Y = torch.cat(targets_list, dim=0)
         best_t, best_obj = 1.0, 1e9
-        grid = np.linspace(0.08, 4.5, 110) if opt_ece else np.linspace(0.4, 4.0, 73)
+        grid = np.geomspace(0.05, 4.5, 220) if opt_ece else np.linspace(0.4, 4.0, 73)
         for t in grid:
             if opt_ece:
                 probs = F.softmax(L / float(t), dim=-1)

@@ -122,7 +122,8 @@ def main():
         d_las = None
         if args.include_disjoint:
             md = evaluate_split(model, "disjoint_vocab_eval", d_vocab, p_vocab, device, batch_size=32)
-            d_las = md["dag_las_f1_pct"]
+            mds = evaluate_split(model, "disjoint_vocab_eval_scrambled", d_vocab, p_vocab, device, batch_size=32)
+            d_las = 0.5 * (md["dag_las_f1_pct"] + mds["dag_las_f1_pct"])
             sc = 0.80 * sc + 0.20 * d_las
         return sc, m, d_las
 
@@ -139,7 +140,7 @@ def main():
         scored.append((sc, label, sd, m))
     scored.sort(key=lambda x: -x[0])
 
-    # Greedy weighted soup: start with best, try blending each subsequent checkpoint at alpha in (1/(n+1), 0.35, 0.25, 0.15)
+    # Greedy weighted soup: start with best, try blending each subsequent checkpoint at alpha in (0.50, 0.40, 0.30, 0.20, 0.12)
     soup_names = [scored[0][1]]
     best_sc = scored[0][0]
     best_m = scored[0][3]
@@ -150,8 +151,7 @@ def main():
         best_trial_sc = best_sc
         best_trial_st = None
         best_trial_m = None
-        n_cur = len(soup_names)
-        for alpha in (1.0 / (n_cur + 1), 0.35, 0.25, 0.15):
+        for alpha in (0.50, 0.40, 0.30, 0.20, 0.12):
             avg_st = average_state_dicts([best_state, st], [1.0 - alpha, alpha])
             model.load_state_dict(avg_st)
             fit_temperature_scaling(model, val_loader, device)

@@ -1853,6 +1853,28 @@ class PaninianConstraintDecoder:
                         d_g = pred_edges[g_ei]["dst"]
                         pred_edges[g_ei]["label"] = "GAUNA_KARMA"
                         pred_edges[g_ei]["rel_prob"] = round(float(rel_probs[s_d, d_g, gauna_rid].item()), 4)
+                    elif len(pk_idxs) == 1 and len(dvik_gauna.get(s_d, [])) == 1:
+                        # Symmetric Paninian 1.4.51 swapped-role guard (e.g. scrambled 'payaH dogDi gAm gopaH'):
+                        # If PRADHANA_KARMA is animate/place (O1/O2/O6, non-substance) AND GAUNA_KARMA is
+                        # substance/speech/abstract/tool (O9/O12/O13/O5, non-animate/place), swap to Paninian roles.
+                        p_ei = pk_idxs[0]
+                        g_ei = dvik_gauna[s_d][0]
+                        d_p = pred_edges[p_ei]["dst"]
+                        d_g = pred_edges[g_ei]["dst"]
+                        ont_p = set((sel_cands[d_p][1].get("subanta") or {}).get("ontology_classes") or []) if sel_cands[d_p][1]["pada_kind"] == "SUBANTA" else set()
+                        ont_g = set((sel_cands[d_g][1].get("subanta") or {}).get("ontology_classes") or []) if sel_cands[d_g][1]["pada_kind"] == "SUBANTA" else set()
+                        GAUNA_ONTS = {"O1_HUMAN_DEVA", "O2_ANIMAL_PRANI", "O6_PLACE_SPACE"}
+                        PRADH_ONTS = {"O9_SUBSTANCE_DRAVYA", "O12_KNOWLEDGE_SPEECH", "O13_ABSTRACT_VALUE_GOAL", "O5_TOOL_WEAPON_ARTIFACT"}
+                        p_is_gauna_type = bool(ont_p & GAUNA_ONTS) and not bool(ont_p & PRADH_ONTS)
+                        g_is_pradh_type = bool(ont_g & PRADH_ONTS) and not bool(ont_g & GAUNA_ONTS)
+                        if p_is_gauna_type and g_is_pradh_type:
+                            p_gauna_on_p = float(rel_probs[s_d, d_p, gauna_rid].item())
+                            p_pradh_on_g = float(rel_probs[s_d, d_g, pradh_rid].item())
+                            if p_gauna_on_p >= 0.03 and p_pradh_on_g >= 0.03:
+                                pred_edges[p_ei]["label"] = "GAUNA_KARMA"
+                                pred_edges[p_ei]["rel_prob"] = round(p_gauna_on_p, 4)
+                                pred_edges[g_ei]["label"] = "PRADHANA_KARMA"
+                                pred_edges[g_ei]["rel_prob"] = round(p_pradh_on_g, 4)
                 for s_d, gk_idxs in dvik_gauna.items():
                     if len(gk_idxs) >= 2 and s_d not in dvik_pradh:
                         p_ei = min(gk_idxs, key=lambda ei: _gauna_score(s_d, ei))
