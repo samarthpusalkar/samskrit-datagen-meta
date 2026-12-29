@@ -116,10 +116,12 @@ def upload_v7_release(api: HfApi, docs_dir: Path, commit_message: str, tags: lis
             if tag in IMMUTABLE_TAGS:
                 raise RuntimeError(f"SAFETY VIOLATION: refusing to modify immutable tag {tag}!")
             try:
-                api.create_tag(repo_id=MODEL_REPO, repo_type="model", tag=tag, tag_message=commit_message)
-                print(f"  Created HF model tag: {tag}", flush=True)
-            except Exception as e:
-                print(f"  Model tag {tag} note: {e}", flush=True)
+                api.delete_tag(repo_id=MODEL_REPO, repo_type="model", tag=tag)
+                print(f"  Replacing existing mutable tag: {tag}", flush=True)
+            except Exception:
+                pass
+            api.create_tag(repo_id=MODEL_REPO, repo_type="model", tag=tag, tag_message=commit_message)
+            print(f"  Created HF model tag: {tag}", flush=True)
 
 
 def upload_v7_dataset_metadata(api: HfApi, commit_message: str, tags: list):

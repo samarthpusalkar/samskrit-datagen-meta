@@ -8,24 +8,24 @@
   },
   "sizes_mb": {
     "fp32_mb": 108.74,
-    "int8_mb": 34.7,
-    "web_int8_mb": 44.91,
+    "int8_mb": 34.98,
+    "web_int8_mb": 44.9,
     "fp16_pt_mb": 54.35
   },
   "perf": {
     "fp32": {
-      "latency_1k_ms": 0.715,
-      "latency_3k_ms": 1.653,
+      "latency_1k_ms": 0.73,
+      "latency_3k_ms": 1.644,
       "onnx_max_perm_diff": 0.0
     },
     "int8": {
-      "latency_1k_ms": 0.552,
-      "latency_3k_ms": 1.091,
+      "latency_1k_ms": 0.568,
+      "latency_3k_ms": 1.179,
       "onnx_max_perm_diff": 0.0
     },
     "web_int8": {
-      "latency_1k_ms": 0.535,
-      "latency_3k_ms": 1.086,
+      "latency_1k_ms": 0.575,
+      "latency_3k_ms": 1.375,
       "onnx_max_perm_diff": 0.0
     }
   },
@@ -38,35 +38,35 @@
       "h3_top1_acc": 67.511
     },
     "int8": {
-      "h1_yog_acc": 72.188,
+      "h1_yog_acc": 71.925,
       "h1_role_acc": 73.127,
-      "h2_att_acc": 78.24,
-      "h2_rel_acc": 77.92,
+      "h2_att_acc": 78.16,
+      "h2_rel_acc": 77.88,
       "h3_top1_acc": 67.8
     },
     "web_int8": {
-      "h1_yog_acc": 72.138,
-      "h1_role_acc": 73.227,
-      "h2_att_acc": 78.08,
-      "h2_rel_acc": 77.92,
-      "h3_top1_acc": 67.8
+      "h1_yog_acc": 71.938,
+      "h1_role_acc": 73.395,
+      "h2_att_acc": 78.16,
+      "h2_rel_acc": 77.96,
+      "h3_top1_acc": 67.511
     },
     "delta_int8": {
-      "h1_yog_acc": 0.201,
+      "h1_yog_acc": -0.062,
       "h1_role_acc": -0.167,
-      "h2_att_acc": 0.04,
-      "h2_rel_acc": -0.04,
+      "h2_att_acc": -0.04,
+      "h2_rel_acc": -0.08,
       "h3_top1_acc": 0.289
     },
     "delta_web_int8": {
-      "h1_yog_acc": 0.151,
-      "h1_role_acc": -0.067,
-      "h2_att_acc": -0.12,
-      "h2_rel_acc": -0.04,
-      "h3_top1_acc": 0.289
+      "h1_yog_acc": -0.049,
+      "h1_role_acc": 0.101,
+      "h2_att_acc": -0.04,
+      "h2_rel_acc": 0.0,
+      "h3_top1_acc": 0.0
     },
     "max_abs_drift_int8_pct": 0.289,
-    "max_abs_drift_web_int8_pct": 0.289
+    "max_abs_drift_web_int8_pct": 0.101
   },
   "gates_check": {
     "V7_1_bitwise_perm_0": true,

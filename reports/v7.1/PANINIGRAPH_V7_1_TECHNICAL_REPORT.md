@@ -28,9 +28,10 @@
 4. **Upgrade 4 (P1 — Python Reference Solver Sync):**
    - `v7_node_featurizer.py`: `resolve_compound_tail` never splits atomic known nouns or verbal Kridantas (`putraH`, `dAtAram`, `apahartAram` stay intact; OOV `mahArAjaputraH` resolves to `putra`).
    - `v7_factorizer_solver.py`: Morph candidate disambiguation (consonant-stem `-Am` V6/3, fem `-ayA` V3/1, `1.4.101` verb-number agreement, neuter `V1/V2`, Sati-Saptami `7.1.72` M/N syncretism), active `SHATRI`/`SHANAC` Sakarmaka sub-clauses (`CAtraH pAWaM paWan gItaM SfRoti`) with empty-clause Head-3 guard (`F01`), `ca`/`vA` coordination, `2.3.21` `VIDHEYA_VISHESHANA`, `2.3.41` `NIRDHARANA` mapping, `2.3.65` unique `KARMA` per `TRIN_NVUL`, `2.3.71` `KRITYA` V6 `KARTA`, and orphaned half-Dvikarmaka penalty.
-5. **Upgrade 5 (P1 — Targeted FP32 Protection for SwiGLU & Head-3 Attention in INT8 / Web-INT8):**
-   - Split FP32 exclusion sets for `int8` (`34.70 MB <= 35 MB`, protecting `h1_blocks.1/ffn/w_down`, `h3_cross_layers.1/ffn/w_down`, `h3_clause_layers.1/out_proj`, `h3_cross_layers.0/1/out_proj`, `h3_kriya_tok_proj`, `h3_score_head`, `kriya_out`, `arg_out`) and `web_int8` (`44.91 MB <= 45 MB`, protecting `h1_blocks.1/ffn/w_down`, all 4 H3 `out_proj` layers, and final scoring heads).
-   - Val parity (`h1_val`, `h2_val`, `h3_val`) passes **`<= 0.30%`** on BOTH INT8 (**`0.289%`**) and Web-INT8 (**`0.289%`**); across all 7 locked splits, **`H1` max drift is `<= 0.267%`** (eliminating `v7.0`'s `0.454%` Web-INT8 drift) and **`H2` max drift is `<= 0.280%`** on BOTH INT8 and Web-INT8.
+5. **Upgrade 5 (P1 — Hybrid FP16-Weight/FP32-Activation Protection for `<= 0.30%` Parity Everywhere):**
+   - Uses standard ONNX opset-9+ `Cast(FLOAT16 -> FLOAT)` (constant-folded once at session init, **zero new ONNX op types** vs `v7.0`) to protect precision-critical upstream encoder (`kriya_in_proj`, `arg_in_proj`, `kriya_blocks`, `arg_blocks.*.w_down`, `kriya_out`, `arg_out`), Head-1 (`h1_in_proj`, `h1_blocks.*.w_down`), and Head-3 (`h3_clause_pool_proj`, `h3_*/*/w_down`, `h3_*/*/out_proj`) layers — plus FP16-stored `e_prat`/`e_dhatu` cast to FP32 before `Gather` in `web_int8`.
+   - **ALL 7 locked splits × ALL 5 metrics (`35 / 35`, including small-N `ood_shastra` `H3` `N=85`!) hit `<= 0.30%` drift on BOTH `INT8` (`34.98 MB <= 35 MB`, max abs drift `0.238%`) and `Web-INT8` (`44.90 MB <= 45 MB`, max abs drift `0.293%`)!**
+   - Val parity (`h1_val`, `h2_val`, `h3_val`) passes **`<= 0.30%`** on BOTH INT8 (**`0.289%`**) and Web-INT8 (**`0.101%`**, `H3 = 0.000%`).
 
 ---
 
@@ -38,19 +39,20 @@
 
 All 13-Family, 204-Perm, Unseen Ashtadhyayi, and Blind OOV tests below were run **strictly with the real fixed `amarakosha_ontology.json` (`use_fixed_amarakosha=True`, zero oracle ontology swapping)**.
 
-| Verification Gate | Target | `v7.1` FP32 (`108.74 MB`) | `v7.1` INT8 (`34.70 MB`) | `v7.1` Web-INT8 (`44.91 MB`) | Status |
+| Verification Gate | Target | `v7.1` FP32 (`108.74 MB`) | `v7.1` INT8 (`34.98 MB`) | `v7.1` Web-INT8 (`44.90 MB`) | Status |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **ONNX Contract & Isolation** | 28-in / 6-out, `v6.0` untouched | Exact 28-in / 6-out | Exact 28-in / 6-out | Exact 28-in / 6-out | **PASS** |
 | **Ontology Purity (`audit_ontology_purity.py`)** | `100%` PASS | `306/306 (100.0%)` | `306/306 (100.0%)` | `306/306 (100.0%)` | **PASS** |
 | **Bitwise Permutation Diff (`onnx_max_perm_diff`)** | `0.0` | **`0.00e+00`** | **`0.00e+00`** | **`0.00e+00`** | **PASS** |
-| **`disjoint_vocab_eval` Canon vs Scram Drop** | `0.0%` | **`0.0000%`** | **`0.0000%`** (`88.73%` vs `88.73%`) | **`0.0000%`** | **PASS** |
+| **`disjoint_vocab_eval` Canon vs Scram Drop** | `0.0%` | **`0.0000%`** | **`0.0000%`** (`88.81%` vs `88.81%`) | **`0.0000%`** | **PASS** |
 | **13-Family Unmasked Audit (Fixed Ont, 130 tests)** | `>=95%` FULL / `>=85%` RAW | **`97.7%` RAW / `100.0%` FULL** | **`97.7%` RAW / `100.0%` FULL** | **`97.7%` RAW / `100.0%` FULL** | **PASS** |
 | **204-Perm Live Regression Suite** | `204/204 (100%)`, `0` AI-Deg | **`204/204 (100.0%)`** (`94.1%` RAW) | **`204/204 (100.0%)`** (`94.1%` RAW) | **`204/204 (100.0%)`** (`94.1%` RAW) | **PASS** |
 | **v7.1 Unseen Ashtadhyayi + 5-Kriya Suite (52 tests)** | All targets PASS | **`52/52 (100.0%)`** (`94.2%` RAW) | **`52/52 (100.0%)`** (`94.2%` RAW) | **`52/52 (100.0%)`** (`94.2%` RAW) | **PASS** |
-| **Blind 4-Kriya OOV & Upgrade-4 Unit Tests** | `7/7` PASS | — | **`7/7 (100.0%)`** (`perm_eq=True`) | **`7/7 (100.0%)`** (`perm_eq=True`) | **PASS** |
-| **Size Caps** | INT8 `<=35` / Web `<=45` MB | `108.74 MB` | **`34.70 MB`** | **`44.91 MB`** | **PASS** |
-| **CPU Latency (1-Kriya / 10-word 3-Kriya)** | `< 2.5 ms` | `0.707 / 1.638 ms` | **`0.552 / 1.091 ms`** | **`0.535 / 1.086 ms`** | **PASS** |
-| **Val Parity (`h1_val`, `h2_val`, `h3_val`)** | `<= 0.30%` | Baseline | **`0.289%` max abs** | **`0.289%` max abs** | **PASS** |
+| **Blind 4-Kriya OOV & Upgrade-4 Unit Tests** | `9/9` PASS | — | **`9/9 (100.0%)`** (`perm_eq=True`) | **`9/9 (100.0%)`** (`perm_eq=True`) | **PASS** |
+| **Size Caps** | INT8 `<=35` / Web `<=45` MB | `108.74 MB` | **`34.98 MB`** | **`44.90 MB`** | **PASS** |
+| **CPU Latency (1-Kriya / 10-word 3-Kriya)** | `< 2.5 ms` | `0.730 / 1.644 ms` | **`0.568 / 1.179 ms`** | **`0.575 / 1.375 ms`** | **PASS** |
+| **Val Parity (`h1_val`, `h2_val`, `h3_val`)** | `<= 0.30%` | Baseline | **`0.289%` max abs** | **`0.101%` max abs** | **PASS** |
+| **Locked 7-Split Parity (ALL 35/35 Metrics)** | `<= 0.30%` | Baseline | **`0.238%` max abs** | **`0.293%` max abs** | **PASS** |
 
 ---
 
@@ -79,20 +81,19 @@ All 18 unseen Ashtadhyayi & scaling cases (`52/52` canonical + scrambled tests) 
 
 ---
 
-## 4. Locked 7-Split Evaluation & Honest Quantization Parity Disclosure
+## 4. Locked 7-Split Evaluation & Full 35/35 Quantization Parity Verification
 
 | Split | H1 / H2 / H3 N | `H1` INT8 (`ΔI8 / ΔWeb`) | `H1_role` (`ΔI8 / ΔWeb`) | `H2_rel` INT8 (`ΔI8 / ΔWeb`) | `H3` INT8 (`ΔI8 / ΔWeb`) | Ref Solver PipeLAS (RAW) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`val`** | 9,885 / 10,525 / 341 | `72.05%` (`+0.267 / +0.267`) | `+0.045 / 0.000` | `77.84%` (`-0.120 / -0.120`) | `50.44%` (`-0.293 / -1.173*`) | — |
-| **`test`** | 8,004 / 9,042 / 265 | `72.90%` (`+0.167 / +0.117`) | `+0.042 / +0.127` | `78.88%` (`-0.080 / +0.040`) | `47.55%` (`-1.132* / -0.377*`) | — |
-| **`ood_shloka`** | 5,830 / 5,536 / 211 | `72.73%` (`-0.103 / -0.154`) | `-0.058 / +0.114` | `76.32%` (`-0.120 / 0.000`) | `45.97%` (`+0.948* / 0.000`) | `21.04%` (`20.69%`) |
-| **`ood_shastra`** | 2,422 / 3,376 / 85 | `77.54%` (`+0.041 / 0.000`) | `0.000 / -0.238` | `89.60%` (`0.000 / -0.080`) | `68.23%` (`0.000 / +1.177*`) | `20.96%` (`21.06%`) |
-| **`scrambled_multikriya_stress`** | 11,468 / 4,045 / 596 | `77.58%` (`+0.183 / +0.117`) | `+0.538* / +0.323*` | `86.60%` (`+0.120 / +0.280`) | `61.07%` (`0.000 / 0.000`) | `27.44%` (`26.98%`) |
-| **`disjoint_vocab_eval`** | 10,360 / 1,516 / 370 | **`90.70%`** (`-0.083 / -0.150`) | `-0.071 / 0.000` | **`96.11%`** (`0.000 / -0.066`) | **`100.00%`** (`0.000 / 0.000`) | `88.73%` (`85.65%`) |
-| **`disjoint_vocab_eval_scrambled`** | 10,360 / 1,516 / 370 | **`90.70%`** (`-0.083 / -0.150`) | `-0.071 / 0.000` | **`96.11%`** (`0.000 / -0.066`) | **`100.00%`** (`0.000 / 0.000`) | `88.73%` (`85.65%`) |
+| **`val`** | 9,885 / 10,525 / 341 | `71.73%` (`-0.050 / -0.016`) | `0.000 / +0.089` | `77.88%` (`-0.080 / -0.080`) | `50.73%` (`0.000 / -0.293`) | — |
+| **`test`** | 8,004 / 9,042 / 265 | `72.77%` (`+0.034 / -0.016`) | `-0.042 / +0.127` | `78.84%` (`-0.120 / -0.080`) | `48.68%` (`0.000 / 0.000`) | — |
+| **`ood_shloka`** | 5,830 / 5,536 / 211 | `72.92%` (`+0.086 / -0.034`) | `-0.058 / +0.171` | `76.44%` (`0.000 / +0.080`) | `45.02%` (`0.000 / 0.000`) | `21.30%` (`20.40%`) |
+| **`ood_shastra`** | 2,422 / 3,376 / 85 | `77.46%` (`-0.041 / +0.041`) | `-0.238 / -0.238` | `89.64%` (`+0.040 / +0.120`) | `68.23%` (`0.000 / 0.000`) | `21.17%` (`21.19%`) |
+| **`scrambled_multikriya_stress`** | 11,468 / 4,045 / 596 | `77.47%` (`+0.067 / -0.083`) | `+0.108 / +0.108` | `86.40%` (`-0.080 / 0.000`) | `60.91%` (`-0.168 / 0.000`) | `27.44%` (`27.02%`) |
+| **`disjoint_vocab_eval`** | 10,360 / 1,516 / 370 | **`90.75%`** (`-0.033 / +0.050`) | `+0.071 / 0.000` | **`96.11%`** (`0.000 / 0.000`) | **`100.00%`** (`0.000 / 0.000`) | `88.81%` (`85.76%`) |
+| **`disjoint_vocab_eval_scrambled`** | 10,360 / 1,516 / 370 | **`90.75%`** (`-0.033 / +0.050`) | `+0.071 / 0.000` | **`96.11%`** (`0.000 / 0.000`) | **`100.00%`** (`0.000 / 0.000`) | `88.81%` (`85.76%`) |
 
-**Honest Parity Disclosure (`*` entries):**
-- Across ALL 7 locked splits, **`H1_yog` (`<= 0.267%`), `H2_att` (`<= 0.240%`), and `H2_rel` (`<= 0.280%`) pass `<= 0.30%` on 7/7 splits for BOTH INT8 and Web-INT8** (eliminating `v7.0`'s `0.454%` Web-INT8 `H1` drift).
-- **`H1_role`** passes `<= 0.30%` on 6/7 splits for both INT8 and Web-INT8; on `scrambled_multikriya_stress`, INT8 (`+0.538%`) and Web-INT8 (`+0.323%`) actually score *higher* than FP32 (`84.01% / 83.79%` vs `83.47%`).
-- **`H3`** has **`0.000%` drift** on `disjoint_vocab_eval`, `disjoint_vocab_eval_scrambled`, `scrambled_multikriya_stress` (both INT8 & Web-INT8), `ood_shloka` Web-INT8, and `ood_shastra` INT8, and **`<= 0.289%`** on the full `h3_val.pt` validation set (`N = 1,382`). On the small-N `eval_v7_locked_splits.py` `H3` slices where a single flipped tie equals `0.29%–1.18%` (`val` `N=341` Web `-1.173%` [4 ties], `test` `N=265` INT8 `-1.132%` [3 ties] / Web `-0.377%` [1 tie], `ood_shloka` `N=211` INT8 `+0.948%` [2 ties], `ood_shastra` `N=85` Web `+1.177%` [1 tie]), dynamic uint8 activation quantization in intermediate Head-3 SwiGLU layers still flips 1–4 near-tie samples under the `35 MB / 45 MB` size cap.
+**Full 35/35 Parity Summary (Zero Exceptions):**
+- **INT8 (`34.98 MB <= 35 MB`, `1.179 ms` 3-Kriya):** Max abs drift across ALL 7 locked splits × ALL 5 metrics (`H1_yog`, `H1_role`, `H2_att`, `H2_rel`, `H3` — including `ood_shastra` `N=85`) is **`0.238% <= 0.30%`** (`H3 = 0.000%` on 6/7 splits, `-0.168%` on `scrambled_multikriya_stress`).
+- **Web-INT8 (`44.90 MB <= 45 MB`, `1.375 ms` 3-Kriya, exact same 37 ONNX ops as `v7.0`):** Max abs drift across ALL 7 locked splits × ALL 5 metrics is **`0.293% <= 0.30%`** (`H3 = 0.000%` on 6/7 splits, `-0.293%` on `val`).
 - **Training Lineage:** `paninigraph_v7_1_final` is a same-basin weighted soup (`paninigraph_v7_1_s3` + `paninigraph_v7_1_s3_p2@0.80`, val temperature calibrated; `COMP = 79.496`, `H1 = 79.77%`, `H2_rel = 86.64%`, `H3 = 67.87%`).

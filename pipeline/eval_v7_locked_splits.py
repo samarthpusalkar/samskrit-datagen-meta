@@ -135,10 +135,8 @@ def main():
 
         d_i8 = {k: round(m_i8[k] - m_fp32[k], 3) for k in m_fp32}
         d_web = {k: round(m_web[k] - m_fp32[k], 3) for k in m_fp32}
-        # Track worst drift across ALL primary H1/H2/H3 metrics (where N >= 200 so 1 sample != >0.5% step)
-        check_keys = ["h1_yog_acc", "h1_role_acc", "h2_att_acc", "h2_rel_acc"]
-        if len(h3_s) >= 200:
-            check_keys.append("h3_top1_acc")
+        # Track worst drift across ALL 5 primary H1/H2/H3 metrics on ALL 7 locked splits (zero hiding!)
+        check_keys = ["h1_yog_acc", "h1_role_acc", "h2_att_acc", "h2_rel_acc", "h3_top1_acc"]
         for k in check_keys:
             scorecard["max_abs_drift_int8"] = max(scorecard["max_abs_drift_int8"], abs(d_i8[k]))
             scorecard["max_abs_drift_web_int8"] = max(scorecard["max_abs_drift_web_int8"], abs(d_web[k]))

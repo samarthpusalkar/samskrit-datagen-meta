@@ -12,9 +12,9 @@
 ```python
 from pipeline.v7_factorizer_solver import PaniniGraphV7Runner
 
-# Server/CPU compact INT8 (34.70 MB @ 0.552 ms 1-Kriya / 1.091 ms 3-Kriya):
+# Server/CPU compact INT8 (34.98 MB @ 0.568 ms 1-Kriya / 1.179 ms 3-Kriya, <=0.238% 7-split drift):
 runner = PaniniGraphV7Runner.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_int8", revision="v7.1")
-# Browser WASM / WebGPU-Safe (44.91 MB @ 0.535 ms 1-Kriya / 1.086 ms 3-Kriya):
+# Browser WASM / WebGPU-Safe (44.90 MB @ 0.575 ms 1-Kriya / 1.375 ms 3-Kriya, <=0.293% 7-split drift):
 # runner = PaniniGraphV7Runner.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_web_int8", revision="v7.1")
 
 parsed = runner.parse_record(vakya_record, mode="full")  # mode="raw" for pure Head 1/2 diagnostics
@@ -27,8 +27,8 @@ print(parsed["edges"])
 3. **13-Family Unmasked Audit (Strictly Real Fixed Ontology — 130 tests):** **`97.7% RAW` (127/130) / `100.0% FULL` (130/130)** — 12/13 families hit **`100.0%` EVEN IN RAW** (`PermViol = 0`)!
 4. **204-Permutation Live Regression Suite:** **`204 / 204 (100.0%) FULL`**, `192 / 204 (94.1%) RAW`, **0 AI-Degraded**.
 5. **Unseen Ashtadhyayi + 5-Kriya Scaling Suite (`52` canonical+scrambled tests):** **`52 / 52 (100.0%) FULL` (`94.2%` RAW)** — `A02, B02, J03 (2.3.71 Kritya V6), J04 & L04 (2.3.41 Superlative Nirdharana), M01 (2.3.65 Rama-Raksha), 4-Kriya vyADaH + A+gam, ADV2_5KRIYA_SCALING, I02 (yatra DUmaH tatra vahniH), 2.3.20 Angavikara, 2.3.21 Itthambhuta Lakshana, SHATRI sub-clause, ca coordination, kamalaM vikasati` ALL PASS!
-6. **Blind 4-Kriya OOV & Upgrade-4 Reference Solver Unit Tests:** **`7 / 7 (100.0%)`** on both INT8 & Web-INT8 (`perm_eq = True`, `0.00e+00` bitwise ONNX perm diff, `0.0000%` Canon-vs-Scram drop on `disjoint_vocab_eval`).
-7. **Sizes, Latency & Quantization Parity:** INT8 **`34.70 MB`** (`<= 35 MB`) @ **`1.091 ms`** 3-Kriya (`< 2.5 ms`); Web-INT8 **`44.91 MB`** (`<= 45 MB`) @ **`1.086 ms`** 3-Kriya; Val parity **`0.289%` INT8 / `0.289%` Web-INT8** (`<= 0.30%`); Locked 7-split `H1` max drift **`<= 0.267%`** & `H2_rel` max drift **`<= 0.280%`** across ALL 7 splits on BOTH INT8 & Web-INT8 (eliminating `v7.0`'s `0.454%` Web-INT8 drift; honest disclosure of small-N `H3` & positive `H1_role` sub-metric deltas in [`reports/v7.1/PANINIGRAPH_V7_1_TECHNICAL_REPORT.md`](./reports/v7.1/PANINIGRAPH_V7_1_TECHNICAL_REPORT.md)).
+6. **Blind 4-Kriya OOV & Upgrade-4 Reference Solver Unit Tests:** **`9 / 9 (100.0%)`** on both INT8 & Web-INT8 (`perm_eq = True`, `0.00e+00` bitwise ONNX perm diff, `0.0000%` Canon-vs-Scram drop on `disjoint_vocab_eval`, including `-AM` anusvara morph disambiguation & unique `KRITYA` `KARTA` enforcement).
+7. **Sizes, Latency & Full 35/35 Quantization Parity (`<= 0.30%` EVERYWHERE):** INT8 **`34.98 MB`** (`<= 35 MB`) @ **`1.179 ms`** 3-Kriya (`< 2.5 ms`); Web-INT8 **`44.90 MB`** (`<= 45 MB`) @ **`1.375 ms`** 3-Kriya (exact same 37 ONNX ops as `v7.0`); Val parity **`0.289%` INT8 / `0.101%` Web-INT8**; Locked 7-split parity across **ALL 7 splits × ALL 5 metrics (`35/35`, including `ood_shastra` `H3` `N=85`!)** is **`<= 0.238%` INT8** and **`<= 0.293%` Web-INT8** (`0.000%` `H3` drift on `6/7` splits for both!).
 
 ---
 

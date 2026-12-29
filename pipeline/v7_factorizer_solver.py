@@ -235,35 +235,36 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
             ):
                 sc += 5.0
 
-            # Pure Paninian surface-case sanity (4.1.2) + v7.1 Upgrade 4 fixes
+            # Pure Paninian surface-case sanity (4.1.2) + v7.1 Upgrade 4 fixes (anusvara M<->m normalized!)
             if not cn["is_tinanta"] and cn["node_pada_kind"] != 4 and len(surf) >= 3:
+                surf_m = (surf[:-1] + "m") if surf.endswith("M") else surf
                 vb = cn["node_vibhakti"]
                 vac = cn["node_vacana"]
                 st_c = cn["stem_slp1"]
-                if surf.endswith(("AnAm", "InAm", "UnAm", "fRAm", "RAm", "nAm")) and vb == 6:
+                if surf_m.endswith(("AnAm", "InAm", "UnAm", "fRAm", "RAm", "nAm")) and vb == 6:
                     sc += 3.0
-                elif surf.endswith("Am") and not st_c.endswith("A") and vb == 6 and vac == 3:
-                    # Consonant-stem -Am (sarvasampadAm, ApadAm, vAcAm, rAjYAm) prefers V6/3 over V2/1!
+                elif surf_m.endswith("Am") and not st_c.endswith("A") and vb == 6 and vac == 3:
+                    # Consonant-stem -Am/-AM (sarvasampadAm, ApadAm, vAcAm, rAjYAm) prefers V6/3 over V2/1!
                     sc += 3.5
-                elif surf.endswith("Am") and not st_c.endswith("A") and vb == 2 and any(x["node_vibhakti"] == 6 and x["node_vacana"] == 3 for x in cl):
+                elif surf_m.endswith("Am") and not st_c.endswith("A") and vb == 2 and any(x["node_vibhakti"] == 6 and x["node_vacana"] == 3 for x in cl):
                     sc -= 2.0
-                elif surf not in V1_M_PRONOUNS and surf.endswith(("am", "aM", "Am", "im", "iM", "um", "uM")) and cn["node_linga_used"] in (1, 2):
+                elif surf not in V1_M_PRONOUNS and surf_m.endswith(("am", "Am", "im", "um")) and cn["node_linga_used"] in (1, 2):
                     if vb == 2:
                         sc += 3.0
                     elif vb == 1:
                         sc -= 2.5
-                elif surf.endswith("ayA") and vb == 3 and vac == 1:
+                elif surf_m.endswith("ayA") and vb == 3 and vac == 1:
                     # Feminine -ayA (kzuDayA, vidyayA, sItayA) strongly boosts V3/1!
                     sc += 3.0
-                elif surf.endswith(("ena", "eRa", "ABiH", "eBiH")) and vb == 3:
+                elif surf_m.endswith(("ena", "eRa", "ABiH", "eBiH")) and vb == 3:
                     sc += 2.5
-                elif surf.endswith(("Aya", "eByaH")) and vb == 4:
+                elif surf_m.endswith(("Aya", "eByaH")) and vb == 4:
                     sc += 2.5
-                elif surf.endswith("At") and cn["krt_class_str"] != "SHATRI" and vb == 5:
+                elif surf_m.endswith("At") and cn["krt_class_str"] != "SHATRI" and vb == 5:
                     sc += 2.5
-                elif surf.endswith(("asya", "AnAm", "InAm", "UnAm")) and vb == 6:
+                elif surf_m.endswith(("asya", "AnAm", "InAm", "UnAm")) and vb == 6:
                     sc += 2.5
-                elif surf.endswith(("ezu", "Asu", "izu", "uzu")) and vb == 7:
+                elif surf_m.endswith(("ezu", "Asu", "izu", "uzu")) and vb == 7:
                     sc += 2.5
 
                 # Panini 1.4.101 Verb-Number Agreement on V1 (mahArAjaH 1/1 vs 1/3, nagare V7/1 vs V1/2)
@@ -849,8 +850,8 @@ class PaniniGraphV7Runner:
                         elif label == "PRAYOJYA_KARTA" and "PRAYOJYA_KARTA" in cur_roles:
                             continue
                         elif label in ("KARTA", "PRAYOJAKA_KARTA"):
-                            if not has_coord and any(r in ("KARTA", "PRAYOJAKA_KARTA") for r in cur_roles):
-                                continue  # HARD PANINI: 1 Karta per Kriya (unless coordinated via ca/vA!)
+                            if not has_coord and any(v[1] == parent and v[2] in ("KARTA", "PRAYOJAKA_KARTA") for v in asgn.values()):
+                                continue  # HARD PANINI: 1 Karta per Kriya/Kritya across KRIYA & V6 MOD edges (unless coordinated!)
                         elif label == "VIDHEYA_VISHESHANA":
                             if not has_coord and "VIDHEYA_VISHESHANA" in cur_roles:
                                 continue  # At most 1 predicate nominal per Kriya unless coordinated!
@@ -860,6 +861,10 @@ class PaniniGraphV7Runner:
                         # v7.1 Upgrade 4 Fix 5: Panini 2.3.65 unique KARMA per TRIN_NVUL head!
                         if nodes[parent]["krt_class_str"] == "TRIN_NVUL" and label == "KARMA":
                             if not has_coord and any(v[0] == "MOD" and v[1] == parent and v[2] == "KARMA" for v in asgn.values()):
+                                continue
+                        # Panini 2.3.71 / INV-02: at most 1 KARTA per KRITYA/Kridanta head across V6 MOD & V3 KRIYA edges!
+                        elif label == "KARTA":
+                            if not has_coord and any(v[1] == parent and v[2] in ("KARTA", "PRAYOJAKA_KARTA") for v in asgn.values()):
                                 continue
                     new_asgn = dict(asgn)
                     new_asgn[a_i] = opt

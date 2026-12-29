@@ -205,6 +205,46 @@ def main():
     total += 1; passed += int(up4_morph_ok)
     print(f"  [{'PASS' if up4_morph_ok else 'FAIL'}] {'UP4_MORPH_DISAMBIGUATION':30s} morph={sel_m[:4]} kamala={sel_k[0]} sati_mn={sel_s[0]}", flush=True)
 
+    # 3. Anusvara -AM morph disambiguation parity (sarvasampadAM, kavInAM -> V6/3; sItAM -> V2/1)
+    rec_am = {
+        "meta": {"sample_id": "UP4_ANUSVARA_AM"},
+        "tokens": [
+            {"token_id": "t0", "index": 0, "surface_slp1": "sarvasampadAM", "candidates": [_sub_cand("c0", "sarvasampad", 2, 1, "F"), _sub_cand("c1", "sarvasampad", 6, 3, "F")]},
+            {"token_id": "t1", "index": 1, "surface_slp1": "kavInAM", "candidates": [_sub_cand("c0", "kavi", 2, 1, "M"), _sub_cand("c1", "kavi", 6, 3, "M")]},
+            {"token_id": "t2", "index": 2, "surface_slp1": "sItAM", "candidates": [_sub_cand("c0", "sItA", 1, 1, "F"), _sub_cand("c1", "sItA", 2, 1, "F")]},
+        ],
+    }
+    sel_am, _ = _select_best_morph_candidates(rec_am, dv, pv, om, dm)
+    up4_am_ok = (sel_am == [1, 1, 1])
+    total += 1; passed += int(up4_am_ok)
+    print(f"  [{'PASS' if up4_am_ok else 'FAIL'}] {'UP4_ANUSVARA_AM_MORPH':30s} sel_am={sel_am}", flush=True)
+
+    # 4. Panini 2.3.71 / INV-02: KRITYA head takes at most 1 KARTA even with competing V6 nouns or V3+V6!
+    spec_kr_2v6 = [
+        {"surf": "guroH", "stem": "guru", "vib": 6, "linga": "M"},
+        {"surf": "vacanaM", "stem": "vacana", "vib": 1, "linga": "N"},
+        {"surf": "Sizyasya", "stem": "Sizya", "vib": 6, "linga": "M"},
+        _make_kridanta_tok("Srotavyam", "Srotavya", did("Sru"), "KRITYA_TAVYAT_ANIYAR_YAT", "KARMA", 1, "N"),
+    ]
+    p_kr_2v6 = runner.parse_record(build_clean_v7_record(eng, "UP4_KRITYA_2V6", spec_kr_2v6, use_fixed_amarakosha=True), mode="full")
+    n_karta_2v6 = sum(1 for e in p_kr_2v6["edges"] if e["src_surface_slp1"] == "Srotavyam" and e["label"] == "KARTA")
+    spec_kr_v3v6 = [
+        {"surf": "rAmeRa", "stem": "rAma", "vib": 3, "linga": "M"},
+        {"surf": "guroH", "stem": "guru", "vib": 6, "linga": "M"},
+        {"surf": "vacanaM", "stem": "vacana", "vib": 1, "linga": "N"},
+        _make_kridanta_tok("Srotavyam", "Srotavya", did("Sru"), "KRITYA_TAVYAT_ANIYAR_YAT", "KARMA", 1, "N"),
+    ]
+    p_kr_v3v6 = runner.parse_record(build_clean_v7_record(eng, "UP4_KRITYA_V3V6", spec_kr_v3v6, use_fixed_amarakosha=True), mode="full")
+    n_karta_v3v6 = sum(1 for e in p_kr_v3v6["edges"] if e["src_surface_slp1"] == "Srotavyam" and e["label"] == "KARTA")
+    up4_kr_ok = (
+        n_karta_2v6 == 1
+        and n_karta_v3v6 == 1
+        and _has(p_kr_2v6, "Srotavyam", "vacanaM", "KARMA")
+        and _has(p_kr_v3v6, "Srotavyam", "vacanaM", "KARMA")
+    )
+    total += 1; passed += int(up4_kr_ok)
+    print(f"  [{'PASS' if up4_kr_ok else 'FAIL'}] {'UP4_KRITYA_UNIQUE_KARTA':30s} n_karta_2v6={n_karta_2v6} n_karta_v3v6={n_karta_v3v6} | edges_2v6={[(e['src_surface_slp1'], e['dst_surface_slp1'], e['label']) for e in p_kr_2v6['edges']]}", flush=True)
+
     print(f"BLIND OOV & EDGE-CASE SUITE ({Path(args.onnx).name}): {passed}/{total} PASSED!", flush=True)
     if passed < total:
         raise SystemExit(1)

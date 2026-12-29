@@ -21,6 +21,7 @@ from typing import Dict, List
 
 import numpy as np
 import onnx
+from onnx import TensorProto, helper, numpy_helper
 import onnxruntime as ort
 import torch
 from onnxruntime.quantization import QuantType, quantize_dynamic
@@ -93,87 +94,154 @@ V7_DYNAMIC_AXES = {
 }
 
 
+def _export_hybrid_fp16_int8(
+    prep_onnx: Path,
+    out_onnx: Path,
+    fp16_keys: tuple,
+    fp32_keys: tuple,
+    quantize_gather: bool,
+    fp16_gather_keys: tuple = (),
+) -> tuple:
+    """
+    Hybrid INT8 + FP16-weight/FP32-activation ONNX quantization.
+    Sensitive SwiGLU/encoder/H1/H3 weight initializers (and Web-INT8 large Gather tables)
+    are stored as FP16 with a standard ONNX opset-9+ `Cast(to=FLOAT)` node right before
+    FP32 `MatMul`/`Gemm`/`Gather`. ORT constant-folds `Cast` once at session init, so
+    runtime executes pure FP32 ops with ZERO dynamic uint8 activation quantization drift
+    and ZERO new ONNX op types for WASM/WebGPU compatibility!
+    """
+    m = onnx.load(str(prep_onnx))
+    inits = {init.name: init for init in m.graph.initializer}
+    large_gather_keys = ("e_prat", "e_dhatu")
+    excl = []
+    fp16_done = {}
+    new_nodes = []
+    n_fp32_ops = 0
+    n_fp16_ops = 0
+
+    def to_fp16_cast(inp_name: str) -> str:
+        if inp_name not in fp16_done:
+            arr = numpy_helper.to_array(inits[inp_name])
+            f16_name = inp_name + "__fp16"
+            cast_out = inp_name + "__fp32cast"
+            m.graph.initializer.append(numpy_helper.from_array(arr.astype(np.float16), name=f16_name))
+            m.graph.initializer.remove(inits[inp_name])
+            del inits[inp_name]
+            new_nodes.append(
+                helper.make_node("Cast", inputs=[f16_name], outputs=[cast_out], to=TensorProto.FLOAT, name=f"Cast_{f16_name}")
+            )
+            fp16_done[inp_name] = cast_out
+        return fp16_done[inp_name]
+
+    for nd in m.graph.node:
+        nm = (nd.name or "").lower()
+        if nd.op_type == "Gather":
+            inp0 = nd.input[0] if len(nd.input) > 0 else ""
+            if fp16_gather_keys and any(k in inp0.lower() for k in fp16_gather_keys):
+                if inp0 in inits and inits[inp0].data_type == TensorProto.FLOAT:
+                    nd.input[0] = to_fp16_cast(inp0)
+                elif inp0 in fp16_done:
+                    nd.input[0] = fp16_done[inp0]
+                excl.append(nd.name)
+            elif quantize_gather:
+                is_large = (inp0 in inits and any(k in inp0.lower() for k in large_gather_keys))
+                if not is_large:
+                    excl.append(nd.name)
+            new_nodes.append(nd)
+        elif nd.op_type in ("MatMul", "Gemm"):
+            # NOTE: ORT quantize_dynamic converts Gemm -> <name>_MatMul internally BEFORE matching
+            # nodes_to_exclude, so we MUST exclude BOTH `nd.name` AND `nd.name + "_MatMul"`!
+            if any(k in nm for k in fp32_keys):
+                n_fp32_ops += 1
+                for cand_name in (nd.name, f"{nd.name}_MatMul"):
+                    excl.append(cand_name)
+                new_nodes.append(nd)
+            elif any(k in nm for k in fp16_keys):
+                n_fp16_ops += 1
+                for cand_name in (nd.name, f"{nd.name}_MatMul"):
+                    excl.append(cand_name)
+                for idx_i, inp in enumerate(nd.input):
+                    if inp in inits and inits[inp].data_type == TensorProto.FLOAT:
+                        arr = numpy_helper.to_array(inits[inp])
+                        if arr.nbytes >= 4096:
+                            nd.input[idx_i] = to_fp16_cast(inp)
+                    elif inp in fp16_done:
+                        nd.input[idx_i] = fp16_done[inp]
+                new_nodes.append(nd)
+            else:
+                new_nodes.append(nd)
+        else:
+            new_nodes.append(nd)
+
+    del m.graph.node[:]
+    m.graph.node.extend(new_nodes)
+    mid_onnx = out_onnx.with_name(out_onnx.stem + "_mid.onnx")
+    onnx.save(m, str(mid_onnx))
+
+    quantize_dynamic(
+        model_input=str(mid_onnx),
+        model_output=str(out_onnx),
+        weight_type=QuantType.QInt8,
+        per_channel=True,
+        nodes_to_exclude=excl or None,
+        op_types_to_quantize=["MatMul", "Gemm", "Gather"] if quantize_gather else ["MatMul", "Gemm"],
+    )
+    if mid_onnx.exists():
+        mid_onnx.unlink()
+    onnx.checker.check_model(str(out_onnx))
+    return n_fp32_ops, n_fp16_ops, len(excl)
+
+
 def quantize_v7_pair(fp32_onnx: Path, int8_onnx: Path, web_int8_onnx: Path):
-    """Exports compact INT8 (<=35 MB) and WASM/WebGPU-safe Web-INT8 (<=45 MB) with <=0.30% parity across all 7 locked splits."""
+    """Exports compact INT8 (<=35 MB) and WASM/WebGPU-safe Web-INT8 (<=45 MB) with <=0.30% parity across ALL 7 locked splits."""
     prep_onnx = fp32_onnx.with_name(fp32_onnx.stem + "_prep.onnx")
     quant_pre_process(str(fp32_onnx), str(prep_onnx), skip_symbolic_shape=True)
 
-    mp = onnx.load(str(prep_onnx), load_external_data=False)
-    init_names = {init.name for init in mp.graph.initializer}
-    # v7.1 Upgrade 5: SwiGLU w_down (silu*x products) and final Head-3 attention out_proj
-    # have the highest dynamic uint8 activation quantization sensitivity.
-    # NOTE: ORT quantize_dynamic converts Gemm -> <name>_MatMul internally BEFORE matching
-    # nodes_to_exclude, so we MUST exclude BOTH `nd.name` AND `nd.name + "_MatMul"`!
-    sens_keys_i8 = (
-        "tail_gate", "ont_proj", "vritti_proj",
-        "kriya_out", "arg_out",
-        "h1_blocks.1/ffn/w_down",
-        "h1_role_head", "h1_pair_to_role", "h1_yog_mlp",
-        "h2_bok_proj", "h2_attach_head", "h2_mod_rel_head",
-        "h3_kriya_tok_proj",
-        "h3_clause_layers.1/out_proj",
-        "h3_cross_layers.0/out_proj",
-        "h3_cross_layers.1/out_proj",
-        "h3_cross_layers.1/ffn/w_down",
-        "h3_score_head",
-    )
-    # In Web-INT8, e_prat (16.4 MB) & e_dhatu (1.3 MB) stay FP32 for WASM/WebGPU safety,
-    # leaving a tight 45.0 MB budget. Protect SwiGLU h1_blocks.1/ffn/w_down + all 4 H3 out_proj!
-    sens_keys_web = (
-        "tail_gate", "ont_proj", "vritti_proj",
-        "h1_blocks.1/ffn/w_down",
-        "h1_role_head", "h1_pair_to_role", "h1_yog_mlp.2",
+    # Tiny micro-heads (<0.1 MB total) stay full FP32; sensitive encoder/H1/H3 SwiGLU & attention
+    # layers stay FP16-weight / FP32-activation (constant-folded Cast -> MatMul/Gemm) so BOTH
+    # INT8 (<=35 MB) and Web-INT8 (<=45 MB) achieve <= 0.30% drift on ALL 7 locked splits!
+    fp32_micro = (
+        "ont_proj", "vritti_proj",
+        "h1_role_head", "h1_yog_mlp.2",
         "h2_attach_head", "h2_mod_rel_head",
-        "h3_clause_layers.0/out_proj",
-        "h3_clause_layers.1/out_proj",
-        "h3_cross_layers.0/out_proj",
-        "h3_cross_layers.1/out_proj",
-        "h3_score_head",
+        "h3_score_head.3",
     )
-    # In INT8, only quantize the two large lexical Gather tables (e_prat 16.4 MB, e_dhatu 1.3 MB);
-    # keep all tiny morph/role/upasarga/char Gather tables (<0.08 MB total) in FP32!
-    large_gather_keys = ("e_prat", "e_dhatu")
-    excl_i8 = []
-    excl_web = []
-    n_ops_i8 = 0
-    n_ops_web = 0
-    for nd in mp.graph.node:
-        nm = (nd.name or "").lower()
-        if nd.op_type == "Gather":
-            is_large_emb = (len(nd.input) > 0 and nd.input[0] in init_names and any(k in nd.input[0].lower() for k in large_gather_keys))
-            if not is_large_emb:
-                excl_i8.append(nd.name)
-        elif nd.op_type in ("MatMul", "Gemm"):
-            if any(k in nm for k in sens_keys_i8):
-                n_ops_i8 += 1
-                for cand_name in (nd.name, f"{nd.name}_MatMul"):
-                    excl_i8.append(cand_name)
-            if any(k in nm for k in sens_keys_web):
-                n_ops_web += 1
-                for cand_name in (nd.name, f"{nd.name}_MatMul"):
-                    excl_web.append(cand_name)
+    fp16_heads = ("tail_gate", "h1_pair_to_role", "h1_yog_mlp.0", "h3_score_head.1")
 
-    print(f"  [V7.1 QUANT] INT8 FP32 ops={n_ops_i8} ({len(excl_i8)} excl entries) | Web-INT8 FP32 ops={n_ops_web} ({len(excl_web)} excl entries)", flush=True)
-
-    quantize_dynamic(
-        model_input=str(prep_onnx),
-        model_output=str(int8_onnx),
-        weight_type=QuantType.QInt8,
-        per_channel=True,
-        nodes_to_exclude=excl_i8 or None,
-        op_types_to_quantize=["MatMul", "Gemm", "Gather"],
+    fp16_keys_i8 = fp16_heads + (
+        "kriya_in_proj", "arg_in_proj", "kriya_out", "arg_out",
+        "kriya_blocks.1",
+        "arg_blocks.0/ffn/w_down", "arg_blocks.1/ffn/w_down",
+        "h1_in_proj", "h1_blocks.0/ffn/w_down", "h1_blocks.1/ffn/w_down",
+        "h3_clause_pool_proj",
+        "h3_clause_layers.1/ffn/w_down",
+        "h3_cross_layers.0/ffn/w_down", "h3_cross_layers.1/ffn/w_down",
     )
-    quantize_dynamic(
-        model_input=str(prep_onnx),
-        model_output=str(web_int8_onnx),
-        weight_type=QuantType.QInt8,
-        per_channel=True,
-        nodes_to_exclude=excl_web or None,
-        op_types_to_quantize=["MatMul", "Gemm"],
+    fp16_keys_web = fp16_heads + (
+        "kriya_in_proj", "kriya_blocks", "kriya_out",
+        "arg_in_proj", "arg_blocks.0/ffn/w_down", "arg_blocks.1/ffn/w_down", "arg_out",
+        "h1_in_proj", "h1_blocks.1/ffn/w_down",
+        "h3_slot_proj", "h3_clause_pool_proj",
+        "h3_clause_layers.0",
+        "h3_clause_layers.1/qkv", "h3_clause_layers.1/out_proj", "h3_clause_layers.1/ffn/w_down",
+        "h3_cross_layers.0/qkv", "h3_cross_layers.0/out_proj", "h3_cross_layers.0/ffn/w_down",
+        "h3_cross_layers.1",
+    )
+
+    f32_i8, f16_i8, ex_i8 = _export_hybrid_fp16_int8(
+        prep_onnx, int8_onnx, fp16_keys_i8, fp32_micro, quantize_gather=True, fp16_gather_keys=(),
+    )
+    f32_w, f16_w, ex_w = _export_hybrid_fp16_int8(
+        prep_onnx, web_int8_onnx, fp16_keys_web, fp32_micro, quantize_gather=False, fp16_gather_keys=("e_prat", "e_dhatu"),
+    )
+    print(
+        f"  [V7.1 QUANT] INT8 FP32={f32_i8} FP16={f16_i8} ({ex_i8} excl) | "
+        f"Web-INT8 FP32={f32_w} FP16={f16_w} ({ex_w} excl, Gather=FP32 via Cast)",
+        flush=True,
     )
 
     # Hard verification guard: ensure ZERO precision-critical scoring ops were silently quantized!
-    for out_p, s_keys in ((int8_onnx, sens_keys_i8), (web_int8_onnx, sens_keys_web)):
+    for out_p, s_keys in ((int8_onnx, fp32_micro + fp16_keys_i8), (web_int8_onnx, fp32_micro + fp16_keys_web)):
         qm = onnx.load(str(out_p), load_external_data=False)
         leaked = [
             nd.name for nd in qm.graph.node
@@ -181,7 +249,7 @@ def quantize_v7_pair(fp32_onnx: Path, int8_onnx: Path, web_int8_onnx: Path):
         ]
         if leaked:
             raise RuntimeError(f"Quantization exclusion bug in {out_p.name}: leaked into MatMulInteger: {leaked}")
-        print(f"  [V7.1 QUANT VERIFIED] {out_p.name}: 0 precision-critical scoring ops leaked into INT8!", flush=True)
+        print(f"  [V7.1 QUANT VERIFIED] {out_p.name}: 0 precision-critical ops leaked into INT8!", flush=True)
 
     if prep_onnx.exists():
         prep_onnx.unlink()
