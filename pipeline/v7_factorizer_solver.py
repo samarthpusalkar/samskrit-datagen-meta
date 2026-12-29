@@ -551,6 +551,8 @@ class PaniniGraphV7Runner:
                     fixed_edges.append((u_idx, g_i, "UPAPADA_VIBHAKTI", 1.0))
                 fixed_dsts.add(g_i)
 
+        has_coord = any(lb == "COORDINATION_CA_VA" for _, _, lb, _ in fixed_edges)
+
         # Remaining assignable tokens (nominals, adjectives, Shashthis, adverbs, participial modifiers)
         assignable = [i for i in range(T) if i not in fixed_dsts]
 
@@ -599,10 +601,24 @@ class PaniniGraphV7Runner:
                     elif abhi == "BHAVA":
                         legal_roles = []
                     else:
-                        legal_roles = ["PRAYOJAKA_KARTA", "KARTA"] if has_nic else ["KARTA"]
-                        # Copular/becoming verbs (as/BU/vft/sTA/BAs/rAj) legally take V1 VIDHEYA_VISHESHANA alongside KARTA
-                        if kn["dhatu_str"] in ("DHATU:02.0060", "DHATU:01.0001") or kroot in ("as", "BU", "vft", "sTA", "BAs", "rAj", "dfS"):
-                            legal_roles.append("VIDHEYA_VISHESHANA")
+                        is_cop_v = (
+                            kn["dhatu_str"] in ("DHATU:02.0060", "DHATU:01.0001")
+                            or kroot in ("as", "BU", "vft", "sTA", "BAs", "rAj", "dfS")
+                        )
+                        pur_k = kn.get("purusha", 1)
+                        # Panini 1.4.105-108: active 1st/2nd-person copula takes asmad/yuzmad as KARTA;
+                        # a 3rd-person V1 nominal (e.g. `paRqitaH asmi`) is VIDHEYA_VISHESHANA (with dropped aham/tvam).
+                        if is_cop_v and kn["is_tinanta"] and pur_k in (2, 3) and not has_coord:
+                            req_pron = "asmad" if pur_k == 3 else "yuzmad"
+                            if an["stem_slp1"] == req_pron:
+                                legal_roles = ["PRAYOJAKA_KARTA", "KARTA"] if has_nic else ["KARTA"]
+                            else:
+                                legal_roles = ["VIDHEYA_VISHESHANA"]
+                        else:
+                            legal_roles = ["PRAYOJAKA_KARTA", "KARTA"] if has_nic else ["KARTA"]
+                            # Copular/becoming verbs (as/BU/vft/sTA/BAs/rAj) legally take V1 VIDHEYA_VISHESHANA alongside KARTA
+                            if is_cop_v:
+                                legal_roles.append("VIDHEYA_VISHESHANA")
                 elif vb == 2:
                     if k_i in sati_parts and karm == "AKARMAKA":
                         legal_roles = []
@@ -802,7 +818,6 @@ class PaniniGraphV7Runner:
         beam: List[Tuple[float, Dict[int, Tuple[str, int, str, float, float]]]] = [(0.0, {})]
 
         fixed_parent_map = {d_c: s_c for s_c, d_c, _, _ in fixed_edges}
-        has_coord = any(lb == "COORDINATION_CA_VA" for _, _, lb, _ in fixed_edges)
 
         def _creates_cycle(asgn: dict, child: int, parent: int) -> bool:
             cur = parent
@@ -939,15 +954,16 @@ class PaniniGraphV7Runner:
                 # Sati-Saptami (2.3.37) V7 participle MUST receive its V7 KARTA/KARMA!
                 if k_i in sati_parts and ("KARTA" in k_roles or "KARMA" in k_roles):
                     ak_bonus += 2.8
-                # v7.2 Gap C.2: Active as/BU copula MUST NOT emit orphaned VIDHEYA_VISHESHANA without a KARTA!
+                # v7.2 Gap C.2: Active 3rd-person as/BU copula MUST NOT emit orphaned VIDHEYA_VISHESHANA without a KARTA!
                 is_active_cop = (
                     kn["abhihita_str"] == "KARTA"
+                    and kn.get("purusha", 1) == 1
                     and (kn["dhatu_str"] in ("DHATU:02.0060", "DHATU:01.0001") or kn.get("root_slp1") in ("as", "BU"))
                 )
                 if is_active_cop:
                     if "KARTA" in k_roles:
                         ak_bonus += 2.2
-                    if "VIDHEYA_VISHESHANA" in k_roles and "KARTA" not in k_roles and kn.get("purusha", 1) == 1:
+                    if "VIDHEYA_VISHESHANA" in k_roles and "KARTA" not in k_roles:
                         ak_bonus -= 18.0
             # Panini 2.3.65 completeness bonus for TRIN_NVUL heads receiving their unique KARMA
             for tn_i in trin_nvul_heads:
@@ -976,7 +992,19 @@ class PaniniGraphV7Runner:
 
         used_h3 = False
         best_asgn = top_k[0][1]
-        non_shatri_live = [k_i for k_i in live_kriyas if k_i not in shatri_set]
+        # Subordinate Kriyas that can legitimately take 0 direct primary arguments:
+        # (a) non-V7 attributive SHATRI/SHANAC participles, and
+        # (b) Akarmaka ktvA/tumun (e.g. snAtvA/hasitvA) or ktvA/tumun with 0 legal KARMA candidates
+        #     (e.g. passive-main `rAmeRa pustakaM krItvA paWyate`).
+        kriyas_with_legal_karma = {
+            k_i for (k_i, _, r_str, _) in h1_meta
+            if r_str in ("KARMA", "PRADHANA_KARMA", "GAUNA_KARMA")
+        }
+        optional_empty_kriyas = set(shatri_set) | {
+            k_i for k_i in (ktvas + tumuns)
+            if nodes[k_i]["karmakatva_str"] == "AKARMAKA" or k_i not in kriyas_with_legal_karma
+        }
+        non_opt_live = [k_i for k_i in live_kriyas if k_i not in optional_empty_kriyas]
         if len(top_k) >= 2 and len(live_kriyas) >= 2 and self.lambda_h3 > 0.0:
             # --- PASS 2: HEAD 3 SUB-CLAUSE SET-TRANSFORMER RERANKER ---
             # Build canonical sub-clause slot tensors [C, M, S] (strictly position-free order!)
@@ -994,10 +1022,10 @@ class PaniniGraphV7Runner:
                     c_slots.append((k_i, slots))
                 clause_lists.append(c_slots)
 
-            # Only invoke Head 3 when there are >=2 non-SHATRI Kriyas OR all top-K candidates
-            # actually use >=2 active (non-empty) clauses (prevents Head 3 from penalizing an
-            # attributive SHATRI participle that takes 0 objects, e.g. `bAlaH gacCan gItaM gAyati`).
-            should_run_h3 = (len(non_shatri_live) >= 2) or all(
+            # Only invoke Head 3 when there are >=2 non-optional Kriyas OR all top-K candidates
+            # actually use >=2 active (non-empty) clauses (prevents Head 3 from penalizing a
+            # legitimately argumentless SHATRI / Akarmaka-ktvA / 0-V2-ktvA with -21 logit!).
+            should_run_h3 = (len(non_opt_live) >= 2) or all(
                 sum(1 for _, sl in c_slots if sl) >= 2 for c_slots in clause_lists
             )
             if should_run_h3:
@@ -1011,7 +1039,7 @@ class PaniniGraphV7Runner:
                 for ci, c_slots in enumerate(clause_lists):
                     for mi, (k_i, slots) in enumerate(c_slots):
                         h3_k[ci, mi] = k_i
-                        if k_i in shatri_set and not slots:
+                        if k_i in optional_empty_kriyas and not slots:
                             h3_cm[ci, mi] = False
                         for si, (a_i, rid) in enumerate(slots):
                             h3_a[ci, mi, si] = a_i
@@ -1133,7 +1161,7 @@ class PaniniGraphV7Runner:
         shared_edges_c: List[Tuple[int, int, str, float, str]] = []
 
         def _try_add(s_c: int, d_c: int, lb: str, pr: float, rule: str) -> bool:
-            if s_c == d_c or (s_c, d_c, lb) in existing_triples:
+            if s_c == d_c or d_c in adj.get(s_c, ()) or (s_c, d_c, lb) in existing_triples:
                 return False
             if _is_reachable(d_c, s_c):
                 return False  # Hard guarantee: 0 cycles in DAG!
@@ -1141,6 +1169,33 @@ class PaniniGraphV7Runner:
             existing_triples.add((s_c, d_c, lb))
             kriya_roles[s_c][lb].append(d_c)
             shared_edges_c.append((s_c, d_c, lb, float(pr), rule))
+            return True
+
+        def _coord_kartas_compatible(mk_node: dict, karta_indices: List[int]) -> bool:
+            """Panini 1.4.105-108 + vacana + V1 agreement for active coordinated COORD_SHARED_KARTA."""
+            if not karta_indices:
+                return False
+            # Active coordinated finite verb MUST share V1 nominative Karta(s), never V3 passive Karta!
+            if any(nodes[ak]["node_vibhakti"] != 1 for ak in karta_indices):
+                return False
+            if not mk_node.get("is_tinanta", False):
+                return True
+            pur = mk_node.get("purusha", 1)
+            stems = [nodes[ak].get("stem_slp1", "") for ak in karta_indices]
+            if pur == 3 and "asmad" not in stems:
+                return False
+            if pur == 2 and "yuzmad" not in stems:
+                return False
+            if pur == 1 and any(st in ("asmad", "yuzmad") for st in stems):
+                return False
+            kvac = mk_node.get("node_vacana", 1)
+            if len(karta_indices) == 1:
+                avac = nodes[karta_indices[0]].get("node_vacana", 1)
+                if kvac in (1, 2, 3) and avac in (1, 2, 3) and kvac != avac:
+                    return False
+            else:
+                if kvac == 1:
+                    return False
             return True
 
         # --- Rule 1: samAnakartfka shared KARTA (3.4.21 ktvA/lyap, 3.3.158 tumun, coordinated ca/vA verbs) ---
@@ -1169,6 +1224,8 @@ class PaniniGraphV7Runner:
                     if nodes[mk]["abhihita_str"] != "KARTA":
                         continue
                     if kriya_roles[mk]["KARTA"] or kriya_roles[mk]["PRAYOJAKA_KARTA"]:
+                        continue
+                    if not _coord_kartas_compatible(nodes[mk], primary_kartas):
                         continue
                     for a_k in primary_kartas:
                         p_k = h1_prob_map.get((mk, a_k, "KARTA"), 0.95)

@@ -130,8 +130,8 @@
       "pipeline_int8": {
         "n_sents": 340,
         "raw_las_f1": 20.84,
-        "full_las_f1": 21.33,
-        "full_uas_f1": 30.47
+        "full_las_f1": 21.3,
+        "full_uas_f1": 30.41
       }
     },
     "ood_shastra": {
@@ -178,8 +178,8 @@
       "pipeline_int8": {
         "n_sents": 348,
         "raw_las_f1": 20.92,
-        "full_las_f1": 21.15,
-        "full_uas_f1": 30.89
+        "full_las_f1": 21.1,
+        "full_uas_f1": 30.84
       }
     },
     "scrambled_multikriya_stress": {
@@ -227,7 +227,7 @@
         "n_sents": 600,
         "raw_las_f1": 26.74,
         "full_las_f1": 26.7,
-        "full_uas_f1": 36.04
+        "full_uas_f1": 36.25
       }
     },
     "disjoint_vocab_eval": {

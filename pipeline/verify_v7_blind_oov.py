@@ -424,6 +424,88 @@ def main():
     )
     total += 1; passed += int(ok_c2)
 
+    # Gap B/C Adversarial 1: COORD_SHARED_KARTA rejects 1st-person mismatch (paWAmi rAmaH ca gacCati) & preserves DROPPED_KARTA!
+    spec_adv_coord_per = [
+        _make_tinanta_tok("paWAmi", did("paW"), "SAKARMAKA", "KARTA", pur=3, vac=1),
+        {"surf": "rAmaH", "stem": "rAma", "vib": 1, "linga": "M", "vac": 1},
+        {"surf": "ca", "stem": "ca", "vib": 0, "linga": "AVY"},
+        _make_tinanta_tok("gacCati", did("gam"), "SAKARMAKA", "KARTA", pur=1, vac=1),
+    ]
+    ok_adv1 = _run_v72_case(
+        "V72_ADV_COORD_DIFF_PERSON", spec_adv_coord_per,
+        lambda p: (
+            _has_in(p["dag_edges"], "gacCati", "rAmaH", "KARTA")
+            and not _has_in(p["dag_edges"], "paWAmi", "rAmaH", "KARTA")
+            and any(a["slot"] == "DROPPED_KARTA" for a in p["adhyahara_predictions"])
+        ),
+        mode_use="dag",
+    )
+    total += 1; passed += int(ok_adv1)
+
+    # Gap B Adversarial 2: COORD_SHARED_KARTA rejects vacana mismatch (rAmaH paWati gacCanti ca)!
+    spec_adv_coord_vac = [
+        {"surf": "rAmaH", "stem": "rAma", "vib": 1, "linga": "M", "vac": 1},
+        _make_tinanta_tok("paWati", did("paW"), "SAKARMAKA", "KARTA", pur=1, vac=1),
+        _make_tinanta_tok("gacCanti", did("gam"), "SAKARMAKA", "KARTA", pur=1, vac=3),
+        {"surf": "ca", "stem": "ca", "vib": 0, "linga": "AVY"},
+    ]
+    ok_adv2 = _run_v72_case(
+        "V72_ADV_COORD_DIFF_VACANA", spec_adv_coord_vac,
+        lambda p: (
+            _has_in(p["dag_edges"], "paWati", "rAmaH", "KARTA")
+            and not _has_in(p["dag_edges"], "gacCanti", "rAmaH", "KARTA")
+        ),
+        mode_use="dag",
+    )
+    total += 1; passed += int(ok_adv2)
+
+    # Gap C.2 Adversarial 3: 1st-person active copula with dropped subject (`paRqitaH asmi` -> VIDHEYA + DROPPED_KARTA)
+    spec_adv_cop1 = [
+        {"surf": "paRqitaH", "stem": "paRqita", "vib": 1, "linga": "M", "linga_base": "TRI"},
+        _make_tinanta_tok("asmi", "DHATU:02.0060", "AKARMAKA", "KARTA", pur=3),
+    ]
+    ok_adv3 = _run_v72_case(
+        "V72_ADV_COPULA_1ST_PERSON", spec_adv_cop1,
+        lambda p: (
+            _has(p, "asmi", "paRqitaH", "VIDHEYA_VISHESHANA")
+            and any(a["slot"] == "DROPPED_KARTA" for a in p["adhyahara_predictions"])
+        ),
+    )
+    total += 1; passed += int(ok_adv3)
+
+    # Head 3 Empty-Clause Adversarial 4: Akarmaka KTVA (`snAtvA`) & passive-main KTVA (`krItvA paWyate`) never steal main verb args!
+    spec_adv_ak_ktva = [
+        {"surf": "rAmaH", "stem": "rAma", "vib": 1, "linga": "M"},
+        _make_kridanta_tok("snAtvA", "snAtvA", did("snA"), "KTVA_LYAP", "KARTA", 0, "AVY"),
+        {"surf": "daRqena", "stem": "daRqa", "vib": 3, "linga": "M"},
+        {"surf": "sarpaM", "stem": "sarpa", "vib": 2, "linga": "M"},
+        _make_tinanta_tok("hanti", did("han"), "SAKARMAKA", "KARTA"),
+    ]
+    spec_adv_pass_ktva = [
+        {"surf": "rAmeRa", "stem": "rAma", "vib": 3, "linga": "M"},
+        {"surf": "pustakaM", "stem": "pustaka", "vib": 1, "linga": "N"},
+        _make_kridanta_tok("krItvA", "krItvA", did("krI"), "KTVA_LYAP", "KARTA", 0, "AVY"),
+        _make_tinanta_tok("paWyate", did("paW"), "SAKARMAKA", "KARMA"),
+    ]
+    ok_adv4a = _run_v72_case(
+        "V72_ADV_AKARMAKA_KTVA_H3", spec_adv_ak_ktva,
+        lambda p: (
+            _has(p, "hanti", "daRqena", "KARANA")
+            and _has(p, "hanti", "sarpaM", "KARMA")
+            and _has(p, "hanti", "rAmaH", "KARTA")
+            and _has_in(p["dag_edges"], "snAtvA", "rAmaH", "KARTA")
+        ),
+    )
+    ok_adv4b = _run_v72_case(
+        "V72_ADV_PASSIVE_MAIN_KTVA_H3", spec_adv_pass_ktva,
+        lambda p: (
+            _has(p, "paWyate", "rAmeRa", "KARTA")
+            and _has(p, "paWyate", "pustakaM", "KARMA")
+            and _has_in(p["dag_edges"], "krItvA", "rAmeRa", "KARTA")
+        ),
+    )
+    total += 2; passed += int(ok_adv4a) + int(ok_adv4b)
+
     print(f"BLIND OOV & v7.2 GAP A/B/C SUITE ({Path(args.onnx).name}): {passed}/{total} PASSED!", flush=True)
     if passed < total:
         raise SystemExit(1)
