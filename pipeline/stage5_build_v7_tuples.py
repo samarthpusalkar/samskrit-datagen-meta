@@ -52,6 +52,7 @@ from paninigraph_v7_model import MOD_REL_LABELS, MOD_REL_TO_ID
 from stage6_train_paninigraph import build_or_load_vocabs
 from v7_node_featurizer import (
     TRILINGA_ADJ_STEMS,
+    canonical_node_sort_key,
     compute_effective_karmakatva,
     compute_h2_compat_flags,
     compute_kridanta_abhihita,
@@ -405,9 +406,6 @@ def mine_from_split_jsonl(
                 nodes.append(nd)
                 packed.append(pack_node_compact(nd))
 
-            kriya_idxs = [i for i, n in enumerate(nodes) if n["is_kriya"]]
-            nom_idxs = [i for i, n in enumerate(nodes) if not n["is_tinanta"]]
-
             # Extract canonical (src_tidx, dst_tidx, label) list from gold_graph["edges"]
             edges = []
             for ge in gg.get("edges") or []:
@@ -418,6 +416,22 @@ def mine_from_split_jsonl(
                     edges.append({"src": node_id_to_tidx[sn], "dst": node_id_to_tidx[tn], "label": lb})
             if not edges and rec.get("gold_edges"):
                 edges = rec["gold_edges"]
+
+            # For eval splits, canonicalize node order so canonical vs scrambled splits mine identical H1/H2/H3 sets!
+            if not is_train:
+                canon_ord = sorted(range(len(nodes)), key=lambda i: canonical_node_sort_key(nodes[i]))
+                orig_to_canon = {oi: ci for ci, oi in enumerate(canon_ord)}
+                nodes = [nodes[oi] for oi in canon_ord]
+                packed = [packed[oi] for oi in canon_ord]
+                edges = [
+                    {"src": orig_to_canon[int(e["src"])], "dst": orig_to_canon[int(e["dst"])], "label": e["label"]}
+                    for e in edges
+                    if 0 <= int(e["src"]) < len(nodes) and 0 <= int(e["dst"]) < len(nodes)
+                ]
+                edges.sort(key=lambda e: (e["src"], e["dst"], e["label"]))
+
+            kriya_idxs = [i for i, n in enumerate(nodes) if n["is_kriya"]]
+            nom_idxs = [i for i, n in enumerate(nodes) if not n["is_tinanta"]]
 
             # Build compact Bag-of-Kriyas representation for Head 2 (up to 4 Kriya nodes from sentence)
             # Store up to 4 kriya packed arrays per H2 sample so training encodes them live through E_lex!

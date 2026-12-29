@@ -135,18 +135,24 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
     # Global Ganapatha 1.1.37 / 1.4.57 unambiguous Avyayas (must prefer AVYAYA reading over nominal homographs!)
     GANAPATHA_AVYS = NEG_PARTICLES | FOCUS_PARTICLES | COORD_PARTICLES | TIME_LOC_AVYAYAS | CORREL_AVYS | set(UPAPADA_GOV_SPECS.keys()) | {"iti"}
 
-    # Detect V7 Sati-Saptami participles (linga, vac) so agreeing V7 nouns beat accidental V1-dual homographs!
-    v7_part_sigs = set()
-    for cl in cand_nodes:
+    # Detect V7 Sati-Saptami participles ONLY on tokens without a TINANTA reading!
+    # (Prevents present-tense 3SG -ati Tinantas like gacCati/taNgati from self-boosting
+    # their homonymous locative-singular SHATRI candidate over the true TINANTA!)
+    v7_part_sigs: Dict[Tuple[int, int], set] = defaultdict(set)
+    for ti, cl in enumerate(cand_nodes):
+        if any(cn["is_tinanta"] for cn in cl):
+            continue
         for cn in cl:
             if cn["krt_class_str"] in ("KTA", "SHATRI", "SHANAC") and cn["node_vibhakti"] == 7:
-                v7_part_sigs.add((cn["node_linga_used"], cn["node_vacana"]))
+                v7_part_sigs[(cn["node_linga_used"], cn["node_vacana"])].add(ti)
 
     # Check if an unambiguous non-neuter V1 already exists
     has_explicit_v1 = False
     for cl in cand_nodes:
         if all(cn["node_vibhakti"] == 1 and not cn["is_tinanta"] for cn in cl):
             has_explicit_v1 = True
+
+    V1_M_PRONOUNS = {"aham", "ahaM", "tvam", "tvaM", "vayam", "vayaM", "yUyam", "yUyaM", "ayam", "ayaM", "iyam", "iyaM", "idam", "idaM", "svayam", "svayaM"}
 
     sel_idx = [0] * T
     sel_nodes: List[dict] = []
@@ -166,15 +172,42 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
             if surf in GANAPATHA_AVYS and cn["node_pada_kind"] == 4:
                 sc += 8.0
             if cn["is_tinanta"]:
-                sc += 3.0
+                sc += 4.5
             elif cn["krt_class_str"] in ("KTVA_LYAP", "TUMUN", "KTAVATU", "TRIN_NVUL"):
                 sc += 2.5
             elif cn["krt_class_str"] in ("KTA", "SHATRI", "SHANAC", "KRITYA_TAVYAT_ANIYAR_YAT"):
                 sc += 1.5
 
-            # Sati-Saptami (2.3.37) V7 Sg agreement beats accidental V1/V2 Dual homograph (e.g. sUrye, rAtriBojane!)
-            if v7_part_sigs and cn["node_vibhakti"] == 7 and (cn["node_linga_used"], cn["node_vacana"]) in v7_part_sigs:
+            # Sati-Saptami (2.3.37) V7 agreement boosts ONLY non-verbal nominal subjects
+            # matching a V7 participle on a DIFFERENT token (never self-boosting!)
+            sig_key = (cn["node_linga_used"], cn["node_vacana"])
+            if (
+                not cn["is_tinanta"]
+                and not cn["is_verbal_kridanta"]
+                and cn["node_vibhakti"] == 7
+                and sig_key in v7_part_sigs
+                and any(other_t != ti for other_t in v7_part_sigs[sig_key])
+            ):
                 sc += 5.0
+
+            # Pure Paninian surface-case sanity (4.1.2) to reject synthetic distractor candidates
+            if not cn["is_tinanta"] and cn["node_pada_kind"] != 4 and len(surf) >= 3:
+                vb = cn["node_vibhakti"]
+                if surf not in V1_M_PRONOUNS and surf.endswith(("am", "aM", "Am", "im", "iM", "um", "uM")) and cn["node_linga_used"] in (1, 2):
+                    if vb == 2:
+                        sc += 3.0
+                    elif vb == 1:
+                        sc -= 2.5
+                elif surf.endswith(("ena", "eRa", "ABiH", "eBiH")) and vb == 3:
+                    sc += 2.5
+                elif surf.endswith(("Aya", "eByaH")) and vb == 4:
+                    sc += 2.5
+                elif surf.endswith("At") and cn["krt_class_str"] != "SHATRI" and vb == 5:
+                    sc += 2.5
+                elif surf.endswith(("asya", "AnAm", "InAm", "UnAm")) and vb == 6:
+                    sc += 2.5
+                elif surf.endswith(("ezu", "Asu", "izu", "uzu")) and vb == 7:
+                    sc += 2.5
 
             # Neuter V1/V2 syncretism disambiguation (Panini 2.3.46 / 3.4.69)
             if cn["node_linga_used"] == 3 and cn["node_vibhakti"] in (1, 2):
@@ -233,6 +266,37 @@ class PaniniGraphV7Runner:
     @classmethod
     def from_onnx(cls, onnx_path: str, d_vocab, p_vocab, ont_map, dhatu_meta, lambda_h3: float = 0.85):
         return cls(d_vocab, p_vocab, ont_map, dhatu_meta, onnx_path=onnx_path, lambda_h3=lambda_h3)
+
+    @classmethod
+    def from_pretrained(
+        cls,
+        repo_id: str = "CodeIsAbstract/PaniniGraph-70M",
+        backend: str = "onnx_int8",
+        revision: str = "v7.0",
+        lambda_h3: float = 0.85,
+        cache_dir: Optional[str] = None,
+    ):
+        """Loads PaniniGraph v7 directly from Hugging Face Hub with all required vocabs & metadata."""
+        from huggingface_hub import hf_hub_download
+
+        onnx_map = {
+            "onnx_int8": "paninigraph_v7_yogyata_int8.onnx",
+            "onnx_web_int8": "paninigraph_v7_yogyata_web_int8.onnx",
+            "onnx_fp32": "paninigraph_v7_yogyata_fp32.onnx",
+        }
+        if backend not in onnx_map:
+            raise ValueError(f"Unsupported backend={backend!r}; choose from {sorted(onnx_map)}")
+
+        dl = lambda fn: hf_hub_download(repo_id=repo_id, filename=fn, revision=revision, cache_dir=cache_dir)
+        onnx_p = dl(onnx_map[backend])
+        d_vocab = json.loads(Path(dl("dhatu_vocab.json")).read_text(encoding="utf-8"))
+        p_vocab = json.loads(Path(dl("prat_vocab.json")).read_text(encoding="utf-8"))
+        ont_map = json.loads(Path(dl("amarakosha_ontology.json")).read_text(encoding="utf-8"))
+        try:
+            dhatu_meta = json.loads(Path(dl("v7_dhatu_meta.json")).read_text(encoding="utf-8"))
+        except Exception:
+            dhatu_meta = {}
+        return cls.from_onnx(onnx_p, d_vocab, p_vocab, ont_map, dhatu_meta, lambda_h3=lambda_h3)
 
     def _run_neural(
         self,
@@ -450,6 +514,9 @@ class PaniniGraphV7Runner:
                         legal_roles = []
                     else:
                         legal_roles = ["PRAYOJAKA_KARTA", "KARTA"] if has_nic else ["KARTA"]
+                        # Copular verbs (as/BU) legally take a V1 predicate nominal (VIDHEYA_VISHESHANA) alongside KARTA
+                        if kn["dhatu_str"] in ("DHATU:02.0060", "DHATU:01.0001"):
+                            legal_roles.append("VIDHEYA_VISHESHANA")
                 elif vb == 2:
                     if k_i in sati_parts and karm == "AKARMAKA":
                         legal_roles = []
@@ -626,17 +693,44 @@ class PaniniGraphV7Runner:
         }
         active_assign = [a_i for a_i in assign_order if a_i in pruned_opts]
 
-        # Beam state: (score, assign_dict, kriya_role_counts_tuple)
-        BEAM_W = 24
+        # Beam state: (score, assign_dict)
+        BEAM_W = 32
         beam: List[Tuple[float, Dict[int, Tuple[str, int, str, float, float]]]] = [(0.0, {})]
+
+        fixed_parent_map = {d_c: s_c for s_c, d_c, _, _ in fixed_edges}
+
+        def _creates_cycle(asgn: dict, child: int, parent: int) -> bool:
+            cur = parent
+            seen = {child}
+            while cur >= 0:
+                if cur in seen:
+                    return True
+                seen.add(cur)
+                if cur in asgn and asgn[cur][0] != "ROOT":
+                    cur = asgn[cur][1]
+                elif cur in fixed_parent_map:
+                    cur = fixed_parent_map[cur]
+                else:
+                    break
+            return False
 
         for a_i in active_assign:
             next_beam = []
+            opts_a = list(pruned_opts[a_i])
+            # In 0-Kriya nominal clauses, allow a V1 nominal to serve as sentence ROOT (prevents 2-cycles!)
+            if not live_kriyas and nodes[a_i]["node_vibhakti"] == 1:
+                opts_a.append(("ROOT", -1, "ROOT", 0.0, 1.0))
+
             for base_sc, asgn in beam:
-                for opt in pruned_opts[a_i]:
+                for opt in opts_a:
                     kind, parent, label, sc, prob = opt
-                    # Prevent direct 2-cycle (parent already attached to a_i)
-                    if kind == "MOD" and parent in asgn and asgn[parent][1] == a_i:
+                    if kind == "ROOT":
+                        new_asgn = dict(asgn)
+                        new_asgn[a_i] = opt
+                        next_beam.append((base_sc + sc, new_asgn))
+                        continue
+                    # Prevent ANY cycle (MOD-MOD, KRIYA-MOD, or fixed_edges+asgn!)
+                    if _creates_cycle(asgn, a_i, parent):
                         continue
                     # Enforce hard Paninian Akanksha / valency constraints!
                     pen = 0.0
@@ -665,12 +759,20 @@ class PaniniGraphV7Runner:
                     new_asgn[a_i] = opt
                     next_beam.append((base_sc + sc + pen, new_asgn))
             if not next_beam:
-                # Fallback if hard constraints eliminated all options for a_i: allow top option with penalty
+                # Safe acyclic fallback: pick highest non-cyclic option, else leave unattached (ROOT)
                 for base_sc, asgn in beam:
-                    opt = pruned_opts[a_i][0]
+                    chosen_fb = None
+                    for opt in pruned_opts[a_i]:
+                        if not _creates_cycle(asgn, a_i, opt[1]):
+                            chosen_fb = opt
+                            break
                     new_asgn = dict(asgn)
-                    new_asgn[a_i] = opt
-                    next_beam.append((base_sc + opt[3] - 4.0, new_asgn))
+                    if chosen_fb is not None:
+                        new_asgn[a_i] = chosen_fb
+                        next_beam.append((base_sc + chosen_fb[3] - 4.0, new_asgn))
+                    else:
+                        new_asgn[a_i] = ("ROOT", -1, "ROOT", -4.0, 1.0)
+                        next_beam.append((base_sc - 4.0, new_asgn))
             next_beam.sort(key=lambda x: -x[0])
             beam = next_beam[:BEAM_W]
 
@@ -813,6 +915,8 @@ class PaniniGraphV7Runner:
                 "rel_prob": round(float(pr), 4),
             })
         for a_c, (kind, p_c, lb, sc, pr) in chosen_asgn.items():
+            if kind == "ROOT" or p_c < 0:
+                continue
             s_o, d_o = canon_to_orig[p_c], canon_to_orig[a_c]
             edges.append({
                 "src": s_o, "dst": d_o, "label": lb,

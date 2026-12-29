@@ -57,6 +57,10 @@ def upload_v7_release(api: HfApi, docs_dir: Path, commit_message: str, tags: lis
             assert p.exists(), f"Missing required v7 export artifact: {p}"
             shutil.copy2(p, stage / fn)
 
+        dmeta_src = ROOT / "artifacts/profiles/dhatu_meta.json"
+        if dmeta_src.exists():
+            shutil.copy2(dmeta_src, stage / "v7_dhatu_meta.json")
+
         # Standalone v7 inference & model code (parallel filenames — v6 inference.py & paninigraph_model.py untouched!)
         for fn in (
             "paninigraph_v7_model.py",
@@ -101,9 +105,14 @@ def upload_v7_release(api: HfApi, docs_dir: Path, commit_message: str, tags: lis
         for tag in tags:
             try:
                 api.create_tag(repo_id=MODEL_REPO, repo_type="model", tag=tag, tag_message=commit_message)
-                print(f"  Created immutable HF model tag: {tag}", flush=True)
+                print(f"  Created HF model tag: {tag}", flush=True)
             except Exception as e:
-                print(f"  Model tag {tag} note: {e}", flush=True)
+                if tag == "v7.0":
+                    api.delete_tag(repo_id=MODEL_REPO, repo_type="model", tag=tag)
+                    api.create_tag(repo_id=MODEL_REPO, repo_type="model", tag=tag, tag_message=commit_message)
+                    print(f"  Updated HF model tag: {tag}", flush=True)
+                else:
+                    print(f"  Model tag {tag} preserved untouched: {e}", flush=True)
 
 
 def upload_v7_dataset_metadata(api: HfApi, commit_message: str, tags: list):

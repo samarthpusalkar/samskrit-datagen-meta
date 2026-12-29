@@ -10,28 +10,26 @@
 - **Full Technical Report & JSON Audits:** [`reports/v7.0/PANINIGRAPH_V7_TECHNICAL_REPORT.md`](./reports/v7.0/PANINIGRAPH_V7_TECHNICAL_REPORT.md) | [`reports/v7.0/`](./reports/v7.0/)
 
 ```python
-from huggingface_hub import hf_hub_download
-from pipeline.v7_factorizer_solver import V7OnnxPipeline
+from pipeline.v7_factorizer_solver import PaniniGraphV7Runner
 
-# Server/CPU compact INT8 (30.45 MB @ 0.542 ms 1-Kriya / 1.088 ms 3-Kriya):
-onnx_path = hf_hub_download("CodeIsAbstract/PaniniGraph-70M", "paninigraph_v7_yogyata_int8.onnx", revision="v7.0")
-# Browser WASM / WebGPU-Safe (43.74 MB @ 0.536 ms 1-Kriya / 1.074 ms 3-Kriya):
-# onnx_path = hf_hub_download("CodeIsAbstract/PaniniGraph-70M", "paninigraph_v7_yogyata_web_int8.onnx", revision="v7.0")
+# Server/CPU compact INT8 (31.27 MB @ 0.530 ms 1-Kriya / 1.062 ms 3-Kriya):
+runner = PaniniGraphV7Runner.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_int8", revision="v7.0")
+# Browser WASM / WebGPU-Safe (44.52 MB @ 0.534 ms 1-Kriya / 1.065 ms 3-Kriya):
+# runner = PaniniGraphV7Runner.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_web_int8", revision="v7.0")
 
-pipe = V7OnnxPipeline(onnx_path)
-parsed = pipe.parse_record(vakya_record, mode="full")  # mode="raw" for pure Head 1/2 diagnostics
+parsed = runner.parse_record(vakya_record, mode="full")  # mode="raw" for pure Head 1/2 diagnostics
 print(parsed["edges"])
 ```
 
 ### `v7.0` Ship Gate Summary (Identical Across FP32, INT8, and Web-INT8 ONNX)
-1. **GATE V7-1 (Mathematical Permutation Invariance):** **`0.00e+00`** bitwise ONNX permutation diff on FP32, INT8, and Web-INT8; **`0.0000%`** Canon-vs-Scram drop on `disjoint_vocab_eval` (`79.32%` vs `79.32%`); **`PermViol = 0`** across all 130 13-Family tests & 204 live permutations.
+1. **GATE V7-1 (Mathematical Permutation Invariance):** **`0.00e+00`** bitwise ONNX permutation diff on FP32, INT8, and Web-INT8; **`0.0000%`** Canon-vs-Scram drop on `disjoint_vocab_eval` (`88.96%` vs `88.96%` PipeLAS, `0.0000%` on H1, H2, and H3); **`PermViol = 0`** across all 130 13-Family tests & 204 live permutations.
 2. **GATE V7-2 .. V7-5 (13-Family Unmasked Stress Suite — 130 tests):** **`93.1% RAW` (121/130) / `100.0% FULL` (130/130)** — 11/13 families hit **`100.0%` EVEN IN RAW** (`A, B, C, E, F, G, H, I, J, L, M = 100.0% RAW`; `D = 66.7% RAW / 100.0% FULL`; `K = 33.3% RAW / 100.0% FULL`).
-3. **GATE V7-6 (204-Perm Live Regression, Blind OOV, Size, Latency & Parity):**
+3. **GATE V7-6 (204-Perm Live Regression, Blind OOV, Acyclicity, Size, Latency & Parity):**
    - **204-Permutation Live Regression Suite:** **`204 / 204 (100.0%) FULL`**, `180 / 204 (88.2%) RAW`, **0 AI-Degraded**.
-   - **Blind 4-Kriya OOV & Edge-Case Suite:** **`5 / 5 (100%)`** (`perm_eq=True` on all 5) on both INT8 & Web-INT8.
-   - **Sizes & Latency:** INT8 **`30.45 MB`** (`<= 35 MB`) @ **`1.088 ms`** 3-Kriya (`< 3 ms`); Web-INT8 **`43.74 MB`** (`<= 45 MB`) @ **`1.074 ms`** 3-Kriya.
-   - **Quantization Parity:** Val `H1..H3` max abs drift **`0.100%` INT8 / `0.084%` Web-INT8** (`<= 0.30%`); Locked 7-split `H1` max drift **`<= 0.247%` INT8 / `<= 0.240%` Web-INT8**.
-   - **Honest Scope Disclosure:** Standalone neural heads score `73.2–90.1%` (`H1`), `75.9–95.8%` (`H2`), and `46.0–99.5%` (`H3`) across all 7 locked splits; the bundled Python `v7_factorizer_solver.py` is a minimal reference solver (getting `79.32%` `PipeLAS` on `disjoint_vocab_eval` and `14.7–20.2%` on raw STBC/DCS OOD treebanks with copula-less nominal clauses & coordination — `/vakya/`'s deterministic engine owns Stage 1/2/4 in production, while `v6.0` remains untouched for legacy monolithic parsing).
+   - **Blind 4-Kriya OOV & Edge-Case Suite:** **`5 / 5 (100%)`** (`perm_eq=True` on all 5) on both INT8 & Web-INT8; **`0 / 800`** DAG cycles across real OOD/stress/disjoint splits.
+   - **Sizes & Latency:** INT8 **`31.27 MB`** (`<= 35 MB`) @ **`1.062 ms`** 3-Kriya (`< 3 ms`); Web-INT8 **`44.52 MB`** (`<= 45 MB`) @ **`1.065 ms`** 3-Kriya.
+   - **Quantization Parity:** Val `H1..H3` max abs drift **`0.145%` INT8 / `0.160%` Web-INT8** (`<= 0.30%`); Locked 7-split INT8 `H1` max drift **`<= 0.223%`** & `H2_rel` max drift **`<= 0.160%`** (with honest disclosure of `H1_role` / small-N `H3` sub-metric drift in `reports/v7.0/PANINIGRAPH_V7_TECHNICAL_REPORT.md`).
+   - **Honest Scope Disclosure:** Standalone neural heads score `73.2–90.0%` (`H1`), `75.9–95.5%` (`H2`), and `43.1–99.2%` (`H3`) across all 7 locked splits; the bundled Python `v7_factorizer_solver.py` is a minimal reference solver (getting **`88.96%`** `PipeLAS` on `disjoint_vocab_eval` and `21.4–28.1%` on raw STBC/DCS OOD treebanks with copula-less nominal clauses & coordination — `/vakya/`'s deterministic engine owns Stage 1/2/4 in production, while `v6.0` remains untouched for legacy monolithic parsing).
 
 ---
 

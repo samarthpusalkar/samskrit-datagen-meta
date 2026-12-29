@@ -41,7 +41,8 @@ EXPORT_DIR.mkdir(parents=True, exist_ok=True)
 
 def make_dummy_v7_inputs(N: int = 10, P1: int = 24, P2: int = 12, C: int = 4, M: int = 3, S: int = 5):
     torch.manual_seed(42)
-    k_pool = [0, min(3, N - 1), min(6, N - 1)]
+    step = max(1, N // max(1, M))
+    k_pool = [min(i * step, N - 1) for i in range(max(1, M))]
     return (
         torch.randint(1, 5, (N,), dtype=torch.long),
         torch.randint(0, 200, (N,), dtype=torch.long),
@@ -59,14 +60,14 @@ def make_dummy_v7_inputs(N: int = 10, P1: int = 24, P2: int = 12, C: int = 4, M:
         torch.randint(1, 5, (N,), dtype=torch.long),
         torch.randint(0, 8, (N,), dtype=torch.long),
         torch.randint(1, 4, (N,), dtype=torch.long),
-        torch.tensor([True if i in set(k_pool[:M]) else False for i in range(N)], dtype=torch.bool),
-        torch.tensor((k_pool * ((P1 // 3) + 1))[:P1], dtype=torch.long),
+        torch.tensor([True if i in set(k_pool) else False for i in range(N)], dtype=torch.bool),
+        torch.tensor((k_pool * ((P1 // max(1, len(k_pool))) + 1))[:P1], dtype=torch.long),
         torch.randint(0, N, (P1,), dtype=torch.long),
         torch.randint(1, 30, (P1,), dtype=torch.long),
         torch.randint(0, N, (P2,), dtype=torch.long),
         torch.randint(0, N, (P2,), dtype=torch.long),
         torch.rand((P2, 8), dtype=torch.float32),
-        torch.tensor([k_pool[:M]] * C, dtype=torch.long),
+        torch.tensor([k_pool] * C, dtype=torch.long),
         torch.randint(0, N, (C, M, S), dtype=torch.long),
         torch.randint(1, 30, (C, M, S), dtype=torch.long),
         torch.ones((C, M, S), dtype=torch.bool),
@@ -99,19 +100,34 @@ def quantize_v7_pair(fp32_onnx: Path, int8_onnx: Path, web_int8_onnx: Path):
 
     mp = onnx.load(str(prep_onnx), load_external_data=False)
     init_names = {init.name for init in mp.graph.initializer}
-    # Exclude dynamic Gather ops (node indexing) AND tiny precision-critical final Head-1/2/3 scoring ops
-    sens_keys = ("h1_blocks.1", "h1_in_proj", "h1_role_head", "h1_yog_mlp", "h1_pair_to_role", "h2_attach_head", "h2_mod_rel_head", "h3_score_head", "tail_gate")
+    # Keep E_lex output bottleneck (kriya_out, arg_out), grounding gates, and tiny precision-critical
+    # final scoring heads across H1, H2, H3 in FP32.
+    # NOTE: ORT quantize_dynamic converts Gemm -> <name>_MatMul internally BEFORE matching
+    # nodes_to_exclude, so we MUST exclude BOTH `nd.name` AND `nd.name + "_MatMul"`!
+    sens_keys = (
+        "tail_gate", "ont_proj", "vritti_proj",
+        "kriya_out", "arg_out",
+        "h1_role_head", "h1_pair_to_role", "h1_yog_mlp",
+        "h2_bok_proj", "h2_attach_head", "h2_mod_rel_head",
+        "h3_kriya_tok_proj", "h3_cross_layers.1/out_proj", "h3_score_head",
+    )
+    # In INT8, only quantize the two large lexical Gather tables (e_prat 16.4 MB, e_dhatu 1.3 MB);
+    # keep all tiny morph/role/upasarga/char Gather tables (<0.08 MB total) in FP32!
+    large_gather_keys = ("e_prat", "e_dhatu")
     excl_i8 = []
     excl_web = []
     for nd in mp.graph.node:
         nm = (nd.name or "").lower()
-        if nd.op_type == "Gather" and (len(nd.input) == 0 or nd.input[0] not in init_names):
-            excl_i8.append(nd.name)
+        if nd.op_type == "Gather":
+            is_large_emb = (len(nd.input) > 0 and nd.input[0] in init_names and any(k in nd.input[0].lower() for k in large_gather_keys))
+            if not is_large_emb:
+                excl_i8.append(nd.name)
         elif nd.op_type in ("MatMul", "Gemm") and any(k in nm for k in sens_keys):
-            excl_i8.append(nd.name)
-            excl_web.append(nd.name)
+            for cand_name in (nd.name, f"{nd.name}_MatMul"):
+                excl_i8.append(cand_name)
+                excl_web.append(cand_name)
 
-    print(f"  [V7 QUANT] Excluding {len(excl_i8)} nodes for INT8 (dynamic Gather + {len(excl_web)} tiny final scoring ops in FP32)", flush=True)
+    print(f"  [V7 QUANT] Excluding {len(excl_i8)} entries for INT8 ({len(excl_web)//2} precision-critical FP32 scoring/bottleneck ops)", flush=True)
 
     quantize_dynamic(
         model_input=str(prep_onnx),
@@ -129,6 +145,18 @@ def quantize_v7_pair(fp32_onnx: Path, int8_onnx: Path, web_int8_onnx: Path):
         nodes_to_exclude=excl_web or None,
         op_types_to_quantize=["MatMul", "Gemm"],
     )
+
+    # Hard verification guard: ensure ZERO precision-critical scoring ops were silently quantized!
+    for out_p in (int8_onnx, web_int8_onnx):
+        qm = onnx.load(str(out_p), load_external_data=False)
+        leaked = [
+            nd.name for nd in qm.graph.node
+            if nd.op_type == "MatMulInteger" and any(k in (nd.name or "").lower() for k in sens_keys)
+        ]
+        if leaked:
+            raise RuntimeError(f"Quantization exclusion bug in {out_p.name}: leaked into MatMulInteger: {leaked}")
+        print(f"  [V7 QUANT VERIFIED] {out_p.name}: 0 precision-critical scoring ops leaked into INT8!", flush=True)
+
     if prep_onnx.exists():
         prep_onnx.unlink()
 

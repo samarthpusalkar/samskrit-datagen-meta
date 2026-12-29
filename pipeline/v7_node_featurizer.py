@@ -117,6 +117,10 @@ def compute_effective_karmakatva(
     if (root in UPASARGA_1_4_46_ROOTS or aup in UPASARGA_1_4_46_ROOTS) and ("aDi" in upasargas):
         base_k = "SAKARMAKA"
 
+    # Classical upasarga transitivity promotion: A/aDi + ruh ("mount/ascend") -> SAKARMAKA
+    if (root == "ruh" or aup in ("ruh", "ruha")) and any(u in ("A", "AN", "aDi") for u in upasargas):
+        base_k = "SAKARMAKA"
+
     # Explicit Panini 1.4.52: nic causative promotes AKARMAKA->SAKARMAKA, SAKARMAKA->DVIKARMAKA
     if "nic" in sanadi:
         if base_k == "AKARMAKA":
@@ -462,15 +466,22 @@ def pack_node_list_to_tensors(nodes: List[dict], device: Optional[torch.device] 
 
 
 def canonical_node_sort_key(node: dict) -> tuple:
-    """Strictly position-free canonical sort key guaranteeing exact 0.00% permutation drift."""
+    """Strictly position-free canonical sort key over ALL 16 node features (0.00% perm drift)."""
     return (
         node["node_pada_kind"],
         canonicalize_slp1_surface(node["surface_slp1"]),
         node["node_dhatu_id"],
         node["node_prat_id"],
+        node["node_compound_tail_id"],
+        node["node_sanadi_id"],
+        node["node_karmakatva_id"],
+        node["node_abhihita_id"],
+        node["node_krt_class_id"],
+        node["node_linga_base"],
+        node["node_linga_used"],
         node["node_vibhakti"],
         node["node_vacana"],
-        node["node_linga_used"],
-        node["node_krt_class_id"],
         tuple(int(x) for x in node["node_upasarga_ids"]),
+        tuple(int(x > 0.5) for x in node["node_vritti_flags"]),
+        tuple(int(x > 0.5) for x in node["node_ont_mh"]),
     )
