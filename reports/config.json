@@ -1,6 +1,6 @@
 {
   "model_type": "paninigraph-70m",
-  "version": "6.0-rc2",
+  "version": "6.0",
   "arch_version": "v6",
   "trainable_params": 87666248,
   "max_rel_pos": 32,
@@ -29,21 +29,20 @@
   "num_samasa_cases": 8,
   "amarakosha_ontology_entries": 28053,
   "amarakosha_ontology_purity_audit": "262/262 (100.0% PASS, avg_tags=1.189, max_tags=2)",
-  "quantization_mode": "MatMul+Gemm+Gather(per_channel) / Web: MatMul+Gemm(per_channel)",
+  "quantization_mode": "MatMul+Gemm+Gather(per_channel,sens_fp32) / Web: MatMul+Gemm(per_channel,sens_fp32)",
   "soup_members": [
-    "paninigraph_70m_v6ga_clean_s1/checkpoint_best.pt[model]",
-    "paninigraph_70m_v6ga_clean_s1/checkpoint_latest.pt[model]@alpha=0.15",
-    "paninigraph_70m_v6ga_s1/checkpoint_best.pt[model]@alpha=0.15",
-    "paninigraph_70m_v6_rc1_soup/checkpoint_best.pt[model]@alpha=0.15"
+    "paninigraph_70m_v6ga_samasa_p1/checkpoint_best.pt[model] (14-ep Samasa CKY polish of 4-member v6_rc2_soup)",
+    "paninigraph_70m_v6ga_clean_s2/checkpoint_best.pt[model]@alpha=0.15"
   ],
   "temperatures": {
     "unary": 0.9,
-    "c3": 0.2017,
+    "c3": 0.1611,
     "rel": 1.0,
-    "samasa": 1.1
+    "samasa": 1.15
   },
+  "live_verification_suite": "68/68 (100.0% PASS on both onnx_int8 and onnx_web_int8)",
   "onnx_signatures_unchanged_from_v4": true,
   "companion_dataset": "CodeIsAbstract/PaniniGraph-Vakya",
   "source_repo": "samarthpusalkar/samskrit-datagen-meta",
-  "previous_immutable_tags": ["v3.0", "v4.0", "v4", "v5.0-rc1", "v5.0", "v5", "v5.1", "v6.0-rc1"]
+  "previous_immutable_tags": ["v3.0", "v4.0", "v4", "v5.0-rc1", "v5.0", "v5", "v5.1", "v6.0-rc1", "v6.0-rc2"]
 }

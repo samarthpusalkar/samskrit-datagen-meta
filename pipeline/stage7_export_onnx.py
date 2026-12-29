@@ -195,6 +195,7 @@ SAMASA_OUTPUT_NAMES = ["samasa_macro_logits", "samasa_case_logits", "samasa_spli
 
 def quantize_pair(fp32_onnx: Path, int8_onnx: Path, web_int8_onnx: Path):
     """Exports BOTH compact MatMul+Gemm+Gather INT8 AND WASM/WebGPU-safe MatMul+Gemm-only INT8."""
+    import onnx
     from onnxruntime.quantization import QuantType, quantize_dynamic
     from onnxruntime.quantization.shape_inference import quant_pre_process
 
@@ -205,17 +206,31 @@ def quantize_pair(fp32_onnx: Path, int8_onnx: Path, web_int8_onnx: Path):
     except Exception:
         q_src = fp32_onnx
 
+    # Gate G10: keep tiny precision-critical scoring/gate/MFVI MatMul/Gemm ops (<2 MB total) in FP32
+    # while quantizing the 97%+ heavy backbone/FFN/embedding weights with per_channel=True!
+    sens_keys = ("order_gate", "mfvi", "sib_", "gp_", "arc_", "rel_", "unary_head", "pair_arc", "pair_rel", "adhyahara")
+    sens_nodes = []
+    try:
+        m_proto = onnx.load(str(q_src), load_external_data=False)
+        for nd in m_proto.graph.node:
+            if nd.op_type in ("MatMul", "Gemm") and any(k in (nd.name or "").lower() for k in sens_keys):
+                sens_nodes.append(nd.name)
+        print(f"  [G10 PARITY] Keeping {len(sens_nodes)} sensitive gate/MFVI/scoring MatMul/Gemm ops in FP32 for {int8_onnx.name}")
+    except Exception as e_s:
+        print(f"  WARN: sensitive node scan skipped ({e_s})")
+
     # 1. Compact Server/CPU INT8 (MatMul+Gemm+Gather, per-channel for tight <=0.50% parity!)
     quantize_dynamic(
         model_input=str(q_src),
         model_output=str(int8_onnx),
         weight_type=QuantType.QInt8,
         per_channel=True,
+        nodes_to_exclude=sens_nodes or None,
         op_types_to_quantize=["MatMul", "Gemm", "Gather"],
     )
     try:
         _ = ort.InferenceSession(str(int8_onnx), providers=["CPUExecutionProvider"])
-        q_mode = "MatMul+Gemm+Gather(per_channel)"
+        q_mode = "MatMul+Gemm+Gather(per_channel,sens_fp32)"
     except Exception as e_g:
         print(f"  INFO: Gather INT8 rejected for {int8_onnx.name} ({e_g}); falling back to MatMul+Gemm(per_channel)...")
         quantize_dynamic(
@@ -223,9 +238,10 @@ def quantize_pair(fp32_onnx: Path, int8_onnx: Path, web_int8_onnx: Path):
             model_output=str(int8_onnx),
             weight_type=QuantType.QInt8,
             per_channel=True,
+            nodes_to_exclude=sens_nodes or None,
             op_types_to_quantize=["MatMul", "Gemm"],
         )
-        q_mode = "MatMul+Gemm(per_channel)"
+        q_mode = "MatMul+Gemm(per_channel,sens_fp32)"
 
     # 2. Browser WASM/WebGPU-safe INT8 (MatMul+Gemm ONLY, per-channel — zero quantized Gather!)
     quantize_dynamic(
@@ -233,6 +249,7 @@ def quantize_pair(fp32_onnx: Path, int8_onnx: Path, web_int8_onnx: Path):
         model_output=str(web_int8_onnx),
         weight_type=QuantType.QInt8,
         per_channel=True,
+        nodes_to_exclude=sens_nodes or None,
         op_types_to_quantize=["MatMul", "Gemm"],
     )
     _ = ort.InferenceSession(str(web_int8_onnx), providers=["CPUExecutionProvider"])

@@ -1546,10 +1546,16 @@ class PaninianConstraintDecoder:
                 # 1. On an active KARTA-abhihita TINANTA, a V1 dependent CANNOT be KARMA/PRADHANA_KARMA/GAUNA_KARMA.
                 # 2. A non-Kriya V2 noun CANNOT head a V1 KARTA/KARMA.
                 if dep_vib == 1:
-                    if src_c["pada_kind"] == "TINANTA" and (src_c.get("tinanta") or {}).get("abhihita_slot") == "KARTA":
+                    src_abh_v1 = (src_c.get("tinanta") or {}).get("abhihita_slot") if src_c["pada_kind"] == "TINANTA" else None
+                    if src_abh_v1 == "KARTA":
                         for k_lbl in ("KARMA", "PRADHANA_KARMA", "GAUNA_KARMA"):
                             if k_lbl in EDGE_LABEL_TO_ID:
                                 mask[EDGE_LABEL_TO_ID[k_lbl]] = False
+                    elif src_abh_v1 == "KARMA":
+                        # Symmetric Paninian SUTRA:2.3.46 / 3.4.69 / INV-02: on a passive KARMA-abhihita Tinanta,
+                        # V1 Nominative is Abhihita KARMA and CANNOT be KARTA (KARTA must be V3 Anabhihita 2.3.18)!
+                        if "KARTA" in EDGE_LABEL_TO_ID:
+                            mask[EDGE_LABEL_TO_ID["KARTA"]] = False
                     elif src_c["pada_kind"] == "SUBANTA" and src_c.get("subanta"):
                         s_sub = src_c["subanta"]
                         if (not (s_sub.get("vritti_flags") or {}).get("is_kridanta")) and s_sub.get("pada_vibhakti") == 2:
@@ -1916,6 +1922,26 @@ class PaninianConstraintDecoder:
                                     pred_edges[a_ei]["rel_prob"] = round(float(rel_probs[s_p, d_a, karta_rid_p].item()), 4)
                                     pred_edges[k_ei]["label"] = "KARANA"
                                     pred_edges[k_ei]["rel_prob"] = round(float(rel_probs[s_p, d_t, karana_rid_p].item()), 4)
+
+            # V6.0 DELTA-2.2 SUTRA:2.3.23 (hetau) Abstract-Cause V3 HETU vs KARANA Guard (0 params):
+            # A V3 Instrumental whose ontology is strictly abstract/emotional (O13/O11 only, zero physical
+            # tool/substance/body-part/animate tags) modifying an active verb as KARANA resolves to HETU
+            # when neural P(HETU) is competitive (>= 0.12).
+            if "HETU" in EDGE_LABEL_TO_ID:
+                hetu_rid = EDGE_LABEL_TO_ID["HETU"]
+                for ei, e in enumerate(pred_edges):
+                    if e["label"] != "KARANA":
+                        continue
+                    sc_h = sel_cands[e["src"]][1]
+                    dc_h = sel_cands[e["dst"]][1]
+                    if sc_h["pada_kind"] == "TINANTA" and (sc_h.get("tinanta") or {}).get("abhihita_slot") == "KARTA":
+                        if dc_h["pada_kind"] == "SUBANTA" and (dc_h.get("subanta") or {}).get("pada_vibhakti") == 3:
+                            d_onts_h = set((dc_h.get("subanta") or {}).get("ontology_classes") or [])
+                            if d_onts_h and d_onts_h.issubset({"O13_ABSTRACT_VALUE_GOAL", "O11_ACTION_BHAVA"}):
+                                p_hetu = float(rel_probs[e["src"], e["dst"], hetu_rid].item())
+                                if p_hetu >= 0.12:
+                                    pred_edges[ei]["label"] = "HETU"
+                                    pred_edges[ei]["rel_prob"] = round(p_hetu, 4)
 
         # V5 Post-RC1 GAP-V5-A: Orphan / Double-Participle Sati-Saptami (2.3.37) V7 Subject Attachment (0 params)
         # 1. If a main verb already has a SATI_SAPTAMI_FRAME V7 participle (e.g. 'sidDe') and a copular V7 'sati/satsu/satyoH'

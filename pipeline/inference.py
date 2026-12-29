@@ -159,6 +159,21 @@ def featurize_vakya_record(
                 )
                 if ontology_map and is_generic_default:
                     mapped = ontology_map.get(stem) or ontology_map.get(canonicalize_slp1_surface(stem)) or ()
+                    if not mapped:
+                        # General Paninian case-ending stem fallback for inflected surfaces / Vidyut stem variants (e.g. rAmaH->rAma, mAsam->mAsa, vIraH->vIra, kroSam->kroSa)
+                        surf_c = canonicalize_slp1_surface(tok.get("surface_slp1") or "")
+                        for suf, add_ch in (
+                            ("ena", "a"), ("eRa", "a"), ("asya", "a"), ("AnAm", "a"), ("eByaH", "a"),
+                            ("ezu", "a"), ("Aya", "a"), ("At", "a"), ("Am", "a"), ("An", "a"),
+                            ("AH", "a"), ("aH", "a"), ("am", "a"), ("aM", "a"), ("e", "a"), ("O", "a"),
+                            ("iH", "i"), ("im", "i"), ("uH", "u"), ("um", "u"), ("H", ""), ("m", ""), ("M", ""),
+                        ):
+                            if len(surf_c) > len(suf) + 2 and surf_c.endswith(suf):
+                                cand_st = surf_c[:-len(suf)] + add_ch
+                                m_try = ontology_map.get(cand_st)
+                                if m_try:
+                                    mapped = m_try
+                                    break
                     if mapped:
                         ontology_mh[0, ti, ki, :] = 0.0
                         resolved_names = []

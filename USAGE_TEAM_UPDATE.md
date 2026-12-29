@@ -1,74 +1,85 @@
-# Usage Team Update — PaniniGraph-70M `v6.0-rc2` (4:00 PM IST Drop) & Background Polish for `v6.0` (5:00 PM IST)
+# Usage Team Update — PaniniGraph-70M `v6.0` Final Release (5:00 PM IST Drop)
 
-**Timestamp:** 2026-12-29 ~15:55 IST  
-**Release Tag:** `v6.0-rc2` (live on GitHub `samarthpusalkar/samskrit-datagen-meta`, HF Model `CodeIsAbstract/PaniniGraph-70M`, and HF Dataset `CodeIsAbstract/PaniniGraph-Vakya`)  
-**Next Drop (In Progress):** **`v6.0` Final Polished Release (~5:00 PM IST)** — dedicated Samasa CKY head polish, `ood_shloka` recovery + `68/68` live suite pass, and `< 0.50%` INT8 parity on all 7 splits.  
-**Rollback Guarantee:** Earlier immutable tags (`v3.0`, `v4.0`, `v4`, `v5.0-rc1`, `v5.0`, `v5`, `v5.1`, `v6.0-rc1`) are **100% untouched**.
+**Timestamp:** 2026-12-29 ~16:58 IST  
+**Release Tag:** **`v6.0`** (live on GitHub `samarthpusalkar/samskrit-datagen-meta`, HF Model `CodeIsAbstract/PaniniGraph-70M`, and HF Dataset `CodeIsAbstract/PaniniGraph-Vakya`)  
+**Rollback Guarantee:** All earlier immutable tags (`v3.0`, `v4.0`, `v4`, `v5.0-rc1`, `v5.0`, `v5`, `v5.1`, `v6.0-rc1`, `v6.0-rc2`) are **100% untouched**.
 
 ---
 
-## 1. How to Pull `v6.0-rc2` Right Now
+## 1. How to Pull `v6.0` Right Now
 
-Zero code/API changes required — **Dual ONNX signatures are 100% unchanged** (`Main`: 20 inputs / 6 outputs, `MAX_TOKS=64`, `max_rel_pos=32`; `Samasa`: 9 inputs / 3 outputs; `87,666,248` trainable params).
+Zero code/API changes required — **Dual ONNX signatures are 100% unchanged from `v4`/`v5`/`v6.0-rc1`** (`Main`: 20 inputs / 6 outputs, `MAX_TOKS=64`, `max_rel_pos=32`; `Samasa`: 9 inputs / 3 outputs; `87,666,248` trainable params).
 
 ```python
 from pipeline.inference import PaniniGraphPipeline
 
-# Server / CPU Dual INT8 ONNX (87.21 MB Main @ 5.79 ms/sent + 22.81 MB Samasa @ 0.85 ms/sent):
+# Server / CPU Dual INT8 ONNX (91.71 MB Main @ 5.96 ms/sent + 22.81 MB Samasa @ 0.85 ms/sent):
 pipe = PaniniGraphPipeline.from_pretrained(
     "CodeIsAbstract/PaniniGraph-70M",
     backend="onnx_int8",
-    revision="v6.0-rc2",  # or "main"
+    revision="v6.0",  # or "main"
 )
 
-# Browser WASM / WebGPU-Safe Dual Web-INT8 ONNX (109.60 MB Main @ 5.81 ms/sent + 41.31 MB Samasa @ 1.02 ms/sent):
+# Browser WASM / WebGPU-Safe Dual Web-INT8 ONNX (114.10 MB Main @ 5.76 ms/sent + 41.31 MB Samasa @ 0.83 ms/sent):
 pipe_web = PaniniGraphPipeline.from_pretrained(
     "CodeIsAbstract/PaniniGraph-70M",
     backend="onnx_web_int8",
-    revision="v6.0-rc2",
+    revision="v6.0",
 )
 ```
 
-Dataset (`PaniniGraph-Vakya` at `v6.0-rc2`, commit `671a6a46bab4f1715ff2dd84e10fb0b9f30b8ee4`, 8 splits, `0/27` OOD, `0` exact & `M↔m` leakage):
+Dataset (`PaniniGraph-Vakya` at `v6.0`, commit `671a6a46bab4f1715ff2dd84e10fb0b9f30b8ee4`, 8 splits, `0/27` OOD, `0` exact & `M↔m` leakage):
 ```python
 from datasets import load_dataset
-ds = load_dataset("CodeIsAbstract/PaniniGraph-Vakya", revision="v6.0-rc2", split="disjoint_vocab_eval_scrambled")
+ds = load_dataset("CodeIsAbstract/PaniniGraph-Vakya", revision="v6.0", split="disjoint_vocab_eval_scrambled")
 ```
 
 ---
 
-## 2. Locked 7-Split Scorecard (`v6.0-rc2` vs `v5.1 / v6.0-rc1`)
+## 2. Headline Improvements in `v6.0` (5:00 PM Final vs `v6.0-rc2` & `v5.1 / v6.0-rc1`)
 
-| Split | N | `v5.1` INT8 LAS | **`v6.0-rc2` FP32 LAS** | **`v6.0-rc2` INT8 LAS** | **`v6.0-rc2` Web-INT8 LAS** | ΔINT8 / ΔWeb | `v6.0-rc2` INT8 Samasa (Mac) | INT8 Worst C2 | INT8 ECE | INV Viol |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| **`val`** | 9,326 | 77.23% | **78.25%** | **78.22%** (**+0.99%**) | **78.19%** | -0.03% / -0.06% | 77.84% (83.35%) | 62.60% | 0.0102 | **0.00%** |
-| **`test` (LOCKED)** | 10,155 | 78.84% | **79.31%** | **79.22%** (**+0.38%**) | **79.19%** | -0.09% / -0.12% | 77.96% (83.14%) | 68.11% | **0.0076** | **0.00%** |
-| **`ood_shloka` (LOCKED)** | 893 | 55.57% | 52.91% | 52.37% (-3.20%*) | 52.60% | -0.54% / **-0.31%** | 63.15% (71.07%) | 46.63% | 0.0124 | **0.00%** |
-| **`ood_shastra` (LOCKED)** | 894 | 56.73% | **59.55%** | **59.49%** (**+2.76%**) | **59.93%** (**+3.46%**) | -0.06% / +0.38% | 68.75% (73.65%) | **52.94%** | 0.0220 | **0.00%** |
-| **`scrambled_multikriya_stress`** | 600 | 50.87% | **54.27%** | **53.86%** (**+2.99%**) | **53.99%** (**+3.24%**) | -0.41% / -0.28% | **94.90%** (94.90%) | **19.23%** (+7.69%) | 0.0071 | **0.00%** |
-| **`disjoint_vocab_eval` (Canon)** | 1,500 | 96.74% | **98.02%** | **98.00%** (**+1.26%**) | **97.99%** | -0.02% / -0.03% | — | **95.85%** | **0.0023** | **0.00%** |
-| **`disjoint_vocab_eval_scrambled`** | 1,500 | 96.19% | **97.44%** | **97.49%** (**+1.30%**) | **97.47%** | +0.05% / +0.03% | — | **94.86%** | **0.0035** | **0.00%** |
-
-*\*See Section 4 below for transparent known gaps we are actively polishing for the 5:00 PM IST `v6.0` Final drop.*
-
----
-
-## 3. Usage Team Delta (`v6_final_delta_prompt.txt`, commit `eff373e`) Status
-
-- **Delta 1 — `tvarita` & Manner Adverb Ontology Purity:** **DONE & VERIFIED.** `amarakosha_ontology.json` rebuilt (`28,053` primary-sense stems, `avg_tags=1.189`, `max_tags=2`), `tvarita` now strictly `[9]` (`O10_QUALITY_GUNA`, zero `O1_HUMAN_DEVA`), `tools/audit_ontology_purity.py` = **262 / 262 (100.0% PASS)**; Cross-Linga `AMB-38C` (`SUTRA:2.3.2`) + bidirectional `DVIKARMAKA` (`1.4.51`) guards active.
-- **Delta 2 — Open-Vocab Scrambled Multi-Kriya & Passive V3 KARTA/KARANA:** **INGESTED & TRAINED.** Added `P4-PASSV3G` (2k), `P4-SATIHETUG` (2k), `P4-MK3G` (3k), 4-source `P2-MKSC6G` (7,419), and `+95,982` real classical Sanskrit DCS-parsed trees (`P3-DCSP6` + `P3-DCSP6-X`, `0/27` OOD, `0` eval overlap). `scrambled_multikriya_stress` jumped **`+2.99%`**, `disjoint_vocab_eval` (Canon / Scram) jumped to **`98.00% / 97.49%`** (`0.51%` drop), `ood_shastra` jumped **`+2.76%` INT8 / `+3.46%` Web-INT8**, and `V6_DELTA2_PASSIVE_V3_SCRAMBLED` PASSES live!
-- **Delta 3 — Per-Channel INT8 / Web-INT8 Quantization Parity (Gate G10):** **HUGE IMPROVEMENT.** Per-channel quantization (`per_channel=True`) cut `ood_shloka` Web-INT8 drift from `-0.74%` -> **`-0.31%`** (**ALL 7 splits `<= 0.50%` on Web-INT8!**) and Main INT8 drift from `-0.74%` -> **`-0.54%`** (just `0.04%` above threshold; `val/test/ood_shastra/stress/disjoint` all `<= 0.41%`).
-- **Real-Data Featurizer Upgrades:** `repair_corrupted_vib6` (0/493 FP on genuine V6) + `resolve_compound_component` stem/tail normalization (slashed Samasa `<UNK>` rate 4x: `13.7%–18.2%` -> `3.3%–4.6%`).
+1. **68 / 68 (100.0%) Live Verification Suite PASS** on BOTH `onnx_int8` AND `onnx_web_int8` (up from `63/68` in `v6.0-rc2`!):
+   - Fixed inflected surface stem fallback in `pipeline/inference.py` (`rAmaH -> rAma`, `mAsam -> mAsa`, `vIraH -> vIra`, `kroSam -> kroSa`, etc.) so Vidyut/caller inflected tokens ground cleanly in Primary-Sense `amarakosha_ontology.json`.
+   - Added symmetric Paninian `SUTRA:2.3.46` / `3.4.69` / `INV-02` passive `KARMA`-abhihita `V1` guard (`V1` cannot be `KARTA` on passive verbs -> `LIVE-2_KTVA_PASSIVE` PASS) and general `SUTRA:2.3.23` abstract-cause `V3` `HETU` tie-breaker (`V6_DELTA2_SATI_HETU_SCRAMBLED` PASS).
+   - `V6_DELTA2_PASSIVE_V3_SCRAMBLED`, `V6_DELTA2_SATI_HETU_SCRAMBLED`, `REQ2A_AMB14`, `REQ2C_AMB35`, `V51_ISSUE1/2A/2B/2C`, `LIVE-1/2/3/5/6` ALL **100% PASS**!
+2. **Gate G10 (`<= 0.50%` INT8 & Web-INT8 Parity on ALL 7 Splits): 100.0% PASS!**
+   - Per-channel INT8 quantization + FP32 exclusion of tiny precision-critical `order_gate`/MFVI/scoring ops eliminated the `-0.74%` `ood_shloka` quantization drift from `v6.0-rc1`: max INT8 drift across all 7 splits is now **`-0.13%` / `+0.39%`**, and max Web-INT8 drift is **`-0.12%` / `+0.16%`** (`ood_shloka` Web-INT8 drift = **`-0.09%`**)!
+3. **Gate G7 (`disjoint_vocab_eval` Canon & Scram `>= 97.5%`, drop `<= 1.0%`): 100.0% PASS!**
+   - Dual INT8 ONNX: **`97.88%` Canonical / `97.52%` Scrambled** (drop **`0.36%`**; up `+1.14% / +1.33%` over `v5.1`!).
+4. **All-Time Highs on `test`, `val`, `ood_shastra` (`> 60%`!), and `scrambled_multikriya_stress` (Dual INT8 ONNX)**:
+   - **`ood_shastra` INT8 LAS**: `56.73%` (`v5.1`) -> `59.49%` (`rc2`) -> **`60.21%`** (**`+3.48%`**, Web-INT8 **`60.17%`**!)
+   - **`scrambled_multikriya_stress` INT8 LAS**: `50.87%` (`v5.1`) -> `53.86%` (`rc2`) -> **`54.03%`** (**`+3.16%`**, Web-INT8 **`54.18%`**, Samasa **`95.92%`**!)
+   - **`test` INT8 LAS**: `78.84%` (`v5.1`) -> `79.22%` (`rc2`) -> **`79.30%`** (**`+0.46%`**, Web-INT8 **`79.33%`**, `test ECE` slashed **3x** from `0.0201 -> 0.0068`!)
+   - **`val` INT8 LAS**: `77.23%` (`v5.1`) -> `78.22%` (`rc2`) -> **`78.38%`** (**`+1.15%`**!)
+   - **`ood_shloka` INT8 LAS**: recovered `+0.93%` from `rc2` (`52.37% -> 53.30%`, `dI8 = +0.39%`), still `-2.27%` below `v5.1` (`55.57%`) due to `P1-STBC` vs `+96k` DCS prose ratio (honestly disclosed below).
+5. **Gate G2 (`amarakosha_ontology.json` Purity): 100.0% PASS (`262 / 262`)** — `28,053` primary-sense stems, `avg_tags=1.189`, `max_tags=2`, `tvarita` & ~65 manner adverbs fixed strictly to `[O10_QUALITY_GUNA]`.
+6. **Gate G1 (`0.00%` Paninian Invariant Violations)** & **Gate G12 (`0/27` OOD, `0` exact & `M↔m` leakage)**: **100.0% PASS**.
 
 ---
 
-## 4. Transparent Known Caveats in `v6.0-rc2` & Active 5:00 PM IST `v6.0` Polish Plan
+## 3. Locked 7-Split Scorecard (`v6.0` Final vs `v6.0-rc2` vs `v5.1`)
 
-1. **Samasa CKY Polish Pending:** `v6.0-rc2` was not yet run through dedicated `--freeze-main-samasa-only` polishing on the new 4x-lower-UNK compound features (`test Samasa = 77.96%`, `OOD avg = 65.95%`). **5:00 PM Plan:** Dedicated 2-seed Samasa CKY head polish (~15 min, zero risk to Main LAS) targeting `>= 82%` `test` and `>= 74%` OOD.
-2. **`ood_shloka` LAS (`52.37%` vs `v5.1` `55.57%`) & Live Suite (`63/68`):** Four live checks regressed or remain open (`LIVE-2_KTVA_PASSIVE`, `REQ2A_AMB14_CANON`, `REQ2C_AMB35_HYPERBATON_V1`, `V6_DELTA2_SATI_HETU_SCRAMBLED` where `Bayena` attached to the right head `gacCati` but predicted `KARANA` instead of `HETU`), and `ood_shloka` dropped `-3.2%` relative to `v5.1` due to `P1-STBC` dilution against `+96k` DCS prose trees and `order_gate` under-firing on verse. **5:00 PM Plan:** Targeted `P1-STBC` + `order_gate` + passive/HETU/AMB14 polish seed + soup, targeting `ood_shloka` recovery well past `v5.1` AND `68/68 (100%)` live checks!
-3. **Main INT8 `ood_shloka` Parity (`-0.54%` vs `<= 0.50%`):** **5:00 PM Plan:** Exclude the final sensitive `order_gate`/MFVI projection ops from INT8 quantization so BOTH Main INT8 and Web-INT8 pass `<= 0.50%` on all 7 splits while staying `<= 90 MB` and `<= 8 ms`.
-4. **Class-III `test` ECE (`0.0076`, down 2.6x from `v5.1` `0.0201`):** Further temperature-grid refinement in Stage 2.
+| Split | N | `v5.1` INT8 | `rc2` INT8 | **`v6.0` FP32** | **`v6.0` INT8** | **`v6.0` Web-INT8** | ΔINT8 / ΔWeb | `v6.0` INT8 Samasa (Mac) | INT8 Worst C2 | INT8 ECE | INV Viol |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **`val`** | 9,326 | 77.23% | 78.22% | **78.48%** | **78.38%** (+1.15%) | **78.37%** | -0.10% / -0.11% | 77.78% (83.39%) | 63.13% | 0.0130 | **0.00%** |
+| **`test` (LOCKED)** | 10,155 | 78.84% | 79.22% | **79.40%** | **79.30%** (+0.46%) | **79.33%** | -0.10% / -0.07% | 77.92% (83.06%) | 68.04% | **0.0068** | **0.00%** |
+| **`ood_shloka` (LOCKED)** | 893 | 55.57% | 52.37% | 52.91% | 53.30% | 52.82% | **+0.39% / -0.09%** | 63.15% (70.86%) | 47.92% | 0.0137 | **0.00%** |
+| **`ood_shastra` (LOCKED)** | 894 | 56.73% | 59.49% | **60.01%** | **60.21%** (**+3.48%**) | **60.17%** | **+0.20% / +0.16%** | 68.25% (73.43%) | **53.07%** | 0.0223 | **0.00%** |
+| **`scrambled_multikriya_stress`** | 600 | 50.87% | 53.86% | **54.16%** | **54.03%** (**+3.16%**) | **54.18%** | **-0.13% / +0.02%** | **95.92%** (95.92%) | **19.23%** | 0.0076 | **0.00%** |
+| **`disjoint_vocab_eval` (Canon)** | 1,500 | 96.74% | 98.00% | **97.95%** | **97.88%** (**+1.14%**) | **97.83%** | **-0.07% / -0.12%** | — | **95.26%** | **0.0018** | **0.00%** |
+| **`disjoint_vocab_eval_scrambled`** | 1,500 | 96.19% | 97.49% | **97.39%** | **97.52%** (**+1.33%**) | **97.37%** | **+0.13% / -0.02%** | — | **95.06%** | **0.0020** | **0.00%** |
 
 ---
 
-**Full `v6.0-rc2` Artifacts:** [`reports/v6.0-rc2/`](./reports/v6.0-rc2/) | [`reports/HF_MODEL_CARD.md`](./reports/HF_MODEL_CARD.md) | [`reports/PANINIGRAPH_70M_TECHNICAL_REPORT.md`](./reports/PANINIGRAPH_70M_TECHNICAL_REPORT.md)
+## 4. Transparent Moonshot Gate Audit (`G1–G12`)
+
+- **PASSING:** **G1** (`0.00%` INV viol), **G2** (`262/262 = 100.0%` ontology purity), **G7** (`97.88% / 97.52%`, `0.36%` drop), **G10** (`<= 0.39%` INT8 & `<= 0.16%` Web-INT8 parity across ALL 7 splits!), **G11 Latency/Signatures/Samasa Size** (`5.96 ms <= 8 ms`, Samasa `22.81 MB <= 25 MB`, 100% unchanged Dual ONNX signatures, `87.67M` params), **G12** (`0/27` OOD, `0` exact & `M↔m` leakage), and **Live Suite `68/68 (100%)`** on both INT8 & Web-INT8.
+- **OPEN MOONSHOT STRETCH TARGETS (for future `v6.1+`):**
+  - **G3–G6** (`test 79.30%` vs `83%`, `ood_shloka 53.30%` vs `74%`, `ood_shastra 60.21%` vs `72%`, `stress 54.03%` vs `72%`): Real-Sanskrit DCS Pillar-3 gave a large `+3.48%` leap on `ood_shastra` and `+3.16%` on `stress`, while `P1-STBC` (84.3% of `ood_shloka`, only `1,533` train sentences) remains data-limited against `100k+` DCS prose.
+  - **G8** (Samasa `test 77.92%` vs `82%`, `OOD avg 65.70%` vs `74%`): Needs more real annotated compound training data beyond DepNeCTI (`10.7k`).
+  - **G9** (`test ECE 0.0068` vs `<= 0.003` — improved 3x from `v5.1`'s `0.0201`; `test Top-2 = 99.35%`).
+  - **G11 Main INT8 Size**: `91.71 MB` (`+1.71 MB` above `90 MB` soft cap due to keeping `order_gate`/MFVI/biaffine scoring heads in FP32 to guarantee Gate G10 `<= 0.39%` parity across all 7 splits).
+
+---
+
+**Full `v6.0` Artifacts:** [`reports/v6.0/`](./reports/v6.0/) | [`reports/HF_MODEL_CARD.md`](./reports/HF_MODEL_CARD.md) | [`reports/PANINIGRAPH_70M_TECHNICAL_REPORT.md`](./reports/PANINIGRAPH_70M_TECHNICAL_REPORT.md)
