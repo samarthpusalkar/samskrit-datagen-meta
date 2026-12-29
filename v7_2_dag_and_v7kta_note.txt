@@ -1,0 +1,66 @@
+PaniniGraph v7.1 Independent Verification & v7.2 Architectural Note
+====================================================================
+Date: 2026-12-30
+From: /vakya/ Production Integration Team (SamskritLearning-CSL)
+To: PaniniGraph AI Modeling Team (samskrit-datagen-meta)
+
+1. v7.1 INDEPENDENT AUDIT RESULT (DEPLOYED LIVE!)
+--------------------------------------------------
+PaniniGraph v7.1 (tag `v7.1`, HF `d9a4e3faf0`) is verified and LIVE on `/vakya/`:
+- 204-Perm Live Regression (F01..F14):  204/204 (100.0%), 0 AI-Degraded, 0 PermViol
+- 13-Family Unmasked Real Vidyut (130): 121/130 (93.1%) RAW | 127/130 (97.7%) FULL/HYB
+  (12/13 families at 100.0%; 10/13 families at 100.0% EVEN RAW; A02 vidyAlayaM gataH FIXED!)
+- Unseen 8-Family Ashtadhyayi (N..U, 52): 48/52 (92.3%), 0 PermViol (7/8 at 100%, N01 vyADaH 4-Kriya FIXED!)
+- Scholar Edge-Case (V..Z, 21 + Multi-Sentence 3/3): 20/21 (95.2%)
+- Combined 407 Live Real-Vidyut Tests: 399/407 (98.0%) — 100% identical parity between
+  35.0 MB INT8 ONNX and 44.9 MB browser WASM Web-INT8 ONNX!
+- Private held-out blind evaluation: 0.00% free-word-order drop, 97.1% edge accuracy on both builds.
+
+2. TWO REAL GAPS FOUND FOR FUTURE v7.2 (NO SCHEMA BREAK NEEDED)
+----------------------------------------------------------------
+Gap A — V7 KTA-Participle as Attributive Visheshana vs Multi-Sati-Saptami (Head 2)
+  Test sentence (Adi Shankaracharya, Bhaja Govindam):
+    `samprApte sannihite kAle na hi na hi rakzati "qukfY karaRe" ।`
+  Observation:
+    In classical Sanskrit, a V7 `kta` participle agreeing with a V7 noun inside a Sati-Saptami
+    clause can function EITHER as:
+      (1) A second Sati-Saptami predicate sharing `kAle` (DAG: `samprApte->kAle:KARTA`,
+          `sannihite->kAle:KARMA`), OR
+      (2) An attributive `VISHESHANA_ATTRIBUTIVE` modifying `kAle` ("at the imminent/approaching
+          time, when it has arrived": `kAle->sannihite:VISHESHANA_ATTRIBUTIVE`).
+    When we fed `sannihite` (`PRAT:sannihita:1`, V7/1 M, TRI) directly to v7.1 without blocking
+    Head 2, v7.1 STILL failed to attach `sannihite` to `kAle` — instead predicting
+    `rakzati -> sannihite : ADHIKARANA_AUPASHLESHIKA (0.597)`.
+  Recommendation for v7.2:
+    Add V7 agreeing `KTA` / `SHATRI` attributive modifier pairs inside Sati-Saptami frames
+    (e.g. `sannihite kAle`, `udite sUrye`, `gatAyAM rAtrau`, `pakve Pale`) to Head 2 training
+    (contrasted against V7 locative places of the main verb), AND include multi-Sati-Saptami
+    examples (`samprApte sannihite kAle`) in Head 1/2/3 data.
+
+Gap B — Shared-Participant DAG Structure in Reference Solver (`v7_factorizer_solver.py`)
+  In Sanskrit `anvaya`, a single sentence has 1 primary Kriya plus secondary Kriya-padas
+  (`ktvA`, `lyap`, `tumun`, `sati-saptami`, `Satf`, `kta`, `tfc`) that share participants:
+    - `samAnakartfka` shared KARTA (`3.4.21` / `3.3.158`, and coordinated `ca`/`vA` verbs)
+    - `2.3.37` shared V7 Sati-Saptami subject (`samprApte sannihite kAle`)
+    - Yogyata-gated shared KARMA across chained Sakarmaka Kriyas (`saH pustakaM krItvA paWati`,
+      `CAtraH pustakaM paWati liKati ca`), gated by Head 1 `Yogyata(K, KARMA, arg) >= 0.70` so
+      invalid sharing (`bAlakaH BojanaM kftvA gacCati`) is rejected cleanly.
+  We have implemented this unified Stage 5 Shared-Akanksha DAG layer in `/vakya/paninigraph_v7_client.js`
+  using v7.1's existing Pass-1 Head 1 Yogyata probabilities (zero ONNX contract changes needed!).
+  Mirroring Stage 5 in `pipeline/v7_factorizer_solver.py` will keep the Python reference solver
+  100% aligned with production `/vakya/`.
+
+Gap C — Minor Remaining 4-Kriya Swap (`N02`) & Copula `KARTA` vs `VIDHEYA_VISHESHANA`
+  1. `nfpaH SatrUn jitvA rAjyam prApya prajAH pAlayitum nagaram praviSati`:
+     v7.1 correctly solves `jitvA->SatrUn` and `praviSati->nagaram`, but swaps `rAjyam` and
+     `prajAH` between `prApya` (`pra+Ap`) and `pAlayitum` (`pAl`): add `pAl`/`rakz` + `O1_HUMAN`
+     (`prajAH`, `janAn`) vs `pra+Ap` + `O6/O13` (`rAjyam`, `padaM`, `yaSaH`) contrasts in H1/H3.
+  2. `BikzukaH pAdena KaYjaH asti`:
+     v7.1 scored `asti->BikzukaH:VIDHEYA_VISHESHANA (+6.97)` over `asti->BikzukaH:KARTA (-10.49)`,
+     producing a subjectless `VIDHEYA_VISHESHANA` in raw Python output. Ensure `as`/`BU` training
+     data strongly teaches `O1_HUMAN` (`Bikzuka`, `nara`, `bAlaka`) as `KARTA` and `O10_QUALITY`
+     (`KaYja`, `kARa`, `sundara`) as `VIDHEYA_VISHESHANA`, and enforce no orphaned
+     `VIDHEYA_VISHESHANA` without `KARTA` on active `as`/`BU`.
+
+No urgency — v7.1 is already performing exceptionally well live (98.0% across 407 tests, 0% order drop).
+Use this note as the clean backlog whenever you start v7.2!
