@@ -346,7 +346,7 @@ class PaniniGraphV7Runner:
         cls,
         repo_id: str = "CodeIsAbstract/PaniniGraph-70M",
         backend: str = "onnx_int8",
-        revision: str = "v7.1",
+        revision: str = "v7.2",
         lambda_h3: float = 0.85,
         cache_dir: Optional[str] = None,
     ):
@@ -427,12 +427,15 @@ class PaniniGraphV7Runner:
             )
             return tuple(x.float().cpu().numpy() for x in outs[:5])
 
-    def parse_record(self, rec: dict, mode: str = "full") -> dict:
+    def parse_record(self, rec: dict, mode: str = "full", shared_dag: bool = False) -> dict:
         """
         Parses a Vakya record using Pure Order-Invariant PaniniGraph v7.
         mode="full": Deterministic Paninian Factorizer + Global Akanksha Solver + Head 3 Rerank
+                     (returns primary tree in `edges`, plus Stage 5 Shared-Akanksha DAG in `shared_edges` & `dag_edges`)
+        mode="dag" (or shared_dag=True): merges Stage 5 Shared-Akanksha DAG edges directly into `edges`
         mode="raw":  Pure Head 1 + Head 2 argmax per token (zero Akanksha bonuses, zero Head 3)
         """
+        emit_dag_in_edges = bool(shared_dag or mode == "dag")
         toks = rec["tokens"]
         T = len(toks)
         sel_cands, raw_nodes = _select_best_morph_candidates(
@@ -731,6 +734,7 @@ class PaniniGraphV7Runner:
 
         # Build per-token candidate option lists: (kind, parent_idx, label, raw_score, prob)
         options_per_tok: Dict[int, List[Tuple[str, int, str, float, float]]] = defaultdict(list)
+        h1_prob_map: Dict[Tuple[int, int, str], float] = {}
 
         for idx_p, (k_i, a_i, r_str, legal_rids) in enumerate(h1_meta):
             rid = EDGE_LABEL_TO_ID[r_str]
@@ -739,6 +743,7 @@ class PaniniGraphV7Runner:
             # Pure neural score combining pairwise compatibility + conditional role log-prob
             sc = yog_s + 0.55 * lsm[rid]
             prob = 1.0 / (1.0 + math.exp(-max(-15.0, min(15.0, yog_s))))
+            h1_prob_map[(k_i, a_i, r_str)] = prob
             options_per_tok[a_i].append(("KRIYA", k_i, r_str, sc, prob))
 
         for idx_p, (h_i, m_i, legal_mrels) in enumerate(h2_meta):
@@ -934,6 +939,16 @@ class PaniniGraphV7Runner:
                 # Sati-Saptami (2.3.37) V7 participle MUST receive its V7 KARTA/KARMA!
                 if k_i in sati_parts and ("KARTA" in k_roles or "KARMA" in k_roles):
                     ak_bonus += 2.8
+                # v7.2 Gap C.2: Active as/BU copula MUST NOT emit orphaned VIDHEYA_VISHESHANA without a KARTA!
+                is_active_cop = (
+                    kn["abhihita_str"] == "KARTA"
+                    and (kn["dhatu_str"] in ("DHATU:02.0060", "DHATU:01.0001") or kn.get("root_slp1") in ("as", "BU"))
+                )
+                if is_active_cop:
+                    if "KARTA" in k_roles:
+                        ak_bonus += 2.2
+                    if "VIDHEYA_VISHESHANA" in k_roles and "KARTA" not in k_roles and kn.get("purusha", 1) == 1:
+                        ak_bonus -= 18.0
             # Panini 2.3.65 completeness bonus for TRIN_NVUL heads receiving their unique KARMA
             for tn_i in trin_nvul_heads:
                 if any(v[0] == "MOD" and v[1] == tn_i and v[2] == "KARMA" for v in asgn.values()):
@@ -1017,10 +1032,228 @@ class PaniniGraphV7Runner:
                         best_tot = tot
                         best_asgn = asgn
 
+        # Final v7.2 Gap C.2 safety invariant: active 3rd-person as/BU NEVER emits an orphaned
+        # VIDHEYA_VISHESHANA without a KARTA (even on unseen OOV stems!).
+        for k_i in live_kriyas:
+            kn = nodes[k_i]
+            if (
+                kn["abhihita_str"] == "KARTA"
+                and kn.get("purusha", 1) == 1
+                and (kn["dhatu_str"] in ("DHATU:02.0060", "DHATU:01.0001") or kn.get("root_slp1") in ("as", "BU"))
+            ):
+                vid_args = [
+                    a_i for a_i, v in best_asgn.items()
+                    if v[0] == "KRIYA" and v[1] == k_i and v[2] == "VIDHEYA_VISHESHANA"
+                ]
+                has_karta_k = any(
+                    v[0] == "KRIYA" and v[1] == k_i and v[2] in ("KARTA", "PRAYOJAKA_KARTA")
+                    for v in best_asgn.values()
+                )
+                if vid_args and not has_karta_k:
+                    best_va = max(vid_args, key=lambda a_i: (h1_prob_map.get((k_i, a_i, "KARTA"), 0.0), -a_i))
+                    old = best_asgn[best_va]
+                    best_asgn = dict(best_asgn)
+                    best_asgn[best_va] = ("KRIYA", k_i, "KARTA", old[3], h1_prob_map.get((k_i, best_va, "KARTA"), old[4]))
+
+        # --- STAGE 5 (v7.2 Gap B): UNIFIED SHARED-AKANKSHA DAG POST-PASS (0 ONNX CHANGES, 0 CYCLES!) ---
+        shared_edges_c, dag_acyclic = self._compute_stage5_shared_dag(
+            nodes=nodes,
+            main_kriyas=main_kriyas,
+            primary_main=primary_main,
+            ktvas=ktvas,
+            tumuns=tumuns,
+            sati_parts=sati_parts,
+            has_coord=has_coord,
+            fixed_edges=fixed_edges,
+            best_asgn=best_asgn,
+            h1_prob_map=h1_prob_map,
+        )
+
         return self._build_output_dict(
             rec, canon_to_orig, sel_cands, nodes, main_kriyas, fixed_edges, best_asgn,
             raw_h1_count=len(h1_meta), raw_h2_count=len(h2_meta), used_h3=used_h3,
+            shared_edges_c=shared_edges_c, dag_acyclic=dag_acyclic, emit_dag_in_edges=emit_dag_in_edges,
         )
+
+    @staticmethod
+    def _compute_stage5_shared_dag(
+        nodes: List[dict],
+        main_kriyas: List[int],
+        primary_main: Optional[int],
+        ktvas: List[int],
+        tumuns: List[int],
+        sati_parts: List[int],
+        has_coord: bool,
+        fixed_edges: List[Tuple[int, int, str, float]],
+        best_asgn: Dict[int, Tuple[str, int, str, float, float]],
+        h1_prob_map: Dict[Tuple[int, int, str], float],
+        shared_karma_thresh: float = 0.70,
+    ) -> Tuple[List[Tuple[int, int, str, float, str]], bool]:
+        """
+        Stage 5 Shared-Akanksha DAG Layer (mirrors /vakya/paninigraph_v7_client.js, position-free!).
+        Propagates shared participants across secondary/coordinated Kriyas with strict cycle prevention:
+          1. samAnakartfka shared KARTA (Panini 3.4.21 ktvA/lyap, 3.3.158 tumun, coordinated ca/vA verbs).
+          2. Panini 2.3.37 shared V7 Sati-Saptami subject across multi-Sati-Saptami participles.
+          3. Yogyata-gated shared KARMA across chained Sakarmaka Kriyas strictly gated by Pass-1 Head 1
+             P(Yogyata(K, KARMA, arg)) >= 0.70 so invalid sharing (e.g. BojanaM -> gacCati) is rejected!
+        """
+        T = len(nodes)
+        adj: Dict[int, set] = defaultdict(set)
+        existing_triples = set()
+        kriya_roles: Dict[int, Dict[str, List[int]]] = defaultdict(lambda: defaultdict(list))
+
+        for s_c, d_c, lb, _ in fixed_edges:
+            adj[s_c].add(d_c)
+            existing_triples.add((s_c, d_c, lb))
+            kriya_roles[s_c][lb].append(d_c)
+
+        for a_c, (kind, p_c, lb, _, _) in best_asgn.items():
+            if kind == "ROOT" or p_c < 0:
+                continue
+            adj[p_c].add(a_c)
+            existing_triples.add((p_c, a_c, lb))
+            if kind == "KRIYA":
+                kriya_roles[p_c][lb].append(a_c)
+
+        def _is_reachable(start: int, target: int) -> bool:
+            if start == target:
+                return True
+            stack = [start]
+            seen = {start}
+            while stack:
+                u = stack.pop()
+                for nxt in adj.get(u, ()):
+                    if nxt == target:
+                        return True
+                    if nxt not in seen:
+                        seen.add(nxt)
+                        stack.append(nxt)
+            return False
+
+        shared_edges_c: List[Tuple[int, int, str, float, str]] = []
+
+        def _try_add(s_c: int, d_c: int, lb: str, pr: float, rule: str) -> bool:
+            if s_c == d_c or (s_c, d_c, lb) in existing_triples:
+                return False
+            if _is_reachable(d_c, s_c):
+                return False  # Hard guarantee: 0 cycles in DAG!
+            adj[s_c].add(d_c)
+            existing_triples.add((s_c, d_c, lb))
+            kriya_roles[s_c][lb].append(d_c)
+            shared_edges_c.append((s_c, d_c, lb, float(pr), rule))
+            return True
+
+        # --- Rule 1: samAnakartfka shared KARTA (3.4.21 ktvA/lyap, 3.3.158 tumun, coordinated ca/vA verbs) ---
+        primary_kartas: List[int] = []
+        if primary_main is not None:
+            primary_kartas = sorted(set(kriya_roles[primary_main]["KARTA"] + kriya_roles[primary_main]["PRAYOJAKA_KARTA"]))
+        if not primary_kartas:
+            for mk in sorted(main_kriyas):
+                ks = sorted(set(kriya_roles[mk]["KARTA"] + kriya_roles[mk]["PRAYOJAKA_KARTA"]))
+                if ks:
+                    primary_kartas = ks
+                    break
+
+        if primary_kartas:
+            for k_sub in sorted(set(ktvas + tumuns)):
+                if k_sub == primary_main:
+                    continue
+                if kriya_roles[k_sub]["KARTA"] or kriya_roles[k_sub]["PRAYOJAKA_KARTA"]:
+                    continue
+                rule_s = "3.4.21_SAMANAKARTFKA" if k_sub in ktvas else "3.3.158_TUMUN_KARTA"
+                for a_k in primary_kartas:
+                    _try_add(k_sub, a_k, "KARTA", 1.0, rule_s)
+
+            if has_coord and len(main_kriyas) >= 2:
+                for mk in sorted(main_kriyas):
+                    if nodes[mk]["abhihita_str"] != "KARTA":
+                        continue
+                    if kriya_roles[mk]["KARTA"] or kriya_roles[mk]["PRAYOJAKA_KARTA"]:
+                        continue
+                    for a_k in primary_kartas:
+                        p_k = h1_prob_map.get((mk, a_k, "KARTA"), 0.95)
+                        _try_add(mk, a_k, "KARTA", p_k, "COORD_SHARED_KARTA")
+
+        # --- Rule 2: Panini 2.3.37 shared V7 Sati-Saptami subject across multi-Sati-Saptami participles ---
+        if len(sati_parts) >= 2:
+            sati_subjs: List[Tuple[int, int]] = []
+            for k_s in sorted(sati_parts):
+                for a_s in sorted(set(kriya_roles[k_s]["KARTA"] + kriya_roles[k_s]["KARMA"])):
+                    if nodes[a_s]["node_vibhakti"] == 7:
+                        sati_subjs.append((k_s, a_s))
+            sati_set = set(sati_parts)
+            n_v7_nonpart = sum(
+                1 for i, nd in enumerate(nodes)
+                if i not in sati_set and nd["node_vibhakti"] == 7 and not nd["is_tinanta"]
+            )
+            for k_dst in sorted(sati_parts):
+                if kriya_roles[k_dst]["KARTA"] or kriya_roles[k_dst]["KARMA"]:
+                    continue
+                role_dst = "KARMA" if nodes[k_dst]["abhihita_str"] == "KARMA" else "KARTA"
+                best_sati = None
+                for _, a_s in sati_subjs:
+                    if (
+                        nodes[a_s]["node_vacana"] == nodes[k_dst]["node_vacana"]
+                        and _linga_v7_compat(nodes[a_s]["node_linga_used"], nodes[k_dst]["node_linga_used"])
+                    ):
+                        p_sati = h1_prob_map.get((k_dst, a_s, role_dst), 0.0)
+                        if p_sati >= 0.35 or n_v7_nonpart == 1:
+                            cand_key = (p_sati, -a_s)
+                            if best_sati is None or cand_key > best_sati[0]:
+                                best_sati = (cand_key, a_s, max(p_sati, 0.5) if p_sati > 0 else 1.0)
+                if best_sati is not None:
+                    _, a_s, p_use = best_sati
+                    _try_add(k_dst, a_s, role_dst, p_use, "2.3.37_SHARED_SATI_SAPTAMI")
+
+        # --- Rule 3: Yogyata-gated shared KARMA across chained Sakarmaka Kriyas (P >= 0.70) ---
+        if has_coord and len(main_kriyas) >= 2:
+            chain_kriyas = sorted(set(main_kriyas + ktvas + tumuns))
+        else:
+            chain_kriyas = sorted(set(([primary_main] if primary_main is not None else []) + ktvas + tumuns))
+
+        if len(chain_kriyas) >= 2:
+            owned_karmas: List[Tuple[int, int]] = []
+            for k_own in chain_kriyas:
+                for a_k in sorted(set(kriya_roles[k_own]["KARMA"] + kriya_roles[k_own]["PRADHANA_KARMA"])):
+                    if nodes[a_k]["node_vibhakti"] == 2:
+                        owned_karmas.append((k_own, a_k))
+            for k_needy in chain_kriyas:
+                kn = nodes[k_needy]
+                if kn["karmakatva_str"] not in ("SAKARMAKA", "DVIKARMAKA") or kn["abhihita_str"] != "KARTA":
+                    continue
+                if kriya_roles[k_needy]["KARMA"] or kriya_roles[k_needy]["PRADHANA_KARMA"] or kriya_roles[k_needy]["GAUNA_KARMA"]:
+                    continue
+                best_k = None
+                for k_own, a_k in owned_karmas:
+                    if k_own == k_needy:
+                        continue
+                    p_yog = h1_prob_map.get((k_needy, a_k, "KARMA"), 0.0)
+                    if p_yog >= shared_karma_thresh:
+                        cand_key = (p_yog, -a_k)
+                        if best_k is None or cand_key > best_k[0]:
+                            best_k = (cand_key, a_k, p_yog)
+                if best_k is not None:
+                    _, a_k, p_yog = best_k
+                    _try_add(k_needy, a_k, "KARMA", p_yog, "YOGYATA_SHARED_KARMA")
+
+        # Verify DAG acyclicity via Kahn's topological sort
+        indeg = [0] * T
+        for u, nbrs in adj.items():
+            for v in nbrs:
+                if 0 <= v < T:
+                    indeg[v] += 1
+        q = [i for i in range(T) if indeg[i] == 0]
+        visited = 0
+        while q:
+            u = q.pop()
+            visited += 1
+            for v in adj.get(u, ()):
+                if 0 <= v < T:
+                    indeg[v] -= 1
+                    if indeg[v] == 0:
+                        q.append(v)
+        dag_acyclic = (visited == T)
+        return shared_edges_c, dag_acyclic
 
     def _build_output_dict(
         self,
@@ -1034,12 +1267,15 @@ class PaniniGraphV7Runner:
         raw_h1_count: int,
         raw_h2_count: int,
         used_h3: bool,
+        shared_edges_c: Optional[List[Tuple[int, int, str, float, str]]] = None,
+        dag_acyclic: bool = True,
+        emit_dag_in_edges: bool = False,
     ) -> dict:
         toks = rec["tokens"]
-        edges = []
+        primary_edges = []
         for s_c, d_c, lb, pr in fixed_edges:
             s_o, d_o = canon_to_orig[s_c], canon_to_orig[d_c]
-            edges.append({
+            primary_edges.append({
                 "src": s_o, "dst": d_o, "label": lb,
                 "src_surface_slp1": toks[s_o]["surface_slp1"],
                 "dst_surface_slp1": toks[d_o]["surface_slp1"],
@@ -1049,19 +1285,38 @@ class PaniniGraphV7Runner:
             if kind == "ROOT" or p_c < 0:
                 continue
             s_o, d_o = canon_to_orig[p_c], canon_to_orig[a_c]
-            edges.append({
+            primary_edges.append({
                 "src": s_o, "dst": d_o, "label": lb,
                 "src_surface_slp1": toks[s_o]["surface_slp1"],
                 "dst_surface_slp1": toks[d_o]["surface_slp1"],
                 "rel_prob": round(float(pr), 4),
                 "v7_score": round(float(sc), 4),
             })
-        edges.sort(key=lambda e: (e["src"], e["dst"], e["label"]))
+        primary_edges.sort(key=lambda e: (e["src"], e["dst"], e["label"]))
+
+        shared_edges = []
+        for s_c, d_c, lb, pr, rule in (shared_edges_c or []):
+            s_o, d_o = canon_to_orig[s_c], canon_to_orig[d_c]
+            shared_edges.append({
+                "src": s_o, "dst": d_o, "label": lb,
+                "src_surface_slp1": toks[s_o]["surface_slp1"],
+                "dst_surface_slp1": toks[d_o]["surface_slp1"],
+                "rel_prob": round(float(pr), 4),
+                "is_shared": True,
+                "panini_rule": rule,
+            })
+        shared_edges.sort(key=lambda e: (e["src"], e["dst"], e["label"]))
+
+        dag_edges = sorted(
+            primary_edges + shared_edges,
+            key=lambda e: (e["src"], e["dst"], e["label"]),
+        )
+        edges = dag_edges if emit_dag_in_edges else primary_edges
 
         # Deterministic Paninian Adhyahara (DROPPED_KARTA / DROPPED_KARMA)
         adh_list = []
-        karta_srcs = {e["src"] for e in edges if e["label"] in ("KARTA", "PRAYOJAKA_KARTA")}
-        karma_srcs = {e["src"] for e in edges if e["label"] in ("KARMA", "PRADHANA_KARMA", "GAUNA_KARMA")}
+        karta_srcs = {e["src"] for e in dag_edges if e["label"] in ("KARTA", "PRAYOJAKA_KARTA")}
+        karma_srcs = {e["src"] for e in dag_edges if e["label"] in ("KARMA", "PRADHANA_KARMA", "GAUNA_KARMA")}
         for mk_c in main_kriyas:
             mk_o = canon_to_orig[mk_c]
             kn = nodes[mk_c]
@@ -1073,11 +1328,16 @@ class PaniniGraphV7Runner:
 
         return {
             "edges": edges,
+            "primary_edges": primary_edges,
+            "shared_edges": shared_edges,
+            "dag_edges": dag_edges,
             "selected_cand_indices": sel_cands,
             "adhyahara_predictions": adh_list,
             "v7_meta": {
                 "h1_pairs_scored": raw_h1_count,
                 "h2_pairs_scored": raw_h2_count,
                 "used_h3_reranker": used_h3,
+                "shared_dag_edges_added": len(shared_edges),
+                "dag_is_acyclic": dag_acyclic,
             },
         }

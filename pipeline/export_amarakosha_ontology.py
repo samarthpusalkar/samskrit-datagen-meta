@@ -111,13 +111,16 @@ CANONICAL_PRIMARY_OVERRIDES: Dict[str, List[int]] = {
     "tikta": [9], "katu": [9], "amla": [9], "lavaRa": [9, 8], "kazAya": [9], "suganDi": [9],
     "surabhi": [9], "aprOQa": [9], "kuraRwa": [9], "SuBa": [9], "aSuBa": [9], "hita": [9, 12], "ahita": [9, 12],
     "krudDa": [9], "prIta": [9], "suKita": [9], "duHKita": [9],
-    # Core Humans (O1_HUMAN_DEVA) including v7.1 Upgrade 1 additions
+    # v7.2 Gap A: V7 KTA / participial quality modifiers (fixing sannihita/saMnihita wrong O4_BODY_PART!)
+    "sannihita": [9], "saMnihita": [9], "samprApta": [9], "saMprApta": [9],
+    "Asanna": [9], "upasTita": [9], "atIta": [9], "vyatIta": [9], "astamita": [9],
+    # Core Humans (O1_HUMAN_DEVA) including v7.1 Upgrade 1 & v7.2 Gap C additions
     "rAjan": [0], "nfpa": [0], "nfpati": [0], "mahArAja": [0], "rAma": [0], "sItA": [0], "rAvaRa": [0], "daSaraTa": [0],
     "lakzmaRa": [0], "hanumat": [0], "yuDizWira": [0], "arjuna": [0], "BIma": [0], "karRa": [0], "kAlidAsa": [0],
     "vAlmIki": [0], "vyAsa": [0], "vAmana": [0], "bali": [0],
     "muni": [0], "fzi": [0], "guru": [0, 9], "AcArya": [0], "Sizya": [0], "CAtra": [0], "bAla": [0], "bAlaka": [0], "kanyA": [0],
     "paRqita": [0, 9], "brAhmaRa": [0], "kzatriya": [0], "sEnika": [0], "kavi": [0], "gAyaka": [0], "paTika": [0], "dUta": [0],
-    "deva": [0], "devI": [0], "hari": [0], "Siva": [0], "vizRu": [0], "jana": [0], "nara": [0], "puruza": [0], "strI": [0],
+    "deva": [0], "devI": [0], "hari": [0], "Siva": [0], "vizRu": [0], "jana": [0], "prajA": [0], "nara": [0], "puruza": [0], "strI": [0],
     "mAtf": [0], "pitf": [0], "putra": [0], "suta": [0], "tanaya": [0], "BrAtf": [0], "janaka": [0],
     "Bikzuka": [0], "tApasa": [0], "vyADa": [0], "nAvika": [0], "kulAla": [0], "Silpin": [0], "svAmin": [0],
     "yAcaka": [0], "vEdya": [0], "senApati": [0], "gopa": [0], "mantrin": [0], "Bftya": [0], "Bakta": [0],
@@ -140,6 +143,7 @@ CANONICAL_PRIMARY_OVERRIDES: Dict[str, List[int]] = {
     # Knowledge & Speech (O12)
     "SAstra": [11], "veda": [11], "kAvya": [11], "gIta": [11], "vAkya": [11], "vacana": [11], "mantra": [11],
     "vyAkaraRa": [11], "nyAya": [11], "Sloka": [11], "sUtra": [11], "BAzya": [11], "smfti": [11], "Sruti": [11], "vidyA": [11],
+    "pada": [11, 12],
     # Abstract / Value / Goal (O13) including ALL v7.1 Upgrade 1 fixes & additions
     "Darma": [12], "arTa": [12], "kAma": [12], "mokza": [12], "satya": [9, 12], "yaSas": [12],
     "putralABa": [12, 10], "kArya": [10, 12],

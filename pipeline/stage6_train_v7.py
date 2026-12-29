@@ -450,7 +450,13 @@ def main():
     if args.init_ckpt:
         ic = torch.load(args.init_ckpt, map_location=device, weights_only=False)
         model.load_state_dict(ic["model"])
-        print(f"Initialized weights from {args.init_ckpt}", flush=True)
+        # Reset post-hoc val calibration temperatures to 1.0 before fine-tuning to prevent logit-scale drift!
+        with torch.no_grad():
+            model.temp_h1_yog.fill_(1.0)
+            model.temp_h1_role.fill_(1.0)
+            model.temp_h2_att.fill_(1.0)
+            model.temp_h2_rel.fill_(1.0)
+        print(f"Initialized weights from {args.init_ckpt} (reset temp buffers -> 1.0)", flush=True)
     elif not args.no_warm_start and V6_DCS_CKPT.exists():
         ws = model.warm_start_from_v6_dcs(str(V6_DCS_CKPT))
         print(f"Warm-started from v6 DCS pretrain: {ws}", flush=True)

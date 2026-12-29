@@ -245,7 +245,186 @@ def main():
     total += 1; passed += int(up4_kr_ok)
     print(f"  [{'PASS' if up4_kr_ok else 'FAIL'}] {'UP4_KRITYA_UNIQUE_KARTA':30s} n_karta_2v6={n_karta_2v6} n_karta_v3v6={n_karta_v3v6} | edges_2v6={[(e['src_surface_slp1'], e['dst_surface_slp1'], e['label']) for e in p_kr_2v6['edges']]}", flush=True)
 
-    print(f"BLIND OOV & EDGE-CASE SUITE ({Path(args.onnx).name}): {passed}/{total} PASSED!", flush=True)
+    # --- v7.2 GAP A / B / C VERIFICATION SUITE (ZERO ORACLE ONTOLOGY, 0 CYCLES, PERM INVARIANT!) ---
+    def _has_in(edges_list, src_s, dst_s, label=None):
+        for e in edges_list:
+            if e["src_surface_slp1"] == src_s and e["dst_surface_slp1"] == dst_s:
+                if label is None or e["label"] == label:
+                    return True
+        return False
+
+    def _run_v72_case(cid_s, spec_s, check_fn, mode_use="full", shared_dag_use=False):
+        rec_s = build_clean_v7_record(eng, cid_s, spec_s, use_fixed_amarakosha=True)
+        p_c = runner.parse_record(rec_s, mode=mode_use, shared_dag=shared_dag_use)
+        sig_p = _edge_signature(p_c)
+        sig_d = tuple(sorted((e["src_surface_slp1"], e["dst_surface_slp1"], e["label"]) for e in p_c["dag_edges"]))
+        perm_eq = True
+        for _ in range(3):
+            perm_i = list(range(len(spec_s)))
+            rng.shuffle(perm_i)
+            p_sh = runner.parse_record(_permute_record(rec_s, perm_i), mode=mode_use, shared_dag=shared_dag_use)
+            sig_p_sh = _edge_signature(p_sh)
+            sig_d_sh = tuple(sorted((e["src_surface_slp1"], e["dst_surface_slp1"], e["label"]) for e in p_sh["dag_edges"]))
+            if sig_p_sh != sig_p or sig_d_sh != sig_d or not p_sh["v7_meta"]["dag_is_acyclic"]:
+                perm_eq = False
+        ok_c = perm_eq and bool(p_c["v7_meta"]["dag_is_acyclic"]) and bool(check_fn(p_c))
+        print(
+            f"  [{'PASS' if ok_c else 'FAIL'}] {cid_s:30s} perm_eq={perm_eq} acyclic={p_c['v7_meta']['dag_is_acyclic']} "
+            f"| primary={[(e['src_surface_slp1'], e['dst_surface_slp1'], e['label']) for e in p_c['primary_edges']]} "
+            f"| shared={[(e['src_surface_slp1'], e['dst_surface_slp1'], e['label'], e.get('panini_rule')) for e in p_c['shared_edges']]}",
+            flush=True,
+        )
+        return ok_c
+
+    # Gap A.1: Bhaja Govindam (sannihite as V7/1 M TRI attributive Visheshana of kAle, NOT rakzati->ADHIKARANA!)
+    spec_gap_a1 = [
+        _make_kridanta_tok("samprApte", "samprApta", did("Ap"), "KTA", "KARTA", 7, "M", upas=["sam", "pra"]),
+        {"surf": "sannihite", "stem": "sannihita", "vib": 7, "linga": "M", "linga_base": "TRI"},
+        {"surf": "kAle", "stem": "kAla", "vib": 7, "linga": "M"},
+        {"surf": "na", "stem": "na", "vib": 0, "linga": "AVY"},
+        {"surf": "hi", "stem": "hi", "vib": 0, "linga": "AVY"},
+        _make_tinanta_tok("rakzati", did("rakz"), "SAKARMAKA", "KARTA"),
+    ]
+    ok_a1 = _run_v72_case(
+        "V72_GAP_A_BHAJA_GOVINDAM_ADJ", spec_gap_a1,
+        lambda p: (
+            _has(p, "kAle", "sannihite", "VISHESHANA_ATTRIBUTIVE")
+            and _has(p, "samprApte", "kAle", "KARTA")
+            and _has(p, "rakzati", "samprApte", "SATI_SAPTAMI_FRAME")
+            and not _has(p, "rakzati", "sannihite", "ADHIKARANA_AUPASHLESHIKA")
+        ),
+    )
+    total += 1; passed += int(ok_a1)
+
+    # Gap A.2 + Gap B.2: Multi-Sati-Saptami (samprApte + sannihite both V7 KTA) -> Stage 5 2.3.37 shared kAle!
+    spec_gap_a2 = [
+        _make_kridanta_tok("samprApte", "samprApta", did("Ap"), "KTA", "KARTA", 7, "M", upas=["sam", "pra"]),
+        _make_kridanta_tok("sannihite", "sannihita", did("DA"), "KTA", "KARMA", 7, "M", upas=["sam", "ni"]),
+        {"surf": "kAle", "stem": "kAla", "vib": 7, "linga": "M"},
+        {"surf": "na", "stem": "na", "vib": 0, "linga": "AVY"},
+        {"surf": "hi", "stem": "hi", "vib": 0, "linga": "AVY"},
+        _make_tinanta_tok("rakzati", did("rakz"), "SAKARMAKA", "KARTA"),
+    ]
+    ok_a2 = _run_v72_case(
+        "V72_GAP_A_B_MULTI_SATI_DAG", spec_gap_a2,
+        lambda p: (
+            _has_in(p["dag_edges"], "samprApte", "kAle", "KARTA")
+            and _has_in(p["dag_edges"], "sannihite", "kAle", "KARMA")
+            and _has_in(p["dag_edges"], "rakzati", "samprApte", "SATI_SAPTAMI_FRAME")
+            and _has_in(p["dag_edges"], "rakzati", "sannihite", "SATI_SAPTAMI_FRAME")
+        ),
+        mode_use="dag",
+    )
+    total += 1; passed += int(ok_a2)
+
+    # Gap B.1 + B.3 (Positive): saH pustakaM krItvA paWati -> Stage 5 shares KARTA (3.4.21) & KARMA (P>=0.70)!
+    spec_gap_b1 = [
+        {"surf": "saH", "stem": "tad", "vib": 1, "linga": "M"},
+        {"surf": "pustakaM", "stem": "pustaka", "vib": 2, "linga": "N"},
+        _make_kridanta_tok("krItvA", "krItvA", did("krI"), "KTVA_LYAP", "KARTA", 0, "AVY"),
+        _make_tinanta_tok("paWati", did("paW"), "SAKARMAKA", "KARTA"),
+    ]
+    ok_b1 = _run_v72_case(
+        "V72_GAP_B_SHARED_KARMA_POS", spec_gap_b1,
+        lambda p: (
+            _has_in(p["dag_edges"], "paWati", "saH", "KARTA")
+            and _has_in(p["dag_edges"], "krItvA", "saH", "KARTA")
+            and _has_in(p["dag_edges"], "krItvA", "pustakaM", "KARMA")
+            and _has_in(p["dag_edges"], "paWati", "pustakaM", "KARMA")
+        ),
+        mode_use="dag",
+    )
+    total += 1; passed += int(ok_b1)
+
+    # Gap B.3 (Coordinated Positive): CAtraH pustakaM paWati liKati ca -> shared KARTA & KARMA!
+    spec_gap_b2 = [
+        {"surf": "CAtraH", "stem": "CAtra", "vib": 1, "linga": "M"},
+        {"surf": "pustakaM", "stem": "pustaka", "vib": 2, "linga": "N"},
+        _make_tinanta_tok("paWati", did("paW"), "SAKARMAKA", "KARTA"),
+        _make_tinanta_tok("liKati", did("liK"), "SAKARMAKA", "KARTA"),
+        {"surf": "ca", "stem": "ca", "vib": 0, "linga": "AVY"},
+    ]
+    ok_b2 = _run_v72_case(
+        "V72_GAP_B_COORD_SHARED_DAG", spec_gap_b2,
+        lambda p: (
+            _has_in(p["dag_edges"], "paWati", "CAtraH", "KARTA")
+            and _has_in(p["dag_edges"], "liKati", "CAtraH", "KARTA")
+            and _has_in(p["dag_edges"], "paWati", "pustakaM", "KARMA")
+            and _has_in(p["dag_edges"], "liKati", "pustakaM", "KARMA")
+        ),
+        mode_use="dag",
+    )
+    total += 1; passed += int(ok_b2)
+
+    # Gap B.3 (Negative Non-Sharing): bAlakaH BojanaM kftvA gacCati -> shares KARTA, REJECTS gacCati->BojanaM!
+    spec_gap_b3 = [
+        {"surf": "bAlakaH", "stem": "bAlaka", "vib": 1, "linga": "M"},
+        {"surf": "BojanaM", "stem": "Bojana", "vib": 2, "linga": "N"},
+        _make_kridanta_tok("kftvA", "kftvA", did("kf"), "KTVA_LYAP", "KARTA", 0, "AVY"),
+        _make_tinanta_tok("gacCati", did("gam"), "SAKARMAKA", "KARTA"),
+    ]
+    ok_b3 = _run_v72_case(
+        "V72_GAP_B_SHARED_KARMA_NEG", spec_gap_b3,
+        lambda p: (
+            _has_in(p["dag_edges"], "gacCati", "bAlakaH", "KARTA")
+            and _has_in(p["dag_edges"], "kftvA", "bAlakaH", "KARTA")
+            and _has_in(p["dag_edges"], "kftvA", "BojanaM", "KARMA")
+            and not _has_in(p["dag_edges"], "gacCati", "BojanaM", "KARMA")
+        ),
+        mode_use="dag",
+    )
+    total += 1; passed += int(ok_b3)
+
+    # Gap C.1: 4-Kriya N02 (nfpaH SatrUn jitvA rAjyam prApya prajAH pAlayitum nagaram praviSati)
+    spec_gap_c1 = [
+        {"surf": "nfpaH", "stem": "nfpa", "vib": 1, "linga": "M"},
+        {"surf": "SatrUn", "stem": "Satru", "vib": 2, "linga": "M", "vac": 3},
+        _make_kridanta_tok("jitvA", "jitvA", did("ji"), "KTVA_LYAP", "KARTA", 0, "AVY"),
+        {"surf": "rAjyam", "stem": "rAjya", "vib": 2, "linga": "N"},
+        _make_kridanta_tok("prApya", "prApya", did("Ap"), "KTVA_LYAP", "KARTA", 0, "AVY", upas=["pra"]),
+        {"surf": "prajAH", "stem": "prajA", "vib": 2, "linga": "F", "vac": 3},
+        _make_kridanta_tok("pAlayitum", "pAlayitum", did("pAl"), "TUMUN", "KARTA", 0, "AVY"),
+        {"surf": "nagaram", "stem": "nagara", "vib": 2, "linga": "N"},
+        _make_tinanta_tok("praviSati", did("viS"), "SAKARMAKA", "KARTA", upas=["pra"]),
+    ]
+    ok_c1 = _run_v72_case(
+        "V72_GAP_C1_N02_4KRIYA", spec_gap_c1,
+        lambda p: (
+            _has(p, "jitvA", "SatrUn", "KARMA")
+            and _has(p, "prApya", "rAjyam", "KARMA")
+            and _has(p, "pAlayitum", "prajAH", "KARMA")
+            and _has(p, "praviSati", "nagaram", "KARMA")
+            and _has(p, "praviSati", "nfpaH", "KARTA")
+            and _has_in(p["dag_edges"], "jitvA", "nfpaH", "KARTA")
+            and _has_in(p["dag_edges"], "prApya", "nfpaH", "KARTA")
+            and _has_in(p["dag_edges"], "pAlayitum", "nfpaH", "KARTA")
+        ),
+    )
+    total += 1; passed += int(ok_c1)
+
+    # Gap C.2: BikzukaH pAdena KaYjaH asti (BOTH RAW and FULL must predict BikzukaH=KARTA, KaYjaH=VIDHEYA, pAdena=ANGAVIKARA!)
+    spec_gap_c2 = [
+        {"surf": "BikzukaH", "stem": "Bikzuka", "vib": 1, "linga": "M"},
+        {"surf": "pAdena", "stem": "pAda", "vib": 3, "linga": "M"},
+        {"surf": "KaYjaH", "stem": "KaYja", "vib": 1, "linga": "M", "linga_base": "TRI"},
+        _make_tinanta_tok("asti", "DHATU:02.0060", "AKARMAKA", "KARTA"),
+    ]
+    rec_c2 = build_clean_v7_record(eng, "V72_GAP_C2_BHIKSHUKA", spec_gap_c2, use_fixed_amarakosha=True)
+    p_c2_raw = runner.parse_record(rec_c2, mode="raw")
+    ok_c2 = _run_v72_case(
+        "V72_GAP_C2_BHIKSHUKA_COPULA", spec_gap_c2,
+        lambda p: (
+            _has(p, "asti", "BikzukaH", "KARTA")
+            and _has(p, "asti", "KaYjaH", "VIDHEYA_VISHESHANA")
+            and _has(p, "asti", "pAdena", "ANGAVIKARA")
+            and _has(p_c2_raw, "asti", "BikzukaH", "KARTA")
+            and _has(p_c2_raw, "asti", "KaYjaH", "VIDHEYA_VISHESHANA")
+            and _has(p_c2_raw, "asti", "pAdena", "ANGAVIKARA")
+        ),
+    )
+    total += 1; passed += int(ok_c2)
+
+    print(f"BLIND OOV & v7.2 GAP A/B/C SUITE ({Path(args.onnx).name}): {passed}/{total} PASSED!", flush=True)
     if passed < total:
         raise SystemExit(1)
 

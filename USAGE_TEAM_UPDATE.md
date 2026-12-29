@@ -1,10 +1,52 @@
-# Usage Team Update — PaniniGraph `v7.1` LIVE Release + `v7.0` / `v6.0` Untouched Baselines
+# Usage Team Update — PaniniGraph `v7.2` LIVE Release + `v7.1` / `v7.0` / `v6.0` Untouched Baselines
+
+> **[2026-12-30 `v7.2` LIVE RELEASE — DROP-IN UPGRADE OVER `v7.1`]**  
+> **`PaniniGraph v7.2`** (V7-KTA Attributive Visheshana, Stage 5 Shared-Akanksha DAG & `N02`/Copula Parity, `27,150,755` params, **exact 28-in / 6-out ONNX contract & 12-class `MOD_REL_LABELS` unchanged from `v7.0`/`v7.1`**) is **LIVE** on GitHub (`samarthpusalkar/samskrit-datagen-meta`, tag `v7.2`), HF Model (`CodeIsAbstract/PaniniGraph-70M`, tag `v7.2`), and HF Dataset (`CodeIsAbstract/PaniniGraph-Vakya`, tag `v7.2`).  
+> **`v6.0` (`paninigraph_70m_*`) and ALL immutable earlier tags (`v3.0..v7.1`) remain 100% live and untouched.**
+
+## Live `v7.2` Release — Quick Pull & Verified Ship Gates
+
+- **Locked ONNX Contract (28-in / 6-out, unchanged):** [`V7_DESIGN_CONFIRMATION.md`](./V7_DESIGN_CONFIRMATION.md)
+- **Full Technical Report & JSON Audits:** [`reports/v7.2/PANINIGRAPH_V7_2_TECHNICAL_REPORT.md`](./reports/v7.2/PANINIGRAPH_V7_2_TECHNICAL_REPORT.md) | [`reports/v7.2/`](./reports/v7.2/)
+
+```python
+from pipeline.v7_factorizer_solver import PaniniGraphV7Runner
+
+# Server/CPU compact INT8 (34.68 MB @ 0.543 ms 1-Kriya / 1.073 ms 3-Kriya, <=0.300% 7-split drift, 0 DequantizeLinear):
+runner = PaniniGraphV7Runner.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_int8", revision="v7.2")
+# Browser WASM / WebGPU-Safe (44.90 MB @ 0.579 ms 1-Kriya / 1.367 ms 3-Kriya, <=0.168% 7-split drift, exact 37 ops):
+# runner = PaniniGraphV7Runner.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_web_int8", revision="v7.2")
+
+# Default primary dependency tree (100% backwards-compatible with v7.0/v7.1; also returns shared_edges & dag_edges):
+parsed_tree = runner.parse_record(vakya_record, mode="full")
+print(parsed_tree["edges"])          # primary tree edges (unchanged)
+print(parsed_tree["shared_edges"])   # Stage 5 Paninian shared-Akanksha DAG edges
+
+# Opt-in full Shared-Akanksha DAG (merges primary_edges + shared_edges into edges, Kahn-verified acyclic):
+parsed_dag = runner.parse_record(vakya_record, mode="dag")  # or mode="full", shared_dag=True
+print(parsed_dag["edges"], parsed_dag["v7_meta"]["dag_is_acyclic"])
+```
+
+### What `v7.2` Upgraded Over `v7.1` (Identical Across FP32, INT8, and Web-INT8 ONNX)
+1. **Gap A — V7 Agreeing `KTA`/`SHATRI` Visheshana Inside Sati-Saptami (`Bhaja Govindam` Class):** Fixed `sannihita`/`saMnihita` (`O4_BODY_PART -> O10_QUALITY_GUNA`) plus `samprApta/Asanna/upasTita/atIta/vyatIta/astamita` (`28,248` stems, **`306/306 = 100.0%`** purity) and trained Bank 12 (`+14k` H2 V7 agreeing `KTA`/`SHATRI` Visheshana pairs + `+2.5k` Multi-Sati-Saptami H1/H3 frames). `samprApte sannihite kAle na hi na hi rakzati` now emits exact `kAle -> sannihite (VISHESHANA_ATTRIBUTIVE)` AND supports multi-Sati-Saptami shared subject (`2.3.37_SHARED_SATI_SAPTAMI`).
+2. **Gap B — Optional Stage 5 Shared-Akanksha DAG Layer (`mode="dag"` / `shared_dag=True`):** Keeps default `mode="full"` primary tree `edges` 100% intact while emitting position-free, Kahn-verified acyclic shared edges for (i) `3.4.21` / `3.3.158` / `ca`-coord `samAnakartfka` shared `KARTA`, (ii) `2.3.37` shared Sati-Saptami subject, and (iii) Yogyata-gated (`P >= 0.70`) shared `KARMA` (`saH pustakaM krItvA paWati` & `CAtraH paWati liKati ca pustakaM` PASS; negative `BojanaM kftvA bAlakaH gacCati` cleanly rejects false `gacCati -> BojanaM`!). Verified **`0 / 300` cycles** and **`300 / 300 (100%)` surface-edge permutation invariance** on real OOD/stress splits (`62` sents, `107` shared edges).
+3. **Gap C — `N02` 4-Kriya Chain (`C.1`) & Active `as`/`BU` Copula + `Angavikara` (`C.2`):** Fixed `prajA` (`O11_ACTION_BHAVA -> O1_HUMAN_DEVA`), added `ji/krI/pAl/trA/gup/viS/DA` + Bank 13 4-Kriya matrices (`nfpaH SatrUn jitvA rAjyam prApya prajAH pAlayitum nagaram praviSati` 4/4 Karmas + 3/3 shared Kartas PASS), and fixed the `v7.1` Bank 11 `Bikzuka` copula label defect + deterministic active `as`/`BU` copula invariant (`BikzukaH pAdena KaYjaH asti` passes in **both RAW and FULL**!).
+4. **Zero Regression on ALL `v7.1` Gates + Higher Val Composite (`80.058`, `+0.562`):**
+   - **13-Family Unmasked Audit (Fixed Ont, 130 tests):** **`97.7% RAW` (127/130) / `100.0% FULL` (130/130)** (`12/13` families 100% RAW, `PermViol = 0`).
+   - **204-Perm Live Regression:** **`204 / 204 (100.0%) FULL`** (`94.1%` RAW, `0` AI-Degraded).
+   - **Unseen Ashtadhyayi + 5-Kriya Scaling:** **`52 / 52 (100.0%) FULL`** (`94.2%` RAW).
+   - **Blind OOV + v7.2 Gap A/B/C Suite:** **`16 / 16 (100.0%)`** on both INT8 & Web-INT8 (`perm_eq = True`, `acyclic = True`, `0.00e+00` bitwise ONNX diff, `0.0000%` `disjoint_vocab_eval` Canon vs Scram drop).
+   - **Sizes, Latency & Full 35/35 Quantization Parity (`<= 0.30%` EVERYWHERE):** INT8 **`34.68 MB`** @ **`0.543 / 1.073 ms`** (FP16 embeddings, **zero `DequantizeLinear`**, exact 37 ops!); Web-INT8 **`44.90 MB`** @ **`0.579 / 1.367 ms`** (exact 37 ops); Val parity **`0.289%` INT8 / `0.120%` Web-INT8**; Locked 7-split parity across ALL `35/35` metrics **`<= 0.300%` INT8** / **`<= 0.168%` Web-INT8**!
+
+---
+
+## Previous `v7.1` Release (Immutable Archive Tag `v7.1`)
 
 > **[2026-12-29 `v7.1` LIVE RELEASE — DROP-IN UPGRADE OVER `v7.0`]**  
 > **`PaniniGraph v7.1`** (Audited Ontology, Zero-Oracle-Leakage & Full Ashtadhyayi Coverage, `27,150,755` params, **exact 28-in / 6-out ONNX contract & 12-class `MOD_REL_LABELS` unchanged from `v7.0`**) is **LIVE** on GitHub (`samarthpusalkar/samskrit-datagen-meta`, tag `v7.1`), HF Model (`CodeIsAbstract/PaniniGraph-70M`, tag `v7.1`), and HF Dataset (`CodeIsAbstract/PaniniGraph-Vakya`, tag `v7.1`).  
 > **`v6.0` (`paninigraph_70m_*`) and ALL immutable earlier tags (`v3.0..v7.0`) remain 100% live and untouched.**
 
-## Live `v7.1` Release — Quick Pull & Verified Ship Gates
+### `v7.1` Release — Quick Pull & Verified Ship Gates
 
 - **Locked ONNX Contract (28-in / 6-out, unchanged):** [`V7_DESIGN_CONFIRMATION.md`](./V7_DESIGN_CONFIRMATION.md)
 - **Full Technical Report & JSON Audits:** [`reports/v7.1/PANINIGRAPH_V7_1_TECHNICAL_REPORT.md`](./reports/v7.1/PANINIGRAPH_V7_1_TECHNICAL_REPORT.md) | [`reports/v7.1/`](./reports/v7.1/)

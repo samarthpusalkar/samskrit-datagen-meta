@@ -1123,7 +1123,12 @@ def build_paninian_contrastive_banks(
     h1_k_i, h1_k_f, h1_a_i, h1_a_f, h1_role, h1_y, h1_gold_role, h1_wt = [], [], [], [], [], [], [], []
     h2_h_i, h2_h_f, h2_m_i, h2_m_f, h2_flags, h2_bok_i, h2_bok_f, h2_att, h2_rel, h2_wt = [], [], [], [], [], [], [], [], [], []
 
-    EXACT_ROOT_MAP = {"rac": "DHATU:10.0403", "raca": "DHATU:10.0403", "as": "DHATU:02.0060"}
+    EXACT_ROOT_MAP = {
+        "rac": "DHATU:10.0403", "raca": "DHATU:10.0403", "as": "DHATU:02.0060",
+        "trA": "DHATU:01.1120", "trE": "DHATU:01.1120", "gup": "DHATU:01.0461",
+        "pAl": "DHATU:10.0098", "krI": "DHATU:09.0001", "ji": "DHATU:01.0642",
+        "viS": "DHATU:06.0160", "DA": "DHATU:03.0011",
+    }
 
     def _did(root: str) -> str:
         if root in EXACT_ROOT_MAP:
@@ -1153,7 +1158,7 @@ def build_paninian_contrastive_banks(
         h2_flags.append(cf); h2_bok_i.append(bi); h2_bok_f.append(bf)
         h2_att.append(float(att_val)); h2_rel.append(MOD_REL_TO_ID[rel_str]); h2_wt.append(float(wt))
 
-    # Broad open-vocab Sanskrit pools (aligned 100% with audited v7.1 amarakosha_ontology.json!)
+    # Broad open-vocab Sanskrit pools (aligned 100% with audited v7.2 amarakosha_ontology.json!)
     HUMANS = [
         "rAma", "sItA", "lakzmaRa", "rAvaRa", "daSaraTa", "rAjan", "mahArAja", "putra", "kanyA",
         "muni", "fzi", "guru", "Sizya", "CAtra", "bAla", "bAlaka", "paRqita", "kavi", "vEdya",
@@ -1161,6 +1166,7 @@ def build_paninian_contrastive_banks(
         "vyADa", "gopa", "tApasa", "nAvika", "kulAla", "Silpin", "mantrin", "dUta", "mitra", "Satru", "Bakta",
         "sADu", "nara", "puruza", "strI", "janaka", "mAtf", "pitf", "BrAtf", "svAmin", "Bftya",
         "vAmana", "bali", "arjuna", "kfzRa", "BIma", "yuDizWira", "karRa", "hanumat", "kAlidAsa",
+        "jana", "prajA",
     ]
     ANIMALS = ["gaja", "aSva", "siMha", "vyAGra", "mfga", "go", "Denu", "vAnara", "Kaga", "kAka", "haMsa", "sarpa", "matsya", "Svan", "vfzaBa", "mayUra"]
     HOME_PLACES = [
@@ -1258,34 +1264,41 @@ def build_paninian_contrastive_banks(
         _add_h1(kn_pass, an_o1, "KARMA", 1.0, "KARMA", wt=2.5)
         _add_h1(kn_pass, an_o1, "KARTA", 0.0, "KARMA", wt=2.5)
 
-    for _ in range(4000):
+    V1_PRONOUN_SUBJS = [("tad", "saH", "M"), ("tad", "sA", "F"), ("etad", "ezaH", "M"), ("idam", "ayam", "M"), ("asmad", "aham", "M"), ("yuzmad", "tvam", "M"), ("Bavat", "BavAn", "M")]
+    for _ in range(5000):
         r_str = rng.choice(ACTIVE_3_4_72 + PASSIVE_ROOTS[:6])
         dr = _did(r_str)
-        k_cls = "KTA" if r_str in ACTIVE_3_4_72 else rng.choice(["KTAVATU", "KTVA_LYAP", "TUMUN"])
+        k_cls = "KTA" if r_str in ACTIVE_3_4_72 else rng.choice(["KTAVATU", "KTVA_LYAP", "TUMUN", "NONE_TINANTA"])
         kn_act = make_synth_kriya_node(dr, d_vocab, dhatu_meta, krt_class=k_cls, abhihita="KARTA", vibhakti=(1 if k_cls in ("KTA", "KTAVATU") else 0))
-        hum = rng.choice(HUMANS)
-        an_h1 = make_synth_nom_node(hum, 1, "M", 1, p_vocab, ont_map)
-        _add_h1(kn_act, an_h1, "KARTA", 1.0, "KARTA", wt=2.0)
+        if rng.random() < 0.25:
+            p_st, p_sf, p_lg = rng.choice(V1_PRONOUN_SUBJS)
+            an_h1 = make_synth_nom_node(p_st, 1, p_lg, 1, p_vocab, ont_map, surf=p_sf)
+        else:
+            hum = rng.choice(HUMANS)
+            an_h1 = make_synth_nom_node(hum, 1, "M", 1, p_vocab, ont_map)
+        _add_h1(kn_act, an_h1, "KARTA", 1.0, "KARTA", wt=2.2)
         _add_h1(kn_act, an_h1, "KARMA", 0.0, "KARTA", wt=2.0)
 
     # ------------------------------------------------------------------
     # BANK 3: Full Cross-Verb KARMA Selectional Preference Matrix + Upgrade 3C (A+gam vs bare gam!)
     # ------------------------------------------------------------------
     ENEMIES_PREY = ["rAvaRa", "Satru", "cora", "mfga", "vyAGra", "siMha", "sarpa", "vAnara"]
-    ALLIES_BELOVEDS = ["sItA", "mitra", "putra", "kanyA", "guru", "muni", "fzi", "Bakta", "sADu", "brAhmaRa", "atithi", "deva", "bAla", "Sizya", "CAtra", "mAtf", "pitf"]
+    ALLIES_BELOVEDS = ["sItA", "mitra", "putra", "kanyA", "guru", "muni", "fzi", "Bakta", "sADu", "brAhmaRa", "atithi", "deva", "bAla", "Sizya", "CAtra", "mAtf", "pitf", "prajA", "jana"]
     VERB_OBJ_CLASSES = [
         ("gam", [], PLACES, LIQUIDS + FOODS + TOOLS + TEXTS_SPEECH + ENEMIES_PREY + ALLIES_BELOVEDS[:8]),
         ("nI", ["A"], ALLIES_BELOVEDS + FOOD_SUBST + TOOLS, PLACES + ENEMIES_PREY),
         ("han", [], ENEMIES_PREY, PLACES + TEXTS_SPEECH + LIQUIDS + FOODS + ALLIES_BELOVEDS),
+        ("ji", [], ["Satru", "rAvaRa", "cora", "yudDa", "raRa", "rAjya"], ["prajA", "jana", "Sizya", "Bakta", "nagara", "gfha", "vana", "pada", "yaSas", "santoza", "jala", "anna"]),
         ("grah", [], FOOD_SUBST + ["mAMsa", "Pala", "puzpa", "Dana", "ratna", "vastra", "bARa", "Sastra", "pustaka", "jala", "modaka", "OzaDa"], PLACES + ENEMIES_PREY),
+        ("krI", [], ["pustaka", "granTa", "vastra", "Pala", "puzpa", "ratna", "anna", "Bojana", "modaka", "Gawa", "pAtra", "OzaDa", "aSva", "go", "Denu"], PLACES + ENEMIES_PREY + ABSTRACT_CAUSES),
         ("paW", [], ["granTa", "pustaka", "SAstra", "kAvya", "veda", "Sloka", "sUtra", "mantra", "vyAkaraRa"], PLACES + LIQUIDS + FOODS + TOOLS + ["arTa", "santoza"]),
         ("liK", [], ["granTa", "pustaka", "kAvya", "Sloka", "sUtra", "patra", "SAstra", "vAkya"], PLACES + LIQUIDS + FOODS + ANIMALS),
         ("rac", [], ["kAvya", "granTa", "Sloka", "Bavana"], PLACES + LIQUIDS + ANIMALS),
         ("jYA", [], ["arTa", "satya", "Darma", "mArga", "vidyA", "SAstra", "veda"], LIQUIDS + FOODS + TOOLS + ALLIES_BELOVEDS[:10] + ["granTa", "pustaka"]),
         ("vac", [], ["uttara", "satya", "vacana", "vAkya", "Sloka", "Darma"], PLACES + TOOLS + LIQUIDS + FOODS + ["santoza", "suKa", "lABa", "yaSas"]),
         ("vad", [], ["satya", "vacana", "uttara", "vAkya", "Darma"], PLACES + TOOLS + LIQUIDS + FOODS + ["yaSas", "santoza"]),
-        ("Ap", ["pra"], ["santoza", "suKa", "lABa", "vijaya", "mokza", "siddhi", "Pala", "Dana", "rAjya", "kIrti", "SAnti", "Arogya", "yaSas"], ["uttara", "vAkya", "Sloka", "granTa", "jala"]),
-        ("laB", [], ["yaSas", "santoza", "suKa", "lABa", "Dana", "rAjya", "mokza", "kIrti", "Pala", "vidyA", "vijaya"], ["satya", "vacana", "vAkya", "uttara", "vana"]),
+        ("Ap", ["pra"], ["santoza", "suKa", "lABa", "vijaya", "mokza", "siddhi", "Pala", "Dana", "rAjya", "pada", "kIrti", "SAnti", "Arogya", "yaSas"], ["prajA", "jana", "Sizya", "Bakta", "Satru", "rAvaRa", "nagara", "grAma", "gfha", "vana", "uttara", "vAkya", "Sloka", "granTa", "jala"]),
+        ("laB", [], ["yaSas", "santoza", "suKa", "lABa", "Dana", "rAjya", "pada", "mokza", "kIrti", "Pala", "vidyA", "vijaya"], ["prajA", "jana", "Sizya", "Bakta", "Satru", "nagara", "satya", "vacana", "vAkya", "uttara", "vana"]),
         ("pA", [], LIQUIDS, PLACES + TEXTS_SPEECH + TOOLS + ENEMIES_PREY),
         ("KAd", [], FOODS, PLACES + TEXTS_SPEECH + TOOLS + ENEMIES_PREY),
         ("dfS", [], PLACES + ALLIES_BELOVEDS[:10] + ANIMALS + ["puzpa", "utpala", "kamala", "candra", "sUrya", "vfkza"], ["arTa", "santoza"]),
@@ -1293,11 +1306,15 @@ def build_paninian_contrastive_banks(
         ("hve", ["A"], ALLIES_BELOVEDS, PLACES + LIQUIDS + FOODS + TEXTS_SPEECH + ["yajYa"]),
         ("dA", [], FOOD_SUBST + TOOLS + ["Dana", "rAjya", "vidyA", "vinaya", "Pala", "puzpa", "anna", "OzaDa", "modaka"], PLACES[:15]),
         ("pracC", [], ALLIES_BELOVEDS + ["mArga", "Darma"], LIQUIDS + FOODS + TOOLS + ["granTa", "pustaka", "arTa"]),
-        ("rakz", [], ALLIES_BELOVEDS + ANIMALS + ["rAjya", "Darma", "grAma", "nagara", "ASrama"], LIQUIDS + ENEMIES_PREY),
+        ("rakz", [], ALLIES_BELOVEDS + ANIMALS + ["rAjya", "Darma", "grAma", "ASrama"], LIQUIDS + ENEMIES_PREY + ["pada", "yaSas", "santoza", "nagara"]),
+        ("pAl", [], ["prajA", "jana", "Sizya", "Bakta", "bAla", "bAlaka", "brAhmaRa", "muni", "sADu", "putra", "kanyA", "go", "Denu", "Darma"], ["rAjya", "pada", "yaSas", "santoza", "suKa", "lABa", "nagara", "grAma", "gfha", "vana", "Satru", "rAvaRa"]),
+        ("trA", [], ["prajA", "jana", "Sizya", "Bakta", "bAla", "brAhmaRa", "muni", "sADu", "putra", "go"], ["rAjya", "pada", "yaSas", "santoza", "nagara", "gfha", "Satru", "rAvaRa"]),
+        ("gup", [], ["prajA", "jana", "Sizya", "Bakta", "bAla", "brAhmaRa", "muni", "go", "Darma"], ["rAjya", "pada", "yaSas", "santoza", "nagara", "gfha", "Satru", "rAvaRa"]),
+        ("viS", ["pra"], ["nagara", "gfha", "vana", "ASrama", "grAma", "saBA", "Bavana", "mandira", "prAsAda", "rAjagfha", "vidyAlaya", "nagarI", "ayoDyA", "laNkA", "araRya"], ["rAjya", "pada", "yaSas", "santoza", "suKa", "Darma", "prajA", "jana", "Satru", "Sizya", "Bakta", "rAvaRa"]),
         ("nam", [], ALLIES_BELOVEDS, PLACES + TOOLS + FOOD_SUBST + ENEMIES_PREY),
         ("gE", [], ["gIta", "kAvya", "Sloka", "yaSas"], PLACES + TOOLS + LIQUIDS + FOODS),
     ]
-    for _ in range(40000):
+    for _ in range(46000):
         vroot, vupas, good_objs, bad_objs = rng.choice(VERB_OBJ_CLASSES)
         dv = _did(vroot)
         k_cls = rng.choice(["NONE_TINANTA", "NONE_TINANTA", "KTVA_LYAP", "KTVA_LYAP", "TUMUN", "KTAVATU", "KTA"])
@@ -1754,25 +1771,30 @@ def build_paninian_contrastive_banks(
     # ------------------------------------------------------------------
     # BANK 11 (v7.1 Upgrade 3D): Panini 2.3.21 Predicate Apposition & Itthambhuta Lakshana + 2.3.20 Angavikara!
     # ------------------------------------------------------------------
-    # Strictly disjoint subject humans vs role predicates so subject (e.g. muniH) stays KARMA/KARTA!
-    HUM_SUBJS_2321 = ["muni", "nara", "puruza", "bAla", "bAlaka", "rAma", "jana", "paTika", "CAtra", "putra", "brAhmaRa"]
-    ROLE_PREDS_2321 = ["tApasa", "paRqita", "rAjan", "kavi", "sADu", "vIra", "SUra", "Bikzuka", "Silpin", "nAvika", "Bakta", "mantrin"]
+    # Strictly disjoint subject humans vs role predicates on passive dfSyate (2.3.21) so O1_HUMAN subjects stay KARMA/KARTA!
+    HUM_SUBJS_2321 = ["muni", "nara", "puruza", "bAla", "bAlaka", "rAma", "jana", "paTika", "CAtra", "putra", "brAhmaRa", "Bikzuka"]
+    ROLE_PREDS_2321 = ["tApasa", "paRqita", "kavi", "sADu", "vIra", "SUra", "Silpin", "nAvika", "Bakta", "mantrin"]
     LAKSHANA_MARKS = [("jawA", "F", 3, "jawABiH"), ("pustaka", "N", 1, "pustakena"), ("daRqa", "M", 1, "daRqena"), ("vastra", "N", 3, "vastrEH"), ("vIRA", "F", 1, "vIRayA"), ("tilaka", "M", 1, "tilakena"), ("kaRWa", "M", 1, "kaRWena")]
     ANGAVIKARA_PAIRS = [("akzi", "N", "akzRA", "kARa"), ("netra", "N", "netreRa", "kARa"), ("pAda", "M", "pAdena", "KaYja"), ("karRa", "M", "karRena", "baDira"), ("hasta", "M", "hastena", "paNgu"), ("pfzWa", "N", "pfzWena", "kubja"), ("bAhu", "M", "bAhunA", "paNgu")]
+    COPULA_HUMANS = [
+        "Bikzuka", "nara", "bAlaka", "bAla", "puruza", "jana", "rAma", "muni", "CAtra",
+        "putra", "brAhmaRa", "vfdDa", "rAjan", "nfpa", "paTika", "yAcaka", "vyADa", "sEnika",
+        "kavi", "gopa", "Sizya", "sADu", "Bakta", "fzi", "guru", "vEdya", "kulAla", "nAvika",
+    ]
+    COPULA_QUALITIES = [
+        "KaYja", "kARa", "baDira", "paNgu", "kubja", "anDa", "mUka",
+        "sundara", "paRqita", "vIra", "SUra", "uttama", "SrezWa", "kuSala",
+        "vidvas", "mUrKa", "krudDa", "SAnta", "prIta", "duHKita", "suKita", "balavat", "dayAlu",
+    ]
     d_dfs_3d = _did("dfS")
     for _ in range(8000):
         hum_s = rng.choice(HUM_SUBJS_2321)
         role_s = rng.choice(ROLE_PREDS_2321)
-        use_pass = (rng.random() < 0.70)
-        if use_pass:
-            kn_p = make_synth_kriya_node(d_dfs_3d, d_vocab, dhatu_meta, abhihita="KARMA", surf="dfSyate")
-            subj_role = "KARMA"
-        else:
-            kn_p = make_synth_kriya_node(rng.choice([d_as_3d, d_bu_3d]), d_vocab, dhatu_meta, abhihita="KARTA")
-            subj_role = "KARTA"
+        kn_p = make_synth_kriya_node(d_dfs_3d, d_vocab, dhatu_meta, abhihita="KARMA", surf="dfSyate")
+        subj_role = "KARMA"
         an_sub = make_synth_nom_node(hum_s, 1, "M", 1, p_vocab, ont_map)
         an_rol = make_synth_nom_node(role_s, 1, "M", 1, p_vocab, ont_map)
-        # Human subject stays KARMA/KARTA (NOT VIDHEYA!); role predicate gets VIDHEYA_VISHESHANA!
+        # Human subject stays KARMA (NOT VIDHEYA!); role predicate gets VIDHEYA_VISHESHANA!
         _add_h1(kn_p, an_sub, subj_role, 1.0, subj_role, wt=3.4)
         _add_h1(kn_p, an_sub, "VIDHEYA_VISHESHANA", 0.0, subj_role, wt=3.2)
         _add_h1(kn_p, an_rol, "VIDHEYA_VISHESHANA", 1.0, "VIDHEYA_VISHESHANA", wt=3.6)
@@ -1788,18 +1810,39 @@ def build_paninian_contrastive_banks(
         _add_h1(kn_p, an_mk, "KARTA", 0.0, "ITTHAMBHUTA_LAKSHANA", wt=3.0)
         _add_h1(kn_p, an_mk, "HETU", 0.0, "ITTHAMBHUTA_LAKSHANA", wt=2.5)
 
-    # Panini 2.3.20 Angavikara (akzRA kARaH, pAdena KaYjaH) — strong V3 body-part vs KARANA contrast on asti/BU!
+    # Panini 2.3.20 Angavikara + v7.2 Gap C.2 Copula as/BU: O1_HUMAN -> KARTA vs O10_QUALITY -> VIDHEYA_VISHESHANA!
     for _ in range(18000):
         bp_s, bp_l, bp_sf, adj_s = rng.choice(ANGAVIKARA_PAIRS)
         kn_cop = make_synth_kriya_node(rng.choice([d_as_3d, d_bu_3d]), d_vocab, dhatu_meta)
         an_bp = make_synth_nom_node(bp_s, 3, bp_l, 1, p_vocab, ont_map, surf=bp_sf)
         an_adj = make_synth_nom_node(adj_s, 1, "M", 1, p_vocab, ont_map, linga_base="TRI")
+        hum_c = rng.choice(COPULA_HUMANS)
+        an_hum = make_synth_nom_node(hum_c, 1, "M", 1, p_vocab, ont_map)
+        # O1_HUMAN subject is ALWAYS KARTA (NOT VIDHEYA_VISHESHANA!) on as/BU!
+        _add_h1(kn_cop, an_hum, "KARTA", 1.0, "KARTA", wt=4.8)
+        _add_h1(kn_cop, an_hum, "VIDHEYA_VISHESHANA", 0.0, "KARTA", wt=4.8)
+        # V3 body part is ANGAVIKARA (NOT KARANA/HETU/LAKSHANA!)
         _add_h1(kn_cop, an_bp, "ANGAVIKARA", 1.0, "ANGAVIKARA", wt=5.2)
         _add_h1(kn_cop, an_bp, "KARANA", 0.0, "ANGAVIKARA", wt=5.2)
         _add_h1(kn_cop, an_bp, "HETU", 0.0, "ANGAVIKARA", wt=3.8)
         _add_h1(kn_cop, an_bp, "ITTHAMBHUTA_LAKSHANA", 0.0, "ANGAVIKARA", wt=3.5)
-        _add_h1(kn_cop, an_adj, "VIDHEYA_VISHESHANA", 1.0, "VIDHEYA_VISHESHANA", wt=3.2)
-        _add_h1(kn_cop, an_adj, "KARTA", 0.0, "VIDHEYA_VISHESHANA", wt=2.8)
+        # O10_QUALITY predicate is VIDHEYA_VISHESHANA (NOT KARTA!)
+        _add_h1(kn_cop, an_adj, "VIDHEYA_VISHESHANA", 1.0, "VIDHEYA_VISHESHANA", wt=4.0)
+        _add_h1(kn_cop, an_adj, "KARTA", 0.0, "VIDHEYA_VISHESHANA", wt=4.0)
+
+    # Broad open-vocab copula as/BU quality contrast (sundara, paRqita, vIra, kuSala, SAnta, etc.)
+    for _ in range(10000):
+        kn_cop = make_synth_kriya_node(rng.choice([d_as_3d, d_bu_3d]), d_vocab, dhatu_meta)
+        hum_c = rng.choice(COPULA_HUMANS)
+        qual_c = rng.choice(COPULA_QUALITIES)
+        if hum_c == qual_c:
+            continue
+        an_hum = make_synth_nom_node(hum_c, 1, "M", 1, p_vocab, ont_map)
+        an_q = make_synth_nom_node(qual_c, 1, "M", 1, p_vocab, ont_map, linga_base="TRI")
+        _add_h1(kn_cop, an_hum, "KARTA", 1.0, "KARTA", wt=4.2)
+        _add_h1(kn_cop, an_hum, "VIDHEYA_VISHESHANA", 0.0, "KARTA", wt=4.2)
+        _add_h1(kn_cop, an_q, "VIDHEYA_VISHESHANA", 1.0, "VIDHEYA_VISHESHANA", wt=3.8)
+        _add_h1(kn_cop, an_q, "KARTA", 0.0, "VIDHEYA_VISHESHANA", wt=3.8)
 
     # ------------------------------------------------------------------
     # BANK 8: Head 3 Classical Same-Verb + 4-Kriya Return Chain + 5-Kriya Narrative Coherence Bank!
@@ -1905,7 +1948,245 @@ def build_paninian_contrastive_banks(
             "gold_idx": 0,
         })
 
-    print(f"  Built Open-Vocab Paninian Contrastive Banks (v7.1): H1={len(h1_y):,} | H2={len(h2_att):,} | H3={len(h3_bank):,}!", flush=True)
+    # ------------------------------------------------------------------
+    # BANK 12 (v7.2 Gap A): V7 KTA/SHATRI Attributive Visheshana inside Sati-Saptami Frames + Multi-Sati-Saptami!
+    # ------------------------------------------------------------------
+    # Open-vocab V7 agreeing KTA/SHATRI attributive modifiers paired with V7 head nouns (all 3 genders)
+    V7_KTA_MOD_PAIRS = [
+        # (mod_stem, mod_surf, mod_root, mod_upas, mod_krt, head_stem, head_surf, linga)
+        ("sannihita", "sannihite", "DA", ["sam", "ni"], "KTA", "kAla", "kAle", "M"),
+        ("saMnihita", "saMnihite", "DA", ["sam", "ni"], "KTA", "kAla", "kAle", "M"),
+        ("sannihita", "sannihite", "DA", ["sam", "ni"], "KTA", "samaya", "samaye", "M"),
+        ("Asanna", "Asanne", "sad", ["A"], "KTA", "kAla", "kAle", "M"),
+        ("Asanna", "Asanne", "sad", ["A"], "KTA", "samaya", "samaye", "M"),
+        ("upasTita", "upasTite", "sTA", ["upa"], "KTA", "kAla", "kAle", "M"),
+        ("upasTita", "upasTite", "sTA", ["upa"], "KTA", "divasa", "divase", "M"),
+        ("atIta", "atIte", "i", ["ati"], "KTA", "kAla", "kAle", "M"),
+        ("vyatIta", "vyatIte", "i", ["vi", "ati"], "KTA", "divasa", "divase", "M"),
+        ("udita", "udite", "i", ["ud"], "KTA", "sUrya", "sUrye", "M"),
+        ("astamita", "astamite", "i", ["asta"], "KTA", "sUrya", "sUrye", "M"),
+        ("udita", "udite", "i", ["ud"], "KTA", "candra", "candre", "M"),
+        ("gata", "gatAyAm", "gam", [], "KTA", "rAtri", "rAtrau", "F"),
+        ("atIta", "atItAyAm", "i", ["ati"], "KTA", "rAtri", "rAtrau", "F"),
+        ("Agata", "AgatAyAm", "gam", ["A"], "KTA", "velA", "velAyAm", "F"),
+        ("gata", "gatAyAm", "gam", [], "KTA", "niSA", "niSAyAm", "F"),
+        ("prApta", "prAptAyAm", "Ap", ["pra"], "KTA", "velA", "velAyAm", "F"),
+        ("pakva", "pakve", "pac", [], "KTA", "Pala", "Pale", "N"),
+        ("patita", "patite", "pat", [], "KTA", "patra", "patre", "N"),
+        ("patita", "patite", "pat", [], "KTA", "Pala", "Pale", "N"),
+        ("vikasita", "vikasite", "kas", ["vi"], "KTA", "kamala", "kamale", "N"),
+        ("vikasita", "vikasite", "kas", ["vi"], "KTA", "puzpa", "puzpe", "N"),
+        ("sidDa", "sidDe", "siD", [], "KTA", "Bojana", "Bojane", "N"),
+        ("sidDa", "sidDe", "siD", [], "KTA", "rAtriBojana", "rAtriBojane", "N"),
+        ("calat", "calati", "cal", [], "SHATRI", "kAla", "kAle", "M"),
+        ("gacCat", "gacCati", "gam", [], "SHATRI", "sUrya", "sUrye", "M"),
+        ("tapat", "tapati", "tap", [], "SHATRI", "sUrya", "sUrye", "M"),
+        ("varzat", "varzati", "vfz", [], "SHATRI", "meGa", "meGe", "M"),
+        ("patat", "patati", "pat", [], "SHATRI", "patra", "patre", "N"),
+    ]
+    SATI_PRIMARY_PREDS = [
+        ("Ap", ["sam", "pra"], "samprApte", "samprAptAyAm", "KARTA"),
+        ("Ap", ["pra"], "prApte", "prAptAyAm", "KARTA"),
+        ("gam", ["A"], "Agate", "AgatAyAm", "KARTA"),
+        ("gam", [], "gate", "gatAyAm", "KARTA"),
+        ("i", ["ud"], "udite", "uditAyAm", "KARTA"),
+        ("sTA", ["upa"], "upasTite", "upasTitAyAm", "KARTA"),
+        ("siD", [], "sidDe", "sidDAyAm", "KARTA"),
+        ("BU", [], "BUte", "BUtAyAm", "KARTA"),
+    ]
+    MAIN_VERBS_V7 = ["rakz", "gam", "paW", "kf", "dA", "vad", "dfS", "jYA", "pA", "KAd", "sTA", "vas"]
+    ADHIKARANA_ID = EDGE_LABEL_TO_ID["ADHIKARANA_AUPASHLESHIKA"]
+
+    for _ in range(14000):
+        m_st, m_sf, m_rt, m_up, m_krt, h_st, h_sf, lg = rng.choice(V7_KTA_MOD_PAIRS)
+        sp_rt, sp_up, sp_sf_mn, sp_sf_f, sp_abh = rng.choice(SATI_PRIMARY_PREDS)
+        sp_sf = sp_sf_f if lg == "F" else sp_sf_mn
+        kn_sati = make_synth_kriya_node(
+            _did(sp_rt), d_vocab, dhatu_meta, upasargas=sp_up, krt_class="KTA",
+            abhihita=sp_abh, vibhakti=7, linga=lg, surf=sp_sf, p_vocab=p_vocab, ont_map=ont_map,
+        )
+        mv_rt = rng.choice(MAIN_VERBS_V7)
+        kn_main = make_synth_kriya_node(_did(mv_rt), d_vocab, dhatu_meta, krt_class="NONE_TINANTA", abhihita="KARTA")
+        h_n = make_synth_nom_node(h_st, 7, lg, 1, p_vocab, ont_map, surf=h_sf)
+
+        # Alternate between TRI nominal representation (e.g. PRAT:sannihita:1 V7/1 M TRI) and KTA/SHATRI Kridanta!
+        as_krd = (rng.random() < 0.35)
+        m_n = make_synth_nom_node(
+            m_st, 7, lg, 1, p_vocab, ont_map, linga_base="TRI",
+            is_krd=as_krd, krt_class=(m_krt if as_krd else "<NA>"),
+            dhatu_id_str=(_did(m_rt) if as_krd else ""), d_vocab=d_vocab, dhatu_meta=dhatu_meta, surf=m_sf,
+        )
+        bok = [kn_sati, kn_main] if rng.random() < 0.75 else [kn_main]
+
+        # Head 2 POSITIVE: V7 head noun -> agreeing V7 KTA/SHATRI/O10 modifier (VISHESHANA_ATTRIBUTIVE)!
+        _add_h2(h_n, m_n, bok, 1.0, "VISHESHANA_ATTRIBUTIVE", wt=4.6)
+        # Head 2 NEGATIVE: reversed direction & unrelated V7 place noun
+        _add_h2(m_n, h_n, bok, 0.0, "NO_LINK", wt=3.8)
+        pl_v7 = rng.choice(HOME_PLACES[:10] + OUTWARD_PLACES[:8])
+        pl_n = make_synth_nom_node(pl_v7, 7, "N", 1, p_vocab, ont_map)
+        _add_h2(pl_n, m_n, bok, 0.0, "NO_LINK", wt=3.2)
+
+        # Head 1 CONTRASTS:
+        # 1. Strongly REJECT main_verb -> V7 KTA/O10 modifier as ADHIKARANA / NIMITTA!
+        _add_h1(kn_main, m_n, "ADHIKARANA_AUPASHLESHIKA", 0.0, None, wt=4.8)
+        _add_h1(kn_main, m_n, "ADHIKARANA_VAISHAYIKA", 0.0, None, wt=3.6)
+        _add_h1(kn_main, m_n, "ADHIKARANA_ABHIVYAPAKA", 0.0, None, wt=3.2)
+        _add_h1(kn_main, m_n, "NIMITTA", 0.0, None, wt=3.2)
+        # 2. Primary Sati-Saptami predicate takes the V7 head noun as KARTA, NOT the V7 adjective modifier!
+        _add_h1(kn_sati, h_n, "KARTA", 1.0, "KARTA", wt=3.8)
+        _add_h1(kn_sati, m_n, "KARTA", 0.0, None, wt=4.5)
+        _add_h1(kn_main, h_n, "ADHIKARANA_AUPASHLESHIKA", 0.0, None, wt=2.8)
+        # 3. Genuine V7 physical place noun STILL stays ADHIKARANA_AUPASHLESHIKA of main verb!
+        if rng.random() < 0.40:
+            _add_h1(kn_main, pl_n, "ADHIKARANA_AUPASHLESHIKA", 1.0, "ADHIKARANA_AUPASHLESHIKA", wt=2.6)
+
+    # Multi-Sati-Saptami (2 agreeing V7 KTA predicates sharing 1 V7 subject: samprApte sannihite kAle ...) in Head 1 & Head 3!
+    MULTI_SATI_FRAMES = [
+        ("Ap", ["sam", "pra"], "samprApte", "KARTA", "DA", ["sam", "ni"], "sannihite", "KARMA", "kAla", "kAle", "M"),
+        ("Ap", ["pra"], "prApte", "KARTA", "sTA", ["upa"], "upasTite", "KARTA", "samaya", "samaye", "M"),
+        ("i", ["ud"], "udite", "KARTA", "kas", ["vi"], "vikasite", "KARTA", "sUrya", "sUrye", "M"),
+        ("gam", [], "gate", "KARTA", "i", ["ati"], "atIte", "KARTA", "divasa", "divase", "M"),
+        ("siD", [], "sidDe", "KARTA", "pac", [], "pakve", "KARMA", "Bojana", "Bojane", "N"),
+        ("Ap", ["sam", "pra"], "samprAptAyAm", "KARTA", "gam", ["A"], "AgatAyAm", "KARTA", "velA", "velAyAm", "F"),
+    ]
+    for _ in range(2500):
+        r1, u1, sf1, ab1, r2, u2, sf2, ab2, h_st, h_sf, lg = rng.choice(MULTI_SATI_FRAMES)
+        kn_s1 = make_synth_kriya_node(_did(r1), d_vocab, dhatu_meta, upasargas=u1, krt_class="KTA", abhihita=ab1, vibhakti=7, linga=lg, surf=sf1, p_vocab=p_vocab, ont_map=ont_map)
+        kn_s2 = make_synth_kriya_node(_did(r2), d_vocab, dhatu_meta, upasargas=u2, krt_class="KTA", abhihita=ab2, vibhakti=7, linga=lg, surf=sf2, p_vocab=p_vocab, ont_map=ont_map)
+        mv_rt = rng.choice(["rakz", "gam", "paW", "kf", "dA", "jYA"])
+        kn_mv = make_synth_kriya_node(_did(mv_rt), d_vocab, dhatu_meta, krt_class="NONE_TINANTA", abhihita="KARTA")
+        n_subj7 = make_synth_nom_node(h_st, 7, lg, 1, p_vocab, ont_map, surf=h_sf)
+        n_ag = make_synth_nom_node(rng.choice(HUMANS[:20]), 1, "M", 1, p_vocab, ont_map)
+        # Head 1: BOTH Sati-Saptami participles strongly accept the shared V7 noun in their respective abhihita role!
+        _add_h1(kn_s1, n_subj7, ab1, 1.0, ab1, wt=3.6)
+        _add_h1(kn_s2, n_subj7, ab2, 1.0, ab2, wt=3.6)
+        _add_h1(kn_mv, n_subj7, "ADHIKARANA_AUPASHLESHIKA", 0.0, None, wt=3.2)
+        # Head 3: Gold assigns V7 subject to Sati-Saptami predicate; wrong lets main verb steal it as ADHIKARANA!
+        r1_id = EDGE_LABEL_TO_ID[ab1]
+        r2_id = EDGE_LABEL_TO_ID[ab2]
+        nd_list = [kn_s1, kn_s2, n_subj7, n_ag, kn_mv]
+        pk = [pack_node_compact(x) for x in nd_list]
+        gold_p = [(0, [(2, r1_id)]), (1, []), (4, [(3, KARTA_ID)])]
+        wrong_1 = [(0, []), (1, []), (4, [(3, KARTA_ID), (2, ADHIKARANA_ID)])]
+        wrong_2 = [(0, [(3, KARTA_ID)]), (1, []), (4, [(2, ADHIKARANA_ID)])]
+        h3_bank.append({
+            "nodes_i": np.stack([x[0] for x in pk]),
+            "nodes_f": np.stack([x[1] for x in pk]),
+            "partitions": [gold_p, wrong_1, wrong_2],
+            "gold_idx": 0,
+        })
+
+    # ------------------------------------------------------------------
+    # BANK 13 (v7.2 Gap B Shared-Karma Yogyata + Gap C.1 4-Kriya N02 Contrast Bank!)
+    # ------------------------------------------------------------------
+    # Gap B: Chained Sakarmaka shared-KARMA Yogyata calibration (krItvA+paWati, paWati+liKati vs kftvA+gacCati!)
+    SHARED_KARMA_CHAINS = [
+        ("krI", "krItvA", "paW", "paWati", ["pustaka", "granTa", "kAvya", "SAstra", "veda"], ["vana", "nagara", "gfha", "Bojana"]),
+        ("krI", "krItvA", "KAd", "KAdati", ["Pala", "modaka", "anna", "Bojana"], ["vana", "nagara", "pustaka"]),
+        ("krI", "krItvA", "dA", "dadAti", ["pustaka", "vastra", "Pala", "puzpa", "ratna", "modaka"], ["vana", "nagara"]),
+        ("paW", "paWati", "liK", "liKati", ["pustaka", "granTa", "kAvya", "Sloka", "SAstra", "vAkya"], ["vana", "Bojana", "jala"]),
+        ("grah", "gfhItvA", "paW", "paWati", ["pustaka", "granTa", "kAvya", "SAstra"], ["vana", "nagara", "Bojana"]),
+        ("grah", "gfhItvA", "KAd", "KAdati", ["Pala", "modaka", "anna", "Bojana"], ["vana", "nagara", "pustaka"]),
+        ("nI", "AnIya", "dA", "dadAti", ["pustaka", "Pala", "puzpa", "vastra", "anna", "jala"], ["vana", "nagara"]),
+    ]
+    for _ in range(9000):
+        r1, sf1, r2, sf2, shared_objs, bad_objs = rng.choice(SHARED_KARMA_CHAINS)
+        k1_cls = "KTVA_LYAP" if sf1.endswith(("tvA", "ya")) else "NONE_TINANTA"
+        u1 = ["A"] if sf1 == "AnIya" else []
+        kn1 = make_synth_kriya_node(_did(r1), d_vocab, dhatu_meta, upasargas=u1, krt_class=k1_cls, abhihita="KARTA", surf=sf1, p_vocab=p_vocab, ont_map=ont_map)
+        kn2 = make_synth_kriya_node(_did(r2), d_vocab, dhatu_meta, krt_class="NONE_TINANTA", abhihita="KARTA", surf=sf2, p_vocab=p_vocab, ont_map=ont_map)
+        obj_s = rng.choice(shared_objs)
+        an_o = make_synth_nom_node(obj_s, 2, "N", 1, p_vocab, ont_map)
+        _add_h1(kn1, an_o, "KARMA", 1.0, "KARMA", wt=3.8)
+        _add_h1(kn2, an_o, "KARMA", 1.0, "KARMA", wt=3.8)
+        if bad_objs:
+            an_b = make_synth_nom_node(rng.choice(bad_objs), 2, "N", 1, p_vocab, ont_map)
+            _add_h1(kn1, an_b, "KARMA", 0.0, None, wt=3.0)
+            _add_h1(kn2, an_b, "KARMA", 0.0, None, wt=3.0)
+        # Explicit negative non-sharing contrast: (kftvA, BojanaM)=1.0 vs (gacCati, BojanaM)=0.0!
+        if rng.random() < 0.35:
+            kn_kf = make_synth_kriya_node(_did("kf"), d_vocab, dhatu_meta, krt_class="KTVA_LYAP", abhihita="KARTA", surf="kftvA")
+            kn_gm = make_synth_kriya_node(_did("gam"), d_vocab, dhatu_meta, krt_class="NONE_TINANTA", abhihita="KARTA", surf="gacCati")
+            an_fd = make_synth_nom_node(rng.choice(["Bojana", "snAna", "yajYa", "pUjA", "kArya", "anna", "Pala"]), 2, "N", 1, p_vocab, ont_map)
+            _add_h1(kn_kf, an_fd, "KARMA", 1.0, "KARMA", wt=3.2)
+            _add_h1(kn_gm, an_fd, "KARMA", 0.0, None, wt=4.2)
+
+    # Gap C.1: 4-Kriya N02 Contrast Bank (H1 + H3):
+    # [King] + [Enemy] + jitvA/hatvA + [O6/O13: rAjya/pada/yaSas/santoza] + prApya/labDvA +
+    # [O1_HUMAN: prajA/jana/Sizya/Bakta] + pAlayitum/rakzitum/trAtum/goptum + [O6 place: nagara/gfha/ASrama] + praviSati/gacCati!
+    N02_ENEMIES = [("Satru", "M", 3, "SatrUn"), ("Satru", "M", 1, "Satrum"), ("rAvaRa", "M", 1, "rAvaRam"), ("cora", "M", 3, "corAn")]
+    N02_GAINS = [("rAjya", "N", 1, "rAjyam"), ("pada", "N", 1, "padam"), ("yaSas", "N", 1, "yaSaH"), ("santoza", "M", 1, "santozam"), ("vijaya", "M", 1, "vijayam"), ("kIrti", "F", 1, "kIrtim")]
+    N02_PROTECTED = [("prajA", "F", 3, "prajAH"), ("jana", "M", 3, "janAn"), ("Sizya", "M", 1, "Sizyam"), ("Bakta", "M", 3, "BaktAn"), ("bAla", "M", 3, "bAlAn"), ("brAhmaRa", "M", 3, "brAhmaRAn")]
+    N02_ENTER_PLACES = [("nagara", "N", 1, "nagaram"), ("gfha", "N", 1, "gfham"), ("ASrama", "M", 1, "ASramam"), ("grAma", "M", 1, "grAmam"), ("Bavana", "N", 1, "Bavanam"), ("vana", "N", 1, "vanam"), ("saBA", "F", 1, "saBAm")]
+    N02_PROTECT_VERBS = [("pAl", "pAlayitum"), ("rakz", "rakzitum"), ("trA", "trAtum"), ("gup", "goptum")]
+    N02_GAIN_VERBS = [("Ap", ["pra"], "prApya"), ("laB", [], "labDvA")]
+    N02_CONQUER_VERBS = [("ji", "jitvA"), ("han", "hatvA")]
+    N02_ENTER_VERBS = [("viS", ["pra"], "praviSati"), ("gam", ["A"], "AgacCati")]
+
+    for idx_n02 in range(10000):
+        ag_s = rng.choice(["nfpa", "rAjan", "mahArAja", "rAma", "senApati", "vIra", "yuDizWira", "arjuna"])
+        en_s, en_l, en_v, en_sf = rng.choice(N02_ENEMIES)
+        gn_s, gn_l, gn_v, gn_sf = rng.choice(N02_GAINS)
+        pr_s, pr_l, pr_v, pr_sf = rng.choice(N02_PROTECTED)
+        pl_s, pl_l, pl_v, pl_sf = rng.choice(N02_ENTER_PLACES)
+
+        cv_r, cv_sf = rng.choice(N02_CONQUER_VERBS)
+        gv_r, gv_u, gv_sf = rng.choice(N02_GAIN_VERBS)
+        pv_r, pv_sf = rng.choice(N02_PROTECT_VERBS)
+        ev_r, ev_u, ev_sf = rng.choice(N02_ENTER_VERBS)
+
+        n_ag = make_synth_nom_node(ag_s, 1, "M", 1, p_vocab, ont_map)
+        n_en = make_synth_nom_node(en_s, 2, en_l, en_v, p_vocab, ont_map, surf=en_sf)
+        n_k0 = make_synth_kriya_node(_did(cv_r), d_vocab, dhatu_meta, krt_class="KTVA_LYAP", abhihita="KARTA", surf=cv_sf)
+        n_gn = make_synth_nom_node(gn_s, 2, gn_l, gn_v, p_vocab, ont_map, surf=gn_sf)
+        n_k1 = make_synth_kriya_node(_did(gv_r), d_vocab, dhatu_meta, upasargas=gv_u, krt_class="KTVA_LYAP", abhihita="KARTA", surf=gv_sf)
+        n_pr = make_synth_nom_node(pr_s, 2, pr_l, pr_v, p_vocab, ont_map, surf=pr_sf)
+        n_k2 = make_synth_kriya_node(_did(pv_r), d_vocab, dhatu_meta, krt_class="TUMUN", abhihita="KARTA", surf=pv_sf)
+        n_pl = make_synth_nom_node(pl_s, 2, pl_l, pl_v, p_vocab, ont_map, surf=pl_sf)
+        n_k3 = make_synth_kriya_node(_did(ev_r), d_vocab, dhatu_meta, upasargas=ev_u, krt_class="NONE_TINANTA", abhihita="KARTA", surf=ev_sf)
+
+        # Head 1: Full 4x4 diagonal positive + off-diagonal negative matrix!
+        _add_h1(n_k0, n_en, "KARMA", 1.0, "KARMA", wt=4.0)
+        _add_h1(n_k0, n_pr, "KARMA", 0.0, None, wt=3.5)
+        _add_h1(n_k0, n_pl, "KARMA", 0.0, None, wt=3.5)
+
+        _add_h1(n_k1, n_gn, "KARMA", 1.0, "KARMA", wt=4.2)
+        _add_h1(n_k1, n_pr, "KARMA", 0.0, None, wt=4.2)  # CRITICAL: prApya rejects prajAH/janAn/Sizyam/BaktAn!
+        _add_h1(n_k1, n_pl, "KARMA", 0.0, None, wt=3.8)
+        _add_h1(n_k1, n_en, "KARMA", 0.0, None, wt=3.5)
+
+        _add_h1(n_k2, n_pr, "KARMA", 1.0, "KARMA", wt=4.2)  # CRITICAL: pAlayitum/rakzitum/trAtum/goptum loves O1_HUMAN!
+        if pv_r != "rakz" or gn_s != "rAjya":
+            _add_h1(n_k2, n_gn, "KARMA", 0.0, None, wt=4.0)  # pAl/trA/gup strongly rejects rAjya/pada/yaSas/santoza!
+        _add_h1(n_k2, n_pl, "KARMA", 0.0, None, wt=3.8)
+        _add_h1(n_k2, n_en, "KARMA", 0.0, None, wt=3.5)
+
+        _add_h1(n_k3, n_pl, "KARMA", 1.0, "KARMA", wt=4.2)
+        _add_h1(n_k3, n_gn, "KARMA", 0.0, None, wt=4.0)  # CRITICAL: praviSati rejects rAjya/pada/yaSas!
+        _add_h1(n_k3, n_pr, "KARMA", 0.0, None, wt=3.8)
+        _add_h1(n_k3, n_ag, "KARTA", 1.0, "KARTA", wt=2.8)
+
+        # Head 3: 3,500 4-Kriya listwise examples contrasting exact N02 swaps!
+        if idx_n02 < 3500:
+            nd_list = [n_ag, n_en, n_k0, n_gn, n_k1, n_pr, n_k2, n_pl, n_k3]
+            pk = [pack_node_compact(x) for x in nd_list]
+            gold_p = [(2, [(1, KARMA_ID)]), (4, [(3, KARMA_ID)]), (6, [(5, KARMA_ID)]), (8, [(0, KARTA_ID), (7, KARMA_ID)])]
+            # Swap 1: prApya <-> pAlayitum (exact N02 swap: rAjyam <-> prajAH!)
+            w1 = [(2, [(1, KARMA_ID)]), (4, [(5, KARMA_ID)]), (6, [(3, KARMA_ID)]), (8, [(0, KARTA_ID), (7, KARMA_ID)])]
+            # Swap 2: prApya <-> praviSati (rAjyam <-> nagaram!)
+            w2 = [(2, [(1, KARMA_ID)]), (4, [(7, KARMA_ID)]), (6, [(5, KARMA_ID)]), (8, [(0, KARTA_ID), (3, KARMA_ID)])]
+            # Swap 3: pAlayitum <-> praviSati (prajAH <-> nagaram!)
+            w3 = [(2, [(1, KARMA_ID)]), (4, [(3, KARMA_ID)]), (6, [(7, KARMA_ID)]), (8, [(0, KARTA_ID), (5, KARMA_ID)])]
+            # Swap 4: 3-way rotation (prajAH -> prApya, nagaram -> pAlayitum, rAjyam -> praviSati — exact v7.1 N02 error!)
+            w4 = [(2, [(1, KARMA_ID)]), (4, [(5, KARMA_ID)]), (6, [(7, KARMA_ID)]), (8, [(0, KARTA_ID), (3, KARMA_ID)])]
+            h3_bank.append({
+                "nodes_i": np.stack([x[0] for x in pk]),
+                "nodes_f": np.stack([x[1] for x in pk]),
+                "partitions": [gold_p, w1, w2, w3, w4],
+                "gold_idx": 0,
+            })
+
+    print(f"  Built Open-Vocab Paninian Contrastive Banks (v7.2): H1={len(h1_y):,} | H2={len(h2_att):,} | H3={len(h3_bank):,}!", flush=True)
     return (
         (h1_k_i, h1_k_f, h1_a_i, h1_a_f, h1_role, h1_y, h1_gold_role, h1_wt),
         (h2_h_i, h2_h_f, h2_m_i, h2_m_f, h2_flags, h2_bok_i, h2_bok_f, h2_att, h2_rel, h2_wt),

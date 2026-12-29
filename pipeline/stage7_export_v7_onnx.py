@@ -209,13 +209,8 @@ def quantize_v7_pair(fp32_onnx: Path, int8_onnx: Path, web_int8_onnx: Path):
     fp16_heads = ("tail_gate", "h1_pair_to_role", "h1_yog_mlp.0", "h3_score_head.1")
 
     fp16_keys_i8 = fp16_heads + (
-        "kriya_in_proj", "arg_in_proj", "kriya_out", "arg_out",
-        "kriya_blocks.1",
-        "arg_blocks.0/ffn/w_down", "arg_blocks.1/ffn/w_down",
-        "h1_in_proj", "h1_blocks.0/ffn/w_down", "h1_blocks.1/ffn/w_down",
-        "h3_clause_pool_proj",
-        "h3_clause_layers.1/ffn/w_down",
-        "h3_cross_layers.0/ffn/w_down", "h3_cross_layers.1/ffn/w_down",
+        "kriya_in_proj", "arg_in_proj", "kriya_out", "arg_out", "node_fuse",
+        "h3_clause_pool_proj", "h3_kriya_tok_proj",
     )
     fp16_keys_web = fp16_heads + (
         "kriya_in_proj", "kriya_blocks", "kriya_out",
@@ -229,14 +224,14 @@ def quantize_v7_pair(fp32_onnx: Path, int8_onnx: Path, web_int8_onnx: Path):
     )
 
     f32_i8, f16_i8, ex_i8 = _export_hybrid_fp16_int8(
-        prep_onnx, int8_onnx, fp16_keys_i8, fp32_micro, quantize_gather=True, fp16_gather_keys=(),
+        prep_onnx, int8_onnx, fp16_keys_i8, fp32_micro, quantize_gather=False, fp16_gather_keys=("e_prat", "e_dhatu"),
     )
     f32_w, f16_w, ex_w = _export_hybrid_fp16_int8(
         prep_onnx, web_int8_onnx, fp16_keys_web, fp32_micro, quantize_gather=False, fp16_gather_keys=("e_prat", "e_dhatu"),
     )
     print(
-        f"  [V7.1 QUANT] INT8 FP32={f32_i8} FP16={f16_i8} ({ex_i8} excl) | "
-        f"Web-INT8 FP32={f32_w} FP16={f16_w} ({ex_w} excl, Gather=FP32 via Cast)",
+        f"  [V7.2 QUANT] INT8 FP32={f32_i8} FP16={f16_i8} ({ex_i8} excl, Gather=FP16->FP32) | "
+        f"Web-INT8 FP32={f32_w} FP16={f16_w} ({ex_w} excl, Gather=FP16->FP32)",
         flush=True,
     )
 
@@ -249,7 +244,7 @@ def quantize_v7_pair(fp32_onnx: Path, int8_onnx: Path, web_int8_onnx: Path):
         ]
         if leaked:
             raise RuntimeError(f"Quantization exclusion bug in {out_p.name}: leaked into MatMulInteger: {leaked}")
-        print(f"  [V7.1 QUANT VERIFIED] {out_p.name}: 0 precision-critical ops leaked into INT8!", flush=True)
+        print(f"  [V7.2 QUANT VERIFIED] {out_p.name}: 0 precision-critical ops leaked into INT8!", flush=True)
 
     if prep_onnx.exists():
         prep_onnx.unlink()
@@ -460,7 +455,7 @@ def main():
     # Save compact FP16 PyTorch weights
     fp16_pt = out_dir / "paninigraph_v7_yogyata_fp16.pt"
     sd_fp16 = {k: (v.half() if v.is_floating_point() else v) for k, v in model.state_dict().items()}
-    torch.save({"arch_version": "v7", "model": sd_fp16, "val_metrics": ck.get("val_metrics", {})}, fp16_pt)
+    torch.save({"arch_version": "v7.2", "model": sd_fp16, "val_metrics": ck.get("val_metrics", {})}, fp16_pt)
 
     # Export FP32 ONNX
     fp32_onnx = out_dir / "paninigraph_v7_yogyata_fp32.onnx"
@@ -514,7 +509,7 @@ def main():
     print(f"Val Parity Web-INT8: {m_web} | delta={drift_web} (max_abs={max_abs_drift_web:.3f}%)", flush=True)
 
     manifest = {
-        "arch_version": "v7.1",
+        "arch_version": "v7.2",
         "checkpoint": str(args.checkpoint),
         "params": pstats,
         "sizes_mb": sizes,
