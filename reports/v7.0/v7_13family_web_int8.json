@@ -1,0 +1,214 @@
+{
+  "tag": "paninigraph_v7_yogyata_web_int8.onnx",
+  "overall": {
+    "n": 130,
+    "raw_pct": 93.08,
+    "full_pct": 100.0,
+    "canon_full_pct": 100.0,
+    "scram_full_pct": 100.0,
+    "perm_violations": 0
+  },
+  "perm204": {
+    "pass": 204,
+    "raw_pass": 180,
+    "total": 204,
+    "full_pct": 100.0,
+    "raw_pct": 88.24
+  },
+  "families": {
+    "A. 0-Tinanta Multi-Kriya": {
+      "n": 12,
+      "raw_pct": 100.0,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    },
+    "B. Polysemous Adj/Adv/Noun": {
+      "n": 15,
+      "raw_pct": 100.0,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    },
+    "C. Same-Verb 2-Kriya": {
+      "n": 9,
+      "raw_pct": 100.0,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    },
+    "D. 3-Kriya Complex": {
+      "n": 9,
+      "raw_pct": 66.7,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    },
+    "E. Passive V3 / Hetu / Upapada": {
+      "n": 15,
+      "raw_pct": 100.0,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    },
+    "F. Visheshana-Krdanta": {
+      "n": 9,
+      "raw_pct": 100.0,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    },
+    "G. True Adj Inside 2-Kriya": {
+      "n": 6,
+      "raw_pct": 100.0,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    },
+    "H. Samasa in Context": {
+      "n": 12,
+      "raw_pct": 100.0,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    },
+    "I. Correlative 2-Tinanta": {
+      "n": 3,
+      "raw_pct": 100.0,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    },
+    "J. 5-Way Shashthi (V6)": {
+      "n": 12,
+      "raw_pct": 100.0,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    },
+    "K. Causative Nic & Dvikarmaka": {
+      "n": 9,
+      "raw_pct": 33.3,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    },
+    "L. 4-Way Saptami (V7)": {
+      "n": 12,
+      "raw_pct": 100.0,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    },
+    "M. Real Classical Shloka/Prose": {
+      "n": 7,
+      "raw_pct": 100.0,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    }
+  },
+  "failures_full": [],
+  "failures_raw": [
+    {
+      "id": "D01_2KTVA_TIN_RAMAYANA",
+      "fam": "D. 3-Kriya Complex",
+      "edges": [
+        [
+          "gatvA",
+          "vanaM",
+          "KARMA"
+        ],
+        [
+          "hatvA",
+          "rAvaRaM",
+          "KARMA"
+        ],
+        [
+          "hatvA",
+          "sItAm",
+          "KARMA"
+        ],
+        [
+          "Anayati",
+          "rAmaH",
+          "KARTA"
+        ],
+        [
+          "Anayati",
+          "gatvA",
+          "KRIYA_SUBORDINATION_PURVAKALA"
+        ],
+        [
+          "Anayati",
+          "hatvA",
+          "KRIYA_SUBORDINATION_PURVAKALA"
+        ]
+      ],
+      "missed": [
+        "Anayati->sItAm:KARMA"
+      ]
+    },
+    {
+      "id": "K01_DVIKARMAKA_DUH",
+      "fam": "K. Causative Nic & Dvikarmaka",
+      "edges": [
+        [
+          "dogDi",
+          "gopaH",
+          "KARTA"
+        ],
+        [
+          "dogDi",
+          "gAm",
+          "GAUNA_KARMA"
+        ],
+        [
+          "dogDi",
+          "payaH",
+          "KARMA"
+        ]
+      ],
+      "missed": [
+        "dogDi->payaH:PRADHANA_KARMA"
+      ]
+    },
+    {
+      "id": "K02_DVIKARMAKA_YAC",
+      "fam": "K. Causative Nic & Dvikarmaka",
+      "edges": [
+        [
+          "yAcate",
+          "vAmanaH",
+          "KARTA"
+        ],
+        [
+          "yAcate",
+          "baliM",
+          "GAUNA_KARMA"
+        ],
+        [
+          "yAcate",
+          "vasuDAm",
+          "GAUNA_KARMA"
+        ]
+      ],
+      "missed": [
+        "yAcate->vasuDAm:PRADHANA_KARMA"
+      ]
+    }
+  ],
+  "gates": {
+    "GATE_V7_1_perm_0pct": true,
+    "GATE_V7_2_famA_ge_95": true,
+    "GATE_V7_3_famD_ge_85": true,
+    "GATE_V7_3_famC_ge_85": true,
+    "GATE_V7_4_famB_ge_90": true,
+    "GATE_V7_4_famG_ge_90": true,
+    "GATE_V7_4_famJ_ge_90": true,
+    "GATE_V7_5_famL_ge_90": true,
+    "GATE_V7_5_famM_raw_ge_95": true,
+    "GATE_V7_6_perm204_ge_99": true,
+    "GATE_V7_6_overall_ge_90": true
+  }
+}

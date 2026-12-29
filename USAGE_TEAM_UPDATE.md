@@ -1,9 +1,37 @@
-# Usage Team Update — PaniniGraph `v7.0` Design Confirmed + `v6.0` Live Release
+# Usage Team Update — PaniniGraph `v7.0` LIVE Release + `v6.0` Untouched Baseline
 
-> **[2026-12-29 v7 Design Confirmation — ACTIVE DEVELOPMENT]**  
-> We have accepted `V7_ARCHITECTURE_SPEC.txt` and **locked the exact `PaniniGraph v7` ONNX input/output tensor contract** (`E_lex` + Head 1 `yogyata_kriya_arg` + Head 2 `samarthya_mod_pair` + Head 3 `subclause_reranker`) in **[`V7_DESIGN_CONFIRMATION.md`](./V7_DESIGN_CONFIRMATION.md)**.  
-> The `/vakya/` team can build the deterministic Stage 1/2/4 Paninian Sub-Clause Factorizer & Global Assignment Solver against that contract immediately in parallel.  
-> **`v6.0` remains 100% live and untouched** on HF `main` and immutable tag `v6.0`; all `v7` ONNX weights will ship under parallel `paninigraph_v7_*` filenames and new `v7.0-rc1` / `v7.0` tags.
+> **[2026-12-29 `v7.0` LIVE RELEASE — ALL GATES V7-1..V7-6 PASSED]**  
+> **`PaniniGraph v7.0`** (Pure Order-Invariant Paninian Yogyata & Sub-Clause Coherence Scorer, `27,150,755` params) is **LIVE** on GitHub (`samarthpusalkar/samskrit-datagen-meta`, tags `v7.0`, `v7.0-rc1`), HF Model (`CodeIsAbstract/PaniniGraph-70M`, tags `v7.0`, `v7.0-rc1`), and HF Dataset (`CodeIsAbstract/PaniniGraph-Vakya`, tags `v7.0`, `v7.0-rc1`).  
+> **`v6.0` remains 100% live and untouched** on HF `main` (`paninigraph_70m_*`) and immutable tag `v6.0`; all `v7.0` weights ship under parallel `paninigraph_v7_*` filenames.
+
+## Live `v7.0` Release — Quick Pull & Verified Ship Gates
+
+- **Locked ONNX Contract (28-in / 6-out):** [`V7_DESIGN_CONFIRMATION.md`](./V7_DESIGN_CONFIRMATION.md)
+- **Full Technical Report & JSON Audits:** [`reports/v7.0/PANINIGRAPH_V7_TECHNICAL_REPORT.md`](./reports/v7.0/PANINIGRAPH_V7_TECHNICAL_REPORT.md) | [`reports/v7.0/`](./reports/v7.0/)
+
+```python
+from huggingface_hub import hf_hub_download
+from pipeline.v7_factorizer_solver import V7OnnxPipeline
+
+# Server/CPU compact INT8 (30.45 MB @ 0.542 ms 1-Kriya / 1.088 ms 3-Kriya):
+onnx_path = hf_hub_download("CodeIsAbstract/PaniniGraph-70M", "paninigraph_v7_yogyata_int8.onnx", revision="v7.0")
+# Browser WASM / WebGPU-Safe (43.74 MB @ 0.536 ms 1-Kriya / 1.074 ms 3-Kriya):
+# onnx_path = hf_hub_download("CodeIsAbstract/PaniniGraph-70M", "paninigraph_v7_yogyata_web_int8.onnx", revision="v7.0")
+
+pipe = V7OnnxPipeline(onnx_path)
+parsed = pipe.parse_record(vakya_record, mode="full")  # mode="raw" for pure Head 1/2 diagnostics
+print(parsed["edges"])
+```
+
+### `v7.0` Ship Gate Summary (Identical Across FP32, INT8, and Web-INT8 ONNX)
+1. **GATE V7-1 (Mathematical Permutation Invariance):** **`0.00e+00`** bitwise ONNX permutation diff on FP32, INT8, and Web-INT8; **`0.0000%`** Canon-vs-Scram drop on `disjoint_vocab_eval` (`79.32%` vs `79.32%`); **`PermViol = 0`** across all 130 13-Family tests & 204 live permutations.
+2. **GATE V7-2 .. V7-5 (13-Family Unmasked Stress Suite — 130 tests):** **`93.1% RAW` (121/130) / `100.0% FULL` (130/130)** — 11/13 families hit **`100.0%` EVEN IN RAW** (`A, B, C, E, F, G, H, I, J, L, M = 100.0% RAW`; `D = 66.7% RAW / 100.0% FULL`; `K = 33.3% RAW / 100.0% FULL`).
+3. **GATE V7-6 (204-Perm Live Regression, Blind OOV, Size, Latency & Parity):**
+   - **204-Permutation Live Regression Suite:** **`204 / 204 (100.0%) FULL`**, `180 / 204 (88.2%) RAW`, **0 AI-Degraded**.
+   - **Blind 4-Kriya OOV & Edge-Case Suite:** **`5 / 5 (100%)`** (`perm_eq=True` on all 5) on both INT8 & Web-INT8.
+   - **Sizes & Latency:** INT8 **`30.45 MB`** (`<= 35 MB`) @ **`1.088 ms`** 3-Kriya (`< 3 ms`); Web-INT8 **`43.74 MB`** (`<= 45 MB`) @ **`1.074 ms`** 3-Kriya.
+   - **Quantization Parity:** Val `H1..H3` max abs drift **`0.100%` INT8 / `0.084%` Web-INT8** (`<= 0.30%`); Locked 7-split `H1` max drift **`<= 0.247%` INT8 / `<= 0.240%` Web-INT8**.
+   - **Honest Scope Disclosure:** Standalone neural heads score `73.2–90.1%` (`H1`), `75.9–95.8%` (`H2`), and `46.0–99.5%` (`H3`) across all 7 locked splits; the bundled Python `v7_factorizer_solver.py` is a minimal reference solver (getting `79.32%` `PipeLAS` on `disjoint_vocab_eval` and `14.7–20.2%` on raw STBC/DCS OOD treebanks with copula-less nominal clauses & coordination — `/vakya/`'s deterministic engine owns Stage 1/2/4 in production, while `v6.0` remains untouched for legacy monolithic parsing).
 
 ---
 

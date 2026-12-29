@@ -1,0 +1,1579 @@
+#!/usr/bin/env python3
+"""
+stage5_build_v7_tuples.py — PaniniGraph v7 Pure Order-Invariant Tuple, Modifier &
+Sub-Clause Dataset Mining Engine (0/27 OOD works, 0 exact & M<->m eval leakage!).
+
+Mines 3 clean, high-signal, order-free datasets into:
+  /home/samarth/AIExp/samskrit-ml/artifacts/datasets/v7_tuples/
+    - h1_train.pt / h1_val.pt  (Pairwise Kriya-Role-Arg Yogyata + Grammatically-Legal Hard Negatives)
+    - h2_train.pt / h2_val.pt  (Order-Invariant HeadNoun-ModNoun & 5-Way Shashthi + 2.3.65)
+    - h3_train.pt / h3_val.pt  (Multi-Kriya 2/3/4-Clause Sub-Clause Partition Reranker)
+    - v7_dataset_manifest.json (Full provenance & leakage audit)
+
+Sources:
+  1. Full v6 `splits/train.jsonl` (273k gold trees: STBC, UD-Vedic, UD-UFAL, DCS-dep, P2, P4)
+     and `splits/val.jsonl` (9.3k gold trees — strictly for val!)
+  2. Real 1-Kriya Classical Sanskrit Tuple Mining from non-OOD DCS (`dcs_pretrain_v6_600k.pt`,
+     600k sentences across Mahabharata, Ramayana, Puranas, Kathasaritsagara, Shastras!)
+  3. Compositional Multi-Kriya & Same-Verb 2/3-Kriya Reranker Mining from real 1-Kriya clauses
+  4. Broad Open-Vocab Paninian Contrastive Banks (1.4.48 upasarga `vas`, Kridanta voice/animacy,
+     3-way polysemous Adj/Adv/Noun, 5-way Shashthi + 2.3.65, 4-way Saptami + Sati-Saptami,
+     V4 Tadarthya vs Sampradana) — zero hardcoded eval sentences!
+"""
+import argparse
+import json
+import os
+import random
+import time
+from collections import Counter, defaultdict
+from pathlib import Path
+from typing import Dict, List, Optional, Set, Tuple
+
+import numpy as np
+import torch
+
+from inference import MAX_CHARS, canonicalize_slp1_surface, encode_chars
+from panini_engine import PaniniEngine, clean_slp1
+from paninigraph_model import (
+    ABHIHITA_TO_ID,
+    EDGE_LABELS,
+    EDGE_LABEL_TO_ID,
+    KARMAKATVA_TO_ID,
+    KRT_CLASS_TO_ID,
+    LINGA_BASE_TO_ID,
+    LINGA_USED_TO_ID,
+    ONTOLOGY_LIST,
+    ONTOLOGY_TO_ID,
+    SANADI_TO_ID,
+    UPASARGA_TO_ID,
+    VIBHAKTI_ALLOWED_KARAKAS,
+)
+from paninigraph_v7_model import MOD_REL_LABELS, MOD_REL_TO_ID
+from stage6_train_paninigraph import build_or_load_vocabs
+from v7_node_featurizer import (
+    TRILINGA_ADJ_STEMS,
+    compute_effective_karmakatva,
+    compute_h2_compat_flags,
+    compute_kridanta_abhihita,
+    featurize_v7_node,
+    resolve_compound_tail,
+)
+
+ROOT = Path("/home/samarth/AIExp/samskrit-ml")
+SPLITS_DIR = ROOT / "artifacts/datasets/splits"
+CACHE_DIR = ROOT / "artifacts/datasets/tensor_cache"
+PROFILE_DIR = ROOT / "artifacts/profiles"
+EXPORT_ONT_PATH = ROOT / "exports/paninigraph-70m/amarakosha_ontology.json"
+OUT_DIR = ROOT / "artifacts/datasets/v7_tuples"
+OUT_DIR.mkdir(parents=True, exist_ok=True)
+
+# Roles belonging to Head 1 (Kriya -> Argument)
+H1_VALID_ROLES = {
+    "KARTA", "PRAYOJAKA_KARTA", "PRAYOJYA_KARTA", "KARMA", "PRADHANA_KARMA", "GAUNA_KARMA",
+    "KARANA", "SAMPRADANA", "APADANA",
+    "ADHIKARANA_AUPASHLESHIKA", "ADHIKARANA_VAISHAYIKA", "ADHIKARANA_ABHIVYAPAKA",
+    "HETU", "TADARTHYA_PRAYOJANA", "KRIYA_VISHESHANA", "ATYANTASAMYOGA_KALA_ADHVA",
+    "APAVARGA", "SAHAYUKTA", "ANGAVIKARA", "ITTHAMBHUTA_LAKSHANA", "NIRDHARANA",
+    "ANADARA", "SATI_SAPTAMI_FRAME", "NIMITTA",
+    "KRIYA_SUBORDINATION_PURVAKALA", "KRIYA_SUBORDINATION_HETU_TUMUN",
+    "KRIYA_SUBORDINATION_SAMAKALA", "NEGATION_PRASAJYA", "PARTICLE_FOCUS",
+    "VIDHEYA_VISHESHANA", "VIDHEYA_KARMA", "UPAPADA_VIBHAKTI", "QUOTATION_ITI",
+}
+
+# Same-vibhakti confusable role contrasts for Head 1 hard negatives
+VIB_CONTRAST_ROLES = {
+    1: ["KARTA", "KARMA", "PRAYOJAKA_KARTA", "PRADHANA_KARMA"],
+    2: ["KARMA", "PRADHANA_KARMA", "GAUNA_KARMA", "PRAYOJYA_KARTA", "KRIYA_VISHESHANA", "ATYANTASAMYOGA_KALA_ADHVA"],
+    3: ["KARTA", "KARANA", "HETU", "APAVARGA", "SAHAYUKTA", "ANGAVIKARA", "ITTHAMBHUTA_LAKSHANA"],
+    4: ["SAMPRADANA", "TADARTHYA_PRAYOJANA", "UPAPADA_VIBHAKTI"],
+    5: ["APADANA", "HETU", "NIRDHARANA"],
+    6: ["KARTA", "KARMA", "NIRDHARANA"],
+    7: ["ADHIKARANA_AUPASHLESHIKA", "ADHIKARANA_VAISHAYIKA", "ADHIKARANA_ABHIVYAPAKA", "NIMITTA", "NIRDHARANA", "SATI_SAPTAMI_FRAME"],
+    0: ["KRIYA_VISHESHANA", "KRIYA_SUBORDINATION_PURVAKALA", "KRIYA_SUBORDINATION_HETU_TUMUN", "NEGATION_PRASAJYA", "PARTICLE_FOCUS"],
+}
+
+# Compact numpy dtype packing for fast disk & RAM storage of individual node vectors
+# Layout of a single packed node:
+#   ints [34]: pk, dhatu, up0, up1, up2, san, karm, abhi, krt, prat, tail, lbase, lused, vib, vac, is_kriya, chars[20] -> 36 int32s
+#   floats [18]: ont_mh[14], vritti[4] -> 18 float32s
+NODE_INT_DIM = 36
+NODE_FLT_DIM = 18
+
+
+def pack_node_compact(n: dict) -> Tuple[np.ndarray, np.ndarray]:
+    iv = np.zeros(NODE_INT_DIM, dtype=np.int32)
+    iv[0] = n["node_pada_kind"]
+    iv[1] = n["node_dhatu_id"]
+    iv[2:5] = n["node_upasarga_ids"]
+    iv[5] = n["node_sanadi_id"]
+    iv[6] = n["node_karmakatva_id"]
+    iv[7] = n["node_abhihita_id"]
+    iv[8] = n["node_krt_class_id"]
+    iv[9] = n["node_prat_id"]
+    iv[10] = n["node_compound_tail_id"]
+    iv[11] = n["node_linga_base"]
+    iv[12] = n["node_linga_used"]
+    iv[13] = n["node_vibhakti"]
+    iv[14] = n["node_vacana"]
+    iv[15] = 1 if n["is_kriya"] else 0
+    iv[16:36] = n["node_char_ids"]
+    fv = np.concatenate([n["node_ont_mh"], n["node_vritti_flags"]]).astype(np.float32)
+    return iv, fv
+
+
+def make_synth_kriya_node(
+    dhatu_id_str: str,
+    d_vocab: Dict[str, int],
+    dhatu_meta: Dict[str, dict],
+    upasargas: List[str] = None,
+    sanadi: List[str] = None,
+    krt_class: str = "NONE_TINANTA",
+    abhihita: Optional[str] = None,
+    vibhakti: int = 0,
+    vacana: int = 1,
+    linga: str = "M",
+    surf: str = "",
+    p_vocab: Optional[Dict[str, int]] = None,
+    ont_map: Optional[Dict[str, List[int]]] = None,
+) -> dict:
+    upas = list((upasargas or [])[:3])
+    san = list(sanadi or [])
+    karm = compute_effective_karmakatva(dhatu_id_str, upas, san, dhatu_meta)
+    is_tin = (krt_class == "NONE_TINANTA")
+    if abhihita is None:
+        if is_tin:
+            abh = "KARTA"
+        else:
+            abh = compute_kridanta_abhihita(krt_class, dhatu_id_str, karm, None, dhatu_meta)
+    else:
+        abh = abhihita
+    root = (dhatu_meta.get(dhatu_id_str) or {}).get("root_slp1", "kf")
+    base_r = "".join(upas) + root
+    stem_k = base_r
+    if not surf:
+        if is_tin:
+            suf = "yate" if abh in ("KARMA", "BHAVA") else ("ayati" if "nic" in san else ("ate" if root in ("ram", "yAc", "sev", "laB", "yat") else "ati"))
+            surf = base_r + suf
+        elif krt_class == "KTA":
+            KTA_STEMS = {
+                "raca": "racita", "rac": "racita", "kf": "kfta", "han": "hata", "dfS": "dfzwa",
+                "paW": "paWita", "liK": "liKita", "dA": "datta", "nI": "nIta", "pA": "pIta",
+                "KAd": "KAdita", "Sru": "Sruta", "vac": "ukta", "tyaj": "tyakta", "grah": "gfhIta",
+                "rakz": "rakzita", "jYA": "jYAta", "sev": "sevita", "pUj": "pUjita", "yaj": "izwa",
+                "gam": "gata", "pat": "patita", "sTA": "sTita", "jan": "jAta", "viS": "vizwa",
+                "BU": "BUta", "siD": "sidDa", "i": "ita",
+            }
+            stem_k = "".join(upas) + KTA_STEMS.get(root, root + "ita")
+            surf = stem_k + ("m" if linga == "N" else ("A" if linga == "F" else "H"))
+        elif krt_class == "KTAVATU":
+            stem_k = base_r + "tavat"
+            surf = base_r + ("tavat" if linga == "N" else "tavAn")
+        elif krt_class == "KRITYA_TAVYAT_ANIYAR_YAT":
+            stem_k = base_r + "itavya"
+            surf = stem_k + ("m" if linga == "N" else "H")
+        elif krt_class == "KTVA_LYAP":
+            stem_k = base_r + ("ya" if upas else "tvA")
+            surf = stem_k
+        elif krt_class == "TUMUN":
+            stem_k = base_r + "tum"
+            surf = stem_k
+        else:
+            surf = base_r
+
+    k_prat_id = 0
+    k_ont = np.zeros(len(ONTOLOGY_LIST), dtype=np.float32)
+    if not is_tin:
+        if p_vocab:
+            k_prat_id = int(p_vocab.get(f"PRAT:{stem_k}:1") or p_vocab.get(f"PRAT:{surf}:1", 1))
+        else:
+            k_prat_id = 1
+        if ont_map:
+            for oi in (ont_map.get(stem_k) or []):
+                if 0 <= oi < len(ONTOLOGY_LIST):
+                    k_ont[oi] = 1.0
+        if k_ont.sum() == 0 and krt_class in ("KTA", "KRITYA_TAVYAT_ANIYAR_YAT"):
+            k_ont[ONTOLOGY_TO_ID["O10_QUALITY_GUNA"]] = 1.0
+
+    upas_ids = [UPASARGA_TO_ID.get(u, 0) for u in upas] + [0] * (3 - len(upas))
+    san_id = SANADI_TO_ID.get(san[0], 0) if san else 0
+    return {
+        "node_pada_kind": 1 if is_tin else 3,
+        "node_dhatu_id": int(d_vocab.get(dhatu_id_str, 1)),
+        "node_upasarga_ids": np.array(upas_ids, dtype=np.int64),
+        "node_sanadi_id": int(san_id),
+        "node_karmakatva_id": int(KARMAKATVA_TO_ID.get(karm, 2)),
+        "node_abhihita_id": int(ABHIHITA_TO_ID.get(abh, 1)),
+        "node_krt_class_id": int(KRT_CLASS_TO_ID.get(krt_class, 1)),
+        "node_prat_id": k_prat_id,
+        "node_compound_tail_id": 0,
+        "node_char_ids": np.array(encode_chars(surf, MAX_CHARS), dtype=np.int64),
+        "node_ont_mh": k_ont,
+        "node_vritti_flags": np.array([float(krt_class in ("KTVA_LYAP", "TUMUN")), float(not is_tin), 0.0, 0.0], dtype=np.float32),
+        "node_linga_base": 0 if is_tin else int(LINGA_BASE_TO_ID.get(linga, 1)),
+        "node_linga_used": 0 if is_tin else int(LINGA_USED_TO_ID.get(linga, 1)),
+        "node_vibhakti": 0 if is_tin else vibhakti,
+        "node_vacana": vacana,
+        "is_kriya": True,
+        "is_tinanta": is_tin,
+        "is_verbal_kridanta": not is_tin,
+        "dhatu_str": dhatu_id_str,
+        "upasargas": upas,
+        "sanadi": san,
+        "karmakatva_str": karm,
+        "abhihita_str": abh,
+        "krt_class_str": krt_class,
+        "stem_slp1": surf,
+        "surface_slp1": surf,
+    }
+
+
+def make_synth_nom_node(
+    stem: str,
+    vib: int,
+    linga: str,
+    vac: int,
+    p_vocab: Dict[str, int],
+    ont_map: Dict[str, List[int]],
+    ont_override: Optional[List[str]] = None,
+    linga_base: Optional[str] = None,
+    is_avy: bool = False,
+    is_krd: bool = False,
+    is_sam: bool = False,
+    krt_class: str = "<NA>",
+    dhatu_id_str: str = "",
+    d_vocab: Optional[Dict[str, int]] = None,
+    dhatu_meta: Optional[Dict[str, dict]] = None,
+    compound_split: Optional[List[str]] = None,
+    surf: str = "",
+) -> dict:
+    st_c = canonicalize_slp1_surface(stem)
+    pid = int(p_vocab.get(f"PRAT:{st_c}:1", 1))
+    tail_pid, tail_ont = resolve_compound_tail(st_c, compound_split, p_vocab, ont_map)
+    if tail_pid > 0:
+        is_sam = True
+    ont_vec = np.zeros(len(ONTOLOGY_LIST), dtype=np.float32)
+    if ont_override:
+        for o in ont_override:
+            if o in ONTOLOGY_TO_ID:
+                ont_vec[ONTOLOGY_TO_ID[o]] = 1.0
+    else:
+        mapped = ont_map.get(st_c) or tail_ont or []
+        for idx in mapped:
+            if 0 <= idx < len(ONTOLOGY_LIST):
+                ont_vec[idx] = 1.0
+    if not surf:
+        # Inflect surface roughly in SLP1 so CharCNN sees realistic endings
+        if is_avy or vib == 0:
+            surf = st_c
+        elif vib == 1:
+            surf = (st_c + "H") if linga == "M" else ((st_c + "m") if linga == "N" else st_c)
+        elif vib == 2:
+            surf = st_c + "m"
+        elif vib == 3:
+            surf = (st_c[:-1] + "ena") if st_c.endswith("a") else (st_c + "A")
+        elif vib == 4:
+            surf = (st_c[:-1] + "Aya") if st_c.endswith("a") else (st_c + "e")
+        elif vib == 5:
+            surf = (st_c[:-1] + "At") if st_c.endswith("a") else (st_c + "aH")
+        elif vib == 6:
+            surf = (st_c[:-1] + "asya") if st_c.endswith("a") else (st_c + "Am")
+        elif vib == 7:
+            surf = (st_c[:-1] + "e") if st_c.endswith("a") else (st_c + "i")
+        else:
+            surf = st_c
+
+    d_id = int(d_vocab.get(dhatu_id_str, 0)) if (d_vocab and dhatu_id_str) else 0
+    karm_id = 0
+    abh_id = 0
+    if is_krd and dhatu_id_str and dhatu_meta:
+        km = compute_effective_karmakatva(dhatu_id_str, [], [], dhatu_meta)
+        ab = compute_kridanta_abhihita(krt_class, dhatu_id_str, km, None, dhatu_meta)
+        karm_id = int(KARMAKATVA_TO_ID.get(km, 2))
+        abh_id = int(ABHIHITA_TO_ID.get(ab, 1))
+
+    return {
+        "node_pada_kind": 3 if (is_krd and krt_class != "<NA>") else (4 if is_avy else 2),
+        "node_dhatu_id": d_id,
+        "node_upasarga_ids": np.zeros(3, dtype=np.int64),
+        "node_sanadi_id": 0,
+        "node_karmakatva_id": karm_id,
+        "node_abhihita_id": abh_id,
+        "node_krt_class_id": int(KRT_CLASS_TO_ID.get(krt_class, 0)),
+        "node_prat_id": pid,
+        "node_compound_tail_id": int(tail_pid),
+        "node_char_ids": np.array(encode_chars(surf, MAX_CHARS), dtype=np.int64),
+        "node_ont_mh": ont_vec,
+        "node_vritti_flags": np.array([float(is_avy), float(is_krd), 0.0, float(is_sam)], dtype=np.float32),
+        "node_linga_base": int(LINGA_BASE_TO_ID.get(linga_base or ("AVY" if is_avy else linga), 1)),
+        "node_linga_used": int(LINGA_USED_TO_ID.get("AVY" if is_avy else linga, 1)),
+        "node_vibhakti": 0 if is_avy else vib,
+        "node_vacana": 0 if is_avy else vac,
+        "is_kriya": bool(is_krd and krt_class in ("KTA", "KTAVATU", "SHATRI", "SHANAC", "KTVA_LYAP", "TUMUN", "KRITYA_TAVYAT_ANIYAR_YAT", "TRIN_NVUL")),
+        "is_tinanta": False,
+        "is_verbal_kridanta": bool(is_krd),
+        "dhatu_str": dhatu_id_str,
+        "upasargas": [],
+        "sanadi": [],
+        "karmakatva_str": "<NA>",
+        "abhihita_str": "<NA>",
+        "krt_class_str": krt_class,
+        "stem_slp1": st_c,
+        "surface_slp1": surf,
+    }
+
+
+def _norm_m(s: str) -> str:
+    return " ".join(w[:-1] + "m" if w.endswith("M") else w for w in s.split())
+
+
+def load_eval_surface_barrier() -> Set[str]:
+    barrier: Set[str] = set()
+    for sp in ("val", "test", "ood_shloka", "ood_shastra", "scrambled_multikriya_stress", "disjoint_vocab_eval", "disjoint_vocab_eval_scrambled"):
+        p = SPLITS_DIR / f"{sp}.jsonl"
+        if p.exists():
+            with open(p, "r", encoding="utf-8") as f:
+                for line in f:
+                    if not line.strip():
+                        continue
+                    r = json.loads(line)
+                    s = " ".join(t["surface_slp1"] for t in r["tokens"])
+                    barrier.add(s)
+                    barrier.add(_norm_m(s))
+    return barrier
+
+
+def mine_from_split_jsonl(
+    split_path: Path,
+    d_vocab: Dict[str, int],
+    p_vocab: Dict[str, int],
+    ont_map: Dict[str, List[int]],
+    dhatu_meta: Dict[str, dict],
+    rng: random.Random,
+    is_train: bool = True,
+    max_records: Optional[int] = None,
+):
+    """
+    Mines Head 1 (Kriya-Role-Arg), Head 2 (HeadNoun-ModNoun), and Head 3 (Multi-Kriya
+    Sub-Clause Partitions) from a Vakya JSONL split.
+    """
+    h1_k_i, h1_k_f, h1_a_i, h1_a_f, h1_role, h1_y, h1_gold_role, h1_wt = [], [], [], [], [], [], [], []
+    h2_h_i, h2_h_f, h2_m_i, h2_m_f, h2_flags, h2_bok_i, h2_bok_f, h2_att, h2_rel, h2_wt = [], [], [], [], [], [], [], [], [], []
+    h3_samples = []  # List of dicts: {nodes_i, nodes_f, cands: [(k_idx, a_idx, r_idx, s_mask, c_mask)], gold_idx}
+
+    # Argument bank by vibhakti for cross-sentence grammatically-legal semantic distractors
+    arg_bank_by_vib: Dict[int, List[Tuple[int, np.ndarray, np.ndarray]]] = defaultdict(list)
+    seen_pos_dk_prat: Set[Tuple[int, int, int]] = set()
+    real_1k_clauses: List[Tuple[int, np.ndarray, np.ndarray, List[Tuple[int, np.ndarray, np.ndarray, int]]]] = []
+
+    n_recs = 0
+    with open(split_path, "r", encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            if max_records is not None and n_recs >= max_records:
+                break
+            n_recs += 1
+            rec = json.loads(line)
+            toks = rec["tokens"]
+            if len(toks) < 2:
+                continue
+
+            # Resolve gold_graph nodes -> token index & selected candidate index
+            gg = rec.get("gold_graph") or {}
+            tok_id_to_idx = {t.get("token_id", f"t{i}"): i for i, t in enumerate(toks)}
+            node_id_to_tidx: Dict[str, int] = {}
+            tok_gold_cand_idx: Dict[int, int] = {}
+            for gn in gg.get("nodes") or []:
+                if gn.get("is_adhyahara"):
+                    continue
+                tid = gn.get("token_id")
+                if tid in tok_id_to_idx:
+                    ti = tok_id_to_idx[tid]
+                    node_id_to_tidx[gn["node_id"]] = ti
+                    scid = gn.get("selected_candidate_id")
+                    if scid:
+                        for ci, c in enumerate(toks[ti]["candidates"]):
+                            if c.get("candidate_id") == scid:
+                                tok_gold_cand_idx[ti] = ci
+                                break
+
+            nodes = []
+            packed = []
+            for ti, tok in enumerate(toks):
+                ci = tok_gold_cand_idx.get(ti, 0)
+                nd = featurize_v7_node(tok, tok["candidates"][ci], d_vocab, p_vocab, ont_map, dhatu_meta)
+                nodes.append(nd)
+                packed.append(pack_node_compact(nd))
+
+            kriya_idxs = [i for i, n in enumerate(nodes) if n["is_kriya"]]
+            nom_idxs = [i for i, n in enumerate(nodes) if not n["is_tinanta"]]
+
+            # Extract canonical (src_tidx, dst_tidx, label) list from gold_graph["edges"]
+            edges = []
+            for ge in gg.get("edges") or []:
+                sn = ge.get("src_node_id") or ge.get("source_node_id")
+                tn = ge.get("dst_node_id") or ge.get("target_node_id")
+                lb = ge.get("label") or ge.get("relation_type") or ""
+                if sn in node_id_to_tidx and tn in node_id_to_tidx and lb:
+                    edges.append({"src": node_id_to_tidx[sn], "dst": node_id_to_tidx[tn], "label": lb})
+            if not edges and rec.get("gold_edges"):
+                edges = rec["gold_edges"]
+
+            # Build compact Bag-of-Kriyas representation for Head 2 (up to 4 Kriya nodes from sentence)
+            # Store up to 4 kriya packed arrays per H2 sample so training encodes them live through E_lex!
+            if kriya_idxs:
+                k_sel = kriya_idxs[:4]
+                bok_i = np.zeros((4, NODE_INT_DIM), dtype=np.int32)
+                bok_f = np.zeros((4, NODE_FLT_DIM), dtype=np.float32)
+                for ki_slot, kidx in enumerate(k_sel):
+                    bok_i[ki_slot] = packed[kidx][0]
+                    bok_f[ki_slot] = packed[kidx][1]
+            else:
+                bok_i = np.zeros((4, NODE_INT_DIM), dtype=np.int32)
+                bok_f = np.zeros((4, NODE_FLT_DIM), dtype=np.float32)
+
+            # Edge maps
+            kriya_to_args: Dict[int, List[Tuple[int, int]]] = defaultdict(list)  # k_idx -> [(a_idx, role_id)]
+            mod_edges: Dict[Tuple[int, int], int] = {}  # (h_idx, m_idx) -> mod_rel_id
+            mod_dst_to_src: Dict[int, Tuple[int, int]] = {}
+            arg_to_kriya: Dict[int, Tuple[int, int]] = {}
+
+            for e in edges:
+                s_i, d_i, lb = int(e["src"]), int(e["dst"]), e["label"]
+                if not (0 <= s_i < len(nodes) and 0 <= d_i < len(nodes) and s_i != d_i):
+                    continue
+                rid = EDGE_LABEL_TO_ID.get(lb, 0)
+                if rid == 0:
+                    continue
+
+                # Check if Head 2 modifier / Shashthi / 2.3.65 edge
+                if lb in MOD_REL_TO_ID and lb != "NO_LINK" and not nodes[s_i]["is_tinanta"]:
+                    mrid = MOD_REL_TO_ID[lb]
+                    mod_edges[(s_i, d_i)] = mrid
+                    mod_dst_to_src[d_i] = (s_i, mrid)
+                elif lb in ("KARMA", "KARTA") and nodes[d_i]["node_vibhakti"] == 6 and not nodes[s_i]["is_tinanta"] and nodes[s_i]["node_vritti_flags"][1] > 0.5:
+                    mrid = MOD_REL_TO_ID["KARMA_2_3_65" if lb == "KARMA" else "KARTA_2_3_65"]
+                    mod_edges[(s_i, d_i)] = mrid
+                    mod_dst_to_src[d_i] = (s_i, mrid)
+
+                # Check if Head 1 Kriya -> Arg edge
+                if nodes[s_i]["is_kriya"] and lb in H1_VALID_ROLES:
+                    kriya_to_args[s_i].append((d_i, rid))
+                    arg_to_kriya[d_i] = (s_i, rid)
+
+            # --- 1. HEAD 1 POSITIVE & HARD NEGATIVE MINING ---
+            for k_i, args in kriya_to_args.items():
+                ki_arr, kf_arr = packed[k_i]
+                kdhatu = int(ki_arr[1])
+                for a_i, rid in args:
+                    ai_arr, af_arr = packed[a_i]
+                    vib = int(ai_arr[13])
+                    aprat = int(ai_arr[9])
+                    seen_pos_dk_prat.add((kdhatu, rid, aprat))
+                    if len(arg_bank_by_vib[vib]) < 15000:
+                        arg_bank_by_vib[vib].append((aprat, ai_arr, af_arr))
+
+                    # Positive (K, R, A)
+                    h1_k_i.append(ki_arr); h1_k_f.append(kf_arr)
+                    h1_a_i.append(ai_arr); h1_a_f.append(af_arr)
+                    h1_role.append(rid); h1_y.append(1.0); h1_gold_role.append(rid); h1_wt.append(1.0)
+
+                    # Hard Neg A: Same-sentence cross-verb swap! (GOLD for multi-Kriya scaling!)
+                    other_ks = [ok for ok in kriya_idxs if ok != k_i and ok != a_i]
+                    if other_ks:
+                        rng.shuffle(other_ks)
+                        for ok in other_ks[:2]:
+                            # Avoid adding as negative if ok ALSO has this exact edge
+                            if any(oa == a_i and orid == rid for oa, orid in kriya_to_args.get(ok, [])):
+                                continue
+                            h1_k_i.append(packed[ok][0]); h1_k_f.append(packed[ok][1])
+                            h1_a_i.append(ai_arr); h1_a_f.append(af_arr)
+                            h1_role.append(rid); h1_y.append(0.0); h1_gold_role.append(0); h1_wt.append(1.4)
+
+                    # Hard Neg B: Same-vibhakti confusable role contrast!
+                    cand_wrong = [EDGE_LABEL_TO_ID[r] for r in VIB_CONTRAST_ROLES.get(vib, []) if EDGE_LABEL_TO_ID[r] != rid]
+                    if cand_wrong:
+                        wr = rng.choice(cand_wrong)
+                        h1_k_i.append(ki_arr); h1_k_f.append(kf_arr)
+                        h1_a_i.append(ai_arr); h1_a_f.append(af_arr)
+                        h1_role.append(wr); h1_y.append(0.0); h1_gold_role.append(rid); h1_wt.append(1.1)
+
+                # Save clean 1-Kriya clause with >= 2 arguments for compositional Head 3 synthesis
+                if is_train and len(args) >= 2 and len(real_1k_clauses) < 60000:
+                    arg_tuples = [(rid, packed[a_i][0], packed[a_i][1], int(packed[a_i][0][13])) for a_i, rid in args[:5]]
+                    real_1k_clauses.append((kdhatu, ki_arr, kf_arr, arg_tuples))
+
+            # --- 2. HEAD 2 POSITIVE & HARD NEGATIVE MINING ---
+            for (h_i, m_i), mrid in mod_edges.items():
+                cf = compute_h2_compat_flags(nodes[h_i], nodes[m_i])
+                # Positive (H, M)
+                h2_h_i.append(packed[h_i][0]); h2_h_f.append(packed[h_i][1])
+                h2_m_i.append(packed[m_i][0]); h2_m_f.append(packed[m_i][1])
+                h2_flags.append(cf); h2_bok_i.append(bok_i); h2_bok_f.append(bok_f)
+                h2_att.append(1.0); h2_rel.append(mrid); h2_wt.append(1.2)
+
+                # Hard Neg A: Reverse direction (M, H) -> NO_LINK!
+                cf_rev = compute_h2_compat_flags(nodes[m_i], nodes[h_i])
+                h2_h_i.append(packed[m_i][0]); h2_h_f.append(packed[m_i][1])
+                h2_m_i.append(packed[h_i][0]); h2_m_f.append(packed[h_i][1])
+                h2_flags.append(cf_rev); h2_bok_i.append(bok_i); h2_bok_f.append(bok_f)
+                h2_att.append(0.0); h2_rel.append(0); h2_wt.append(1.0)
+
+                # Hard Neg B: Same-sentence distractor heads for V6 Shashthi OR agreeing V1/V2/V3/V7
+                mvib = nodes[m_i]["node_vibhakti"]
+                dist_heads = [
+                    oh for oh in nom_idxs
+                    if oh != h_i and oh != m_i and (oh, m_i) not in mod_edges
+                    and (mvib == 6 or (mvib > 0 and nodes[oh]["node_vibhakti"] == mvib))
+                ]
+                if dist_heads:
+                    rng.shuffle(dist_heads)
+                    for oh in dist_heads[:2]:
+                        cf_d = compute_h2_compat_flags(nodes[oh], nodes[m_i])
+                        h2_h_i.append(packed[oh][0]); h2_h_f.append(packed[oh][1])
+                        h2_m_i.append(packed[m_i][0]); h2_m_f.append(packed[m_i][1])
+                        h2_flags.append(cf_d); h2_bok_i.append(bok_i); h2_bok_f.append(bok_f)
+                        h2_att.append(0.0); h2_rel.append(0); h2_wt.append(1.3)
+
+            # Hard Neg C: Same-sentence independent agreeing nominals (e.g. 2 Karmas of 2 verbs, Dvikarmaka, Adv+Karma)
+            if len(nom_idxs) >= 2:
+                by_vib = defaultdict(list)
+                for ni in nom_idxs:
+                    vb = nodes[ni]["node_vibhakti"]
+                    if vb in (1, 2, 3, 7):
+                        by_vib[vb].append(ni)
+                for vb, idxs in by_vib.items():
+                    if len(idxs) >= 2:
+                        # Sample up to 2 non-modifying agreeing pairs
+                        pairs_checked = 0
+                        for ii in range(len(idxs)):
+                            for jj in range(ii + 1, len(idxs)):
+                                a1, a2 = idxs[ii], idxs[jj]
+                                if (a1, a2) not in mod_edges and (a2, a1) not in mod_edges:
+                                    # Check linga/vac agreement so these are genuine grammatical distractors
+                                    if nodes[a1]["node_vacana"] == nodes[a2]["node_vacana"]:
+                                        cf_n = compute_h2_compat_flags(nodes[a1], nodes[a2])
+                                        h2_h_i.append(packed[a1][0]); h2_h_f.append(packed[a1][1])
+                                        h2_m_i.append(packed[a2][0]); h2_m_f.append(packed[a2][1])
+                                        h2_flags.append(cf_n); h2_bok_i.append(bok_i); h2_bok_f.append(bok_f)
+                                        h2_att.append(0.0); h2_rel.append(0); h2_wt.append(1.1)
+                                        pairs_checked += 1
+                                        if pairs_checked >= 2:
+                                            break
+                            if pairs_checked >= 2:
+                                break
+
+            # --- 3. HEAD 3 MULTI-KRIYA SUB-CLAUSE PARTITION MINING ---
+            active_ks = [k for k in kriya_idxs if len(kriya_to_args.get(k, [])) >= 1]
+            if 2 <= len(active_ks) <= 6 and len(nodes) <= 32:
+                gold_clauses = [(k, list(kriya_to_args[k][:6])) for k in active_ks]
+                # Generate 3..5 grammatically-valid wrong partitions by swapping arguments between Kriyas
+                wrong_parts = _generate_wrong_partitions(gold_clauses, nodes, rng, max_wrong=4)
+                if wrong_parts:
+                    all_parts = [gold_clauses] + wrong_parts
+                    h3_samples.append({
+                        "nodes_i": np.stack([p[0] for p in packed]),
+                        "nodes_f": np.stack([p[1] for p in packed]),
+                        "partitions": all_parts,
+                        "gold_idx": 0,
+                    })
+
+    # Add Cross-Sentence Grammatically-Legal Semantic Distractors to Head 1 (1 per 2 positives!)
+    n_orig_pos = sum(1 for y in h1_y if y > 0.5)
+    if is_train and n_orig_pos > 0:
+        pos_indices = [idx for idx, y in enumerate(h1_y) if y > 0.5]
+        rng.shuffle(pos_indices)
+        n_cross = min(len(pos_indices), 180000)
+        for idx in pos_indices[:n_cross]:
+            ki_arr, kf_arr = h1_k_i[idx], h1_k_f[idx]
+            kdhatu = int(ki_arr[1])
+            rid = h1_role[idx]
+            vib = int(h1_a_i[idx][13])
+            bank = arg_bank_by_vib.get(vib)
+            if not bank or len(bank) < 10:
+                continue
+            for _ in range(3):
+                aprat_neg, neg_i, neg_f = bank[rng.randrange(len(bank))]
+                if (kdhatu, rid, aprat_neg) not in seen_pos_dk_prat:
+                    h1_k_i.append(ki_arr); h1_k_f.append(kf_arr)
+                    h1_a_i.append(neg_i); h1_a_f.append(neg_f)
+                    h1_role.append(rid); h1_y.append(0.0); h1_gold_role.append(0); h1_wt.append(0.9)
+                    break
+
+    return (
+        (h1_k_i, h1_k_f, h1_a_i, h1_a_f, h1_role, h1_y, h1_gold_role, h1_wt),
+        (h2_h_i, h2_h_f, h2_m_i, h2_m_f, h2_flags, h2_bok_i, h2_bok_f, h2_att, h2_rel, h2_wt),
+        h3_samples,
+        real_1k_clauses,
+        seen_pos_dk_prat,
+        arg_bank_by_vib,
+    )
+
+
+def _generate_wrong_partitions(
+    gold_clauses: List[Tuple[int, List[Tuple[int, int]]]],
+    nodes: List[dict],
+    rng: random.Random,
+    max_wrong: int = 4,
+) -> List[List[Tuple[int, List[Tuple[int, int]]]]]:
+    """Generates grammatically-plausible wrong partitions by swapping args across Kriyas or roles."""
+    M = len(gold_clauses)
+    wrong = []
+    seen_sigs = {_part_sig(gold_clauses)}
+
+    # Strategy 1: Swap two arguments of the same vibhakti between two different Kriyas (Karma/Karta/Adhikarana swaps!)
+    arg_slots = []
+    for ci, (k, args) in enumerate(gold_clauses):
+        for si, (a_i, rid) in enumerate(args):
+            arg_slots.append((ci, si, a_i, rid, nodes[a_i]["node_vibhakti"]))
+
+    by_vib = defaultdict(list)
+    for item in arg_slots:
+        by_vib[item[4]].append(item)
+
+    for _ in range(16):
+        if len(wrong) >= max_wrong:
+            break
+        cand = [(k, list(args)) for k, args in gold_clauses]
+        mode = rng.random()
+        if mode < 0.60:
+            # Same-vibhakti cross-clause swap
+            vibs_multi = [v for v, lst in by_vib.items() if len({x[0] for x in lst}) >= 2]
+            if vibs_multi:
+                v = rng.choice(vibs_multi)
+                lst = by_vib[v]
+                c1_item = rng.choice(lst)
+                others = [x for x in lst if x[0] != c1_item[0]]
+                c2_item = rng.choice(others)
+                ci1, si1, a1, r1, _ = c1_item
+                ci2, si2, a2, r2, _ = c2_item
+                cand[ci1][1][si1] = (a2, r1)
+                cand[ci2][1][si2] = (a1, r2)
+        elif mode < 0.85:
+            # Move one argument from clause ci1 to a different clause ci2
+            ci1 = rng.randrange(M)
+            if cand[ci1][1]:
+                si1 = rng.randrange(len(cand[ci1][1]))
+                a1, r1 = cand[ci1][1].pop(si1)
+                ci2 = rng.choice([c for c in range(M) if c != ci1])
+                if len(cand[ci2][1]) < 6:
+                    # If moving a V7 Sati-Saptami subject, give it ADHIKARANA on main verb!
+                    new_r = EDGE_LABEL_TO_ID["ADHIKARANA_AUPASHLESHIKA"] if (nodes[a1]["node_vibhakti"] == 7 and r1 == EDGE_LABEL_TO_ID["KARTA"]) else r1
+                    cand[ci2][1].append((a1, new_r))
+        else:
+            # Confusable same-vibhakti role flip inside a clause (e.g. V3 KARTA <-> KARANA, V2 KARMA <-> KRIYA_VISHESHANA)
+            ci1 = rng.randrange(M)
+            if cand[ci1][1]:
+                si1 = rng.randrange(len(cand[ci1][1]))
+                a1, r1 = cand[ci1][1][si1]
+                vb = nodes[a1]["node_vibhakti"]
+                alts = [EDGE_LABEL_TO_ID[r] for r in VIB_CONTRAST_ROLES.get(vb, []) if EDGE_LABEL_TO_ID[r] != r1]
+                if alts:
+                    cand[ci1][1][si1] = (a1, rng.choice(alts))
+
+        sig = _part_sig(cand)
+        if sig not in seen_sigs:
+            seen_sigs.add(sig)
+            wrong.append(cand)
+    return wrong
+
+
+def _part_sig(part: List[Tuple[int, List[Tuple[int, int]]]]) -> tuple:
+    return tuple((k, tuple(sorted(args))) for k, args in part)
+
+
+def mine_dcs_1kriya_classical(
+    d_vocab: Dict[str, int],
+    p_vocab: Dict[str, int],
+    ont_map: Dict[str, List[int]],
+    dhatu_meta: Dict[str, dict],
+    seen_pos_dk_prat: Set[Tuple[int, int, int]],
+    arg_bank_by_vib: Dict[int, List[Tuple[int, np.ndarray, np.ndarray]]],
+    rng: random.Random,
+    max_tuples: int = 220000,
+):
+    """
+    Mines authentic classical Sanskrit 1-Kriya (Kriya, Role, Arg) semantic tuples directly
+    from the 600,000 non-OOD DCS corpus (Mahabharata, Ramayana, Puranas, Kathasaritsagara,
+    Shastras) — strictly 0/27 OOD works & 0 eval leakage!
+    """
+    cache_p = CACHE_DIR / "dcs_pretrain_v6_600k.pt"
+    if not cache_p.exists():
+        print("  WARN: dcs_pretrain_v6_600k.pt not found, skipping extra DCS 1-Kriya mining", flush=True)
+        return ([], [], [], [], [], [], [], []), []
+
+    data = torch.load(cache_p, weights_only=False)
+    print(f"  Scanning {len(data):,} non-OOD DCS sentences for clean 1-Kriya semantic tuples...", flush=True)
+
+    # Reverse d_vocab for fast karmakatva lookup
+    id_to_dhatu = {v: k for k, v in d_vocab.items()}
+
+    h1_k_i, h1_k_f, h1_a_i, h1_a_f, h1_role, h1_y, h1_gold_role, h1_wt = [], [], [], [], [], [], [], []
+    dcs_1k_clauses = []
+
+    KARMA_ID = EDGE_LABEL_TO_ID["KARMA"]
+    KARTA_ID = EDGE_LABEL_TO_ID["KARTA"]
+    KARANA_ID = EDGE_LABEL_TO_ID["KARANA"]
+    SAMP_ID = EDGE_LABEL_TO_ID["SAMPRADANA"]
+    TAD_ID = EDGE_LABEL_TO_ID["TADARTHYA_PRAYOJANA"]
+    APAD_ID = EDGE_LABEL_TO_ID["APADANA"]
+    ADHI_ID = EDGE_LABEL_TO_ID["ADHIKARANA_AUPASHLESHIKA"]
+
+    O1_IDX = ONTOLOGY_TO_ID["O1_HUMAN_DEVA"]
+    O2_IDX = ONTOLOGY_TO_ID["O2_ANIMAL_PRANI"]
+    O5_IDX = ONTOLOGY_TO_ID["O5_TOOL_WEAPON_ARTIFACT"]
+    O10_IDX = ONTOLOGY_TO_ID["O10_QUALITY_GUNA"]
+    O11_IDX = ONTOLOGY_TO_ID["O11_ACTION_BHAVA"]
+    O13_IDX = ONTOLOGY_TO_ID["O13_ABSTRACT_VALUE_GOAL"]
+
+    indices = list(range(len(data)))
+    rng.shuffle(indices)
+
+    n_pos = 0
+    for idx in indices:
+        if n_pos >= max_tuples:
+            break
+        dhatus, prats, onts, chars, gram = data[idx]
+        T = gram.shape[0]
+        if T < 3 or T > 14:
+            continue
+        # Exact gram columns from stage55_pretrain_dcs_v6.py:
+        # 0:pada_kind(1=TIN,2=SUB), 1:l_base, 2:l_used, 3:vib, 4:vac, 5:lak, 6:padi, 7:pur,
+        # 8:karm, 9:abhi, 10:krt_cls, 11:is_avy, 12:is_part, 13:is_cpd
+        k_idxs = [t for t in range(T) if gram[t, 0] == 1]
+        krd_idxs = [t for t in range(T) if gram[t, 12] == 1]
+        if len(k_idxs) != 1 or len(krd_idxs) > 0:
+            continue  # Strictly unambiguous 1-Tinanta classical sentences!
+
+        ki = k_idxs[0]
+        did = int(dhatus[ki])
+        if did <= 1:
+            continue
+        d_str = id_to_dhatu.get(did, "")
+        karm_str = compute_effective_karmakatva(d_str, [], [], dhatu_meta) if d_str else "SAKARMAKA"
+        abhi_id = int(gram[ki, 9]) if gram[ki, 9] > 0 else 1  # 1=KARTA, 2=KARMA
+
+        # Pack Kriya node
+        ki_arr = np.zeros(NODE_INT_DIM, dtype=np.int32)
+        ki_arr[0] = 1  # TINANTA
+        ki_arr[1] = did
+        ki_arr[6] = KARMAKATVA_TO_ID.get(karm_str, 2)
+        ki_arr[7] = abhi_id
+        ki_arr[8] = KRT_CLASS_TO_ID["NONE_TINANTA"]
+        ki_arr[14] = int(gram[ki, 4]) if gram[ki, 4] > 0 else 1
+        ki_arr[15] = 1
+        ki_arr[16:36] = chars[ki]
+        kf_arr = np.zeros(NODE_FLT_DIM, dtype=np.float32)
+
+        # Count nominals per vibhakti so we only take clean unambiguous single-per-case arguments
+        by_vib = defaultdict(list)
+        for t in range(T):
+            if t == ki or gram[t, 13] == 1:
+                continue
+            vb = int(gram[t, 3])
+            if vb in (1, 2, 3, 4, 5, 7) and int(prats[t]) > 1:
+                by_vib[vb].append(t)
+
+        clause_args = []
+        for vb, tlist in by_vib.items():
+            if len(tlist) != 1:
+                continue  # Skip multi-noun same-case (avoid mistaking an adjective for a Karma!)
+            t = tlist[0]
+            ont = onts[t].astype(np.float32)
+            # Skip pure O10 adjectives when mining V2 Karma
+            if vb == 2 and ont[O10_IDX] > 0.5 and ont.sum() <= 1.0:
+                continue
+
+            if vb == 1:
+                rid = KARTA_ID if abhi_id == 1 else KARMA_ID
+            elif vb == 2:
+                if karm_str == "AKARMAKA":
+                    continue
+                rid = KARMA_ID
+            elif vb == 3:
+                if abhi_id == 2 and (ont[O1_IDX] > 0.5 or ont[O2_IDX] > 0.5):
+                    rid = KARTA_ID
+                elif ont[O5_IDX] > 0.5:
+                    rid = KARANA_ID
+                else:
+                    continue
+            elif vb == 4:
+                rid = SAMP_ID if (ont[O1_IDX] > 0.5 or ont[O2_IDX] > 0.5) else (TAD_ID if (ont[O11_IDX] > 0.5 or ont[O13_IDX] > 0.5) else SAMP_ID)
+            elif vb == 5:
+                rid = APAD_ID
+            elif vb == 7:
+                rid = ADHI_ID
+            else:
+                continue
+
+            ai_arr = np.zeros(NODE_INT_DIM, dtype=np.int32)
+            ai_arr[0] = 2
+            ai_arr[9] = int(prats[t])
+            ai_arr[11] = int(gram[t, 1]) or 1
+            ai_arr[12] = int(gram[t, 2]) or 1
+            ai_arr[13] = vb
+            ai_arr[14] = int(gram[t, 4]) or 1
+            ai_arr[16:36] = chars[t]
+            af_arr = np.zeros(NODE_FLT_DIM, dtype=np.float32)
+            af_arr[:14] = ont
+            af_arr[14] = float(gram[t, 11])
+            af_arr[15] = float(gram[t, 12])
+            af_arr[17] = float(gram[t, 13])
+
+            aprat = int(ai_arr[9])
+            seen_pos_dk_prat.add((did, rid, aprat))
+            h1_k_i.append(ki_arr); h1_k_f.append(kf_arr)
+            h1_a_i.append(ai_arr); h1_a_f.append(af_arr)
+            h1_role.append(rid); h1_y.append(1.0); h1_gold_role.append(rid); h1_wt.append(0.85)
+            n_pos += 1
+
+            # 1 hard cross-sentence same-vibhakti semantic distractor negative
+            bank = arg_bank_by_vib.get(vb)
+            if bank:
+                ap_neg, ni_neg, nf_neg = bank[rng.randrange(len(bank))]
+                if (did, rid, ap_neg) not in seen_pos_dk_prat:
+                    h1_k_i.append(ki_arr); h1_k_f.append(kf_arr)
+                    h1_a_i.append(ni_neg); h1_a_f.append(nf_neg)
+                    h1_role.append(rid); h1_y.append(0.0); h1_gold_role.append(0); h1_wt.append(0.85)
+
+            clause_args.append((rid, ai_arr, af_arr, vb))
+
+        if len(clause_args) >= 2 and any(x[3] == 2 for x in clause_args) and len(dcs_1k_clauses) < 70000:
+            dcs_1k_clauses.append((did, ki_arr, kf_arr, clause_args))
+
+    print(f"  Mined {n_pos:,} authentic non-OOD DCS 1-Kriya positives + {len(dcs_1k_clauses):,} rich 1-Kriya clauses!", flush=True)
+    return (h1_k_i, h1_k_f, h1_a_i, h1_a_f, h1_role, h1_y, h1_gold_role, h1_wt), dcs_1k_clauses
+
+
+def synthesize_compositional_h3(
+    clauses_pool: List[Tuple[int, np.ndarray, np.ndarray, List[Tuple[int, np.ndarray, np.ndarray, int]]]],
+    rng: random.Random,
+    n_2k_diff: int = 18000,
+    n_2k_same_verb: int = 14000,
+    n_3k_complex: int = 22000,
+) -> List[dict]:
+    """
+    Composes authentic 2-Kriya, Same-Verb 2-Kriya, and 3-Kriya multi-clause reranker examples
+    from real classical 1-Kriya clauses! Directly teaches Head 3:
+      - 3-Kriya combinatorial scaling (Gate V7-3)
+      - Same-Verb 2-Kriya 3-way (Karta, Kriya, Karma) narrative coherence (Gate V7-3)
+    """
+    by_dhatu = defaultdict(list)
+    v2_clauses = []
+    for cl in clauses_pool:
+        if any(a[3] == 2 for a in cl[3]):
+            by_dhatu[cl[0]].append(cl)
+            v2_clauses.append(cl)
+
+    same_verb_dhatus = [d for d, lst in by_dhatu.items() if len(lst) >= 4]
+    out = []
+
+    def _compose_clauses(selected_cls, force_krt_sub: bool = True):
+        # Build flat node array: [K_0, args_0..., K_1, args_1..., ...]
+        nodes_i = []
+        nodes_f = []
+        gold_part = []
+        v2_positions = []  # (clause_idx, slot_idx, arg_node_idx, role_id)
+        v1_positions = []
+
+        for ci, (did, ki, kf, args) in enumerate(selected_cls):
+            ki_copy = ki.copy()
+            # Optionally turn earlier clauses into KTVA_LYAP / TUMUN / KTA to mirror real multi-Kriya frames!
+            if force_krt_sub and ci < len(selected_cls) - 1:
+                r = rng.random()
+                if r < 0.45:
+                    ki_copy[0] = 3
+                    ki_copy[8] = KRT_CLASS_TO_ID["KTVA_LYAP"]
+                elif r < 0.65:
+                    ki_copy[0] = 3
+                    ki_copy[8] = KRT_CLASS_TO_ID["TUMUN"]
+                elif r < 0.80:
+                    ki_copy[0] = 3
+                    ki_copy[8] = KRT_CLASS_TO_ID["KTA"]
+                    ki_copy[13] = 7  # Sati-Saptami V7 participle
+            k_node_idx = len(nodes_i)
+            nodes_i.append(ki_copy)
+            nodes_f.append(kf)
+
+            c_args = []
+            for rid, ai, af, vb in args[:4]:
+                a_node_idx = len(nodes_i)
+                nodes_i.append(ai)
+                nodes_f.append(af)
+                si = len(c_args)
+                c_args.append((a_node_idx, rid))
+                if vb == 2:
+                    v2_positions.append((ci, si, a_node_idx, rid))
+                elif vb == 1:
+                    v1_positions.append((ci, si, a_node_idx, rid))
+            gold_part.append((k_node_idx, c_args))
+
+        if len({x[0] for x in v2_positions}) < 2:
+            return None
+
+        # Create 3..5 wrong partitions by permuting V2 Karmas (and V1 Kartas) across clauses!
+        wrong_parts = []
+        seen = {_part_sig(gold_part)}
+        # 1. Cyclic shift of V2 Karmas across all clauses (hardest 3-Kriya mistake!)
+        v2_by_c = {}
+        for x in v2_positions:
+            v2_by_c.setdefault(x[0], x)
+        c_list = sorted(v2_by_c.keys())
+        for shift in range(1, len(c_list)):
+            cand = [(k, list(a)) for k, a in gold_part]
+            for idx_c, ci in enumerate(c_list):
+                src_ci = c_list[(idx_c + shift) % len(c_list)]
+                _, si_dst, _, r_dst = v2_by_c[ci]
+                _, _, a_src, _ = v2_by_c[src_ci]
+                cand[ci][1][si_dst] = (a_src, r_dst)
+            sig = _part_sig(cand)
+            if sig not in seen:
+                seen.add(sig)
+                wrong_parts.append(cand)
+
+        # 2. Pairwise Karma swaps + Karta swaps
+        for _ in range(8):
+            if len(wrong_parts) >= 5:
+                break
+            cand = [(k, list(a)) for k, a in gold_part]
+            pool = v2_positions if (rng.random() < 0.75 or len({x[0] for x in v1_positions}) < 2) else v1_positions
+            p1 = rng.choice(pool)
+            others = [x for x in pool if x[0] != p1[0]]
+            if not others:
+                continue
+            p2 = rng.choice(others)
+            cand[p1[0]][1][p1[1]] = (p2[2], p1[3])
+            cand[p2[0]][1][p2[1]] = (p1[2], p2[3])
+            sig = _part_sig(cand)
+            if sig not in seen:
+                seen.add(sig)
+                wrong_parts.append(cand)
+
+        if not wrong_parts:
+            return None
+        return {
+            "nodes_i": np.stack(nodes_i),
+            "nodes_f": np.stack(nodes_f),
+            "partitions": [gold_part] + wrong_parts[:5],
+            "gold_idx": 0,
+        }
+
+    # 1. 2-Kriya distinct-verb compositions
+    for _ in range(n_2k_diff):
+        if len(v2_clauses) < 2:
+            break
+        c1, c2 = rng.sample(v2_clauses, 2)
+        if c1[0] == c2[0]:
+            continue
+        ex = _compose_clauses([c1, c2], force_krt_sub=True)
+        if ex:
+            out.append(ex)
+
+    # 2. Same-Verb 2-Kriya compositions (forces 3-way Karta+Kriya+Karma coherence!)
+    for _ in range(n_2k_same_verb):
+        if not same_verb_dhatus:
+            break
+        d = rng.choice(same_verb_dhatus)
+        c1, c2 = rng.sample(by_dhatu[d], 2)
+        # Ensure distinct Karma prat_ids so swapping actually changes meaning
+        v2_1 = {int(a[1][9]) for a in c1[3] if a[3] == 2}
+        v2_2 = {int(a[1][9]) for a in c2[3] if a[3] == 2}
+        if not v2_1 or not v2_2 or v2_1 == v2_2:
+            continue
+        ex = _compose_clauses([c1, c2], force_krt_sub=True)
+        if ex:
+            out.append(ex)
+
+    # 3. 3-Kriya Complex compositions (2x KTVA+TIN, KTVA+TUMUN+TIN, SATI+KTVA+TIN!)
+    for _ in range(n_3k_complex):
+        if len(v2_clauses) < 3:
+            break
+        c1, c2, c3 = rng.sample(v2_clauses, 3)
+        if len({c1[0], c2[0], c3[0]}) < 2:
+            continue
+        ex = _compose_clauses([c1, c2, c3], force_krt_sub=True)
+        if ex:
+            out.append(ex)
+
+    print(f"  Synthesized {len(out):,} compositional real-lexical multi-Kriya Head 3 examples!", flush=True)
+    return out
+
+
+def build_paninian_contrastive_banks(
+    d_vocab: Dict[str, int],
+    p_vocab: Dict[str, int],
+    ont_map: Dict[str, List[int]],
+    dhatu_meta: Dict[str, dict],
+    dhatu_lookup: Dict[str, List[str]],
+    rng: random.Random,
+):
+    """
+    Broad open-vocab Paninian semantic contrastive banks addressing ALL 5 Root Causes
+    from V7_ARCHITECTURE_SPEC.txt (using broad classical Sanskrit lexical pools, zero
+    hardcoding of test sentences!).
+    """
+    h1_k_i, h1_k_f, h1_a_i, h1_a_f, h1_role, h1_y, h1_gold_role, h1_wt = [], [], [], [], [], [], [], []
+    h2_h_i, h2_h_f, h2_m_i, h2_m_f, h2_flags, h2_bok_i, h2_bok_f, h2_att, h2_rel, h2_wt = [], [], [], [], [], [], [], [], [], []
+
+    EXACT_ROOT_MAP = {"rac": "DHATU:10.0403", "raca": "DHATU:10.0403", "as": "DHATU:02.0060"}
+
+    def _did(root: str) -> str:
+        if root in EXACT_ROOT_MAP:
+            return EXACT_ROOT_MAP[root]
+        cands = dhatu_lookup.get(root) or []
+        return cands[0] if cands else "DHATU:01.0001"
+
+    def _add_h1(kn, an, role_str, y_val, gold_r_str=None, wt=1.5):
+        ki, kf = pack_node_compact(kn)
+        ai, af = pack_node_compact(an)
+        rid = EDGE_LABEL_TO_ID[role_str]
+        grid = EDGE_LABEL_TO_ID[gold_r_str] if gold_r_str else (rid if y_val > 0.5 else 0)
+        h1_k_i.append(ki); h1_k_f.append(kf)
+        h1_a_i.append(ai); h1_a_f.append(af)
+        h1_role.append(rid); h1_y.append(float(y_val)); h1_gold_role.append(grid); h1_wt.append(float(wt))
+
+    def _add_h2(hn, mn, bok_nodes, att_val, rel_str, wt=1.5):
+        hi, hf = pack_node_compact(hn)
+        mi, mf = pack_node_compact(mn)
+        cf = compute_h2_compat_flags(hn, mn)
+        bi = np.zeros((4, NODE_INT_DIM), dtype=np.int32)
+        bf = np.zeros((4, NODE_FLT_DIM), dtype=np.float32)
+        for idx_k, kn in enumerate(bok_nodes[:4]):
+            bi[idx_k], bf[idx_k] = pack_node_compact(kn)
+        h2_h_i.append(hi); h2_h_f.append(hf)
+        h2_m_i.append(mi); h2_m_f.append(mf)
+        h2_flags.append(cf); h2_bok_i.append(bi); h2_bok_f.append(bf)
+        h2_att.append(float(att_val)); h2_rel.append(MOD_REL_TO_ID[rel_str]); h2_wt.append(float(wt))
+
+    # Broad open-vocab Sanskrit pools
+    HUMANS = [
+        "rAma", "sItA", "lakzmaRa", "rAvaRa", "daSaraTa", "rAjan", "mahArAja", "putra", "kanyA",
+        "muni", "fzi", "guru", "Sizya", "CAtra", "bAla", "bAlaka", "paRqita", "kavi", "vEdya",
+        "brAhmaRa", "Bikzuka", "yAcaka", "deva", "hari", "Siva", "vizRu", "nfpa", "senApati",
+        "vyADa", "gopa", "kAraka", "Silpin", "mantrin", "dUta", "mitra", "Satru", "Bakta",
+        "sADu", "nara", "puruza", "strI", "janaka", "mAtf", "pitf", "BrAtf", "svAmin", "Bftya",
+        "vAmana", "bali", "arjunA", "kfzRa", "BIma", "yuDizWira", "karRa", "hanumat",
+    ]
+    ANIMALS = ["gaja", "aSva", "siMha", "vyAGra", "mfga", "go", "Denu", "vAnara", "pakzin", "kAka", "haMsa", "sarpa", "matsya", "dvIpin", "kuYjara", "Svan", "vfza", "mayUra"]
+    PLACES = [
+        "vana", "nagara", "grAma", "gfha", "ASrama", "citrakUwa", "svarga", "rAjya", "purI",
+        "kAnana", "kzetra", "parvata", "tIra", "sAgara", "nadI", "tIrTa", "Bavana", "prAsAda",
+        "uDyAna", "araRya", "sTalI", "deSa", "loka", "saBA", "raRa", "yudDa", "mArga", "pATa",
+        "maRqapa", "mandira", "pAwala", "ayodDyA", "laNkA", "maTurA", "kASI", "himAlaya", "vasuDA",
+    ]
+    TOOLS = ["bARa", "Karga", "Sastra", "astra", "daRqa", "kuWAra", "SilA", "leKanI", "pAtra", "nOkA", "raTa", "cakra", "Gawa", "kAzWa", "rajju", "dIpa", "vIRA", "hali", "paraSu", "Danus"]
+    TEXTS_SPEECH = ["granTa", "pustaka", "SAstra", "kAvya", "veda", "Sloka", "sUtra", "vacana", "vAkya", "uttara", "kaTA", "gIta", "stotra", "arTa", "Darma", "satya", "praSna", "mantra", "liKita", "itihAsa", "upaniSad", "purARa"]
+    LIQUIDS = ["jala", "payaH", "dugDa", "maDu", "soma", "rasa", "toya", "vAri", "amfta", "udaka", "salila", "kzIra", "pAnIya"]
+    FOODS = ["anna", "Pala", "Bojana", "modaka", "odana", "Saka", "laqquka", "OzaDa", "Gfta", "tEla", "havis", "Bakzya"]
+    FOOD_SUBST = LIQUIDS + FOODS + ["puzpa", "utpala", "kamala", "mAlA", "vastra", "suvarRa", "Dana", "ratna"]
+    ABSTRACT_CAUSES = ["Baya", "kroDa", "duHKa", "harza", "loBa", "Soka", "moha", "dveza", "vyADi", "kzuDA", "pipAsA", "Srama", "dAridrya", "puRya", "pApa", "Darma", "vidyA", "tapas", "parAkrama", "bala", "kopa", "trAsa", "AScarya", "preman", "IrzyA"]
+    ABSTRACT_GOALS = ["paropakAra", "Arogya", "mokza", "jYAna", "DarSana", "rakzaRa", "pAlana", "suKa", "SAnti", "santoza", "lABa", "putralABa", "sarvasampad", "Apad", "siddhi", "vijaya", "kIrti", "mukti", "SravaRa", "aDyayana", "vinaya"]
+    TOPICS = ["mokza", "Darma", "SAstra", "vidyA", "saNgIta", "vyAkaraRa", "kAvya", "yoga", "nyAya", "vedAnta", "gaRita", "yudDa", "nIti", "rAjya", "kalA", "gIta", "tapas", "jYAna", "Bakti", "adhyAtma"]
+
+    # ------------------------------------------------------------------
+    # BANK 1: Upasarga-Gated 1.4.48 (bare vas vs upa/anu/aDi/A+vas) & 1.4.46
+    # ------------------------------------------------------------------
+    d_vas = _did("vas")
+    for _ in range(4000):
+        pl = rng.choice(PLACES)
+        if rng.random() < 0.5:
+            kn = make_synth_kriya_node(d_vas, d_vocab, dhatu_meta, upasargas=[], krt_class="NONE_TINANTA")
+            an_v7 = make_synth_nom_node(pl, 7, "N", 1, p_vocab, ont_map, ont_override=["O6_PLACE_SPACE"])
+            _add_h1(kn, an_v7, "ADHIKARANA_AUPASHLESHIKA", 1.0, "ADHIKARANA_AUPASHLESHIKA", wt=2.5)
+            _add_h1(kn, an_v7, "KARMA", 0.0, "ADHIKARANA_AUPASHLESHIKA", wt=2.5)
+            _add_h1(kn, an_v7, "NIMITTA", 0.0, "ADHIKARANA_AUPASHLESHIKA", wt=1.5)
+        else:
+            up = rng.choice(["upa", "anu", "aDi", "A"])
+            kn = make_synth_kriya_node(d_vas, d_vocab, dhatu_meta, upasargas=[up], krt_class="NONE_TINANTA")
+            an_v2 = make_synth_nom_node(pl, 2, "N", 1, p_vocab, ont_map, ont_override=["O6_PLACE_SPACE"])
+            _add_h1(kn, an_v2, "KARMA", 1.0, "KARMA", wt=2.5)
+            _add_h1(kn, an_v2, "ADHIKARANA_AUPASHLESHIKA", 0.0, "KARMA", wt=2.5)
+
+    for root in ("SI", "sTA", "As"):
+        dr = _did(root)
+        for _ in range(600):
+            pl = rng.choice(PLACES)
+            kn_bare = make_synth_kriya_node(dr, d_vocab, dhatu_meta, upasargas=[])
+            an7 = make_synth_nom_node(pl, 7, "N", 1, p_vocab, ont_map, ont_override=["O6_PLACE_SPACE"])
+            _add_h1(kn_bare, an7, "ADHIKARANA_AUPASHLESHIKA", 1.0, "ADHIKARANA_AUPASHLESHIKA", wt=2.0)
+            _add_h1(kn_bare, an7, "KARMA", 0.0, "ADHIKARANA_AUPASHLESHIKA", wt=2.0)
+            kn_up = make_synth_kriya_node(dr, d_vocab, dhatu_meta, upasargas=["aDi"])
+            an2 = make_synth_nom_node(pl, 2, "N", 1, p_vocab, ont_map, ont_override=["O6_PLACE_SPACE"])
+            _add_h1(kn_up, an2, "KARMA", 1.0, "KARMA", wt=2.0)
+            _add_h1(kn_up, an2, "ADHIKARANA_AUPASHLESHIKA", 0.0, "KARMA", wt=2.0)
+
+    # ------------------------------------------------------------------
+    # BANK 2: Kridanta & Tinanta Voice/Animacy Parity (Passive V3 KARTA vs KARANA vs Active V3 HETU!)
+    # ------------------------------------------------------------------
+    PASSIVE_ROOTS = ["rac", "kf", "han", "dfS", "paW", "liK", "dA", "nI", "pA", "KAd", "Sru", "vac", "tyaj", "grah", "rakz", "jYA", "sev", "pUj", "yaj"]
+    ACTIVE_3_4_72 = ["gam", "pat", "sTA", "jan", "viS", "BU", "siD", "i"]
+    for _ in range(16000):
+        r_str = rng.choice(PASSIVE_ROOTS)
+        dr = _did(r_str)
+        k_cls = rng.choice(["KTA", "KTA", "KTA", "KRITYA_TAVYAT_ANIYAR_YAT", "KRITYA_TAVYAT_ANIYAR_YAT", "NONE_TINANTA"])
+        klg = rng.choice(["N", "N", "M", "F"])
+        kn_pass = make_synth_kriya_node(dr, d_vocab, dhatu_meta, krt_class=k_cls, abhihita="KARMA", vibhakti=(1 if k_cls != "NONE_TINANTA" else 0), linga=klg, p_vocab=p_vocab, ont_map=ont_map)
+        kn_act = make_synth_kriya_node(_did(rng.choice(["gam", "han", "paW", "kf", "dfS", "KAd", "pat", "DAv"])), d_vocab, dhatu_meta, krt_class=rng.choice(["NONE_TINANTA", "KTVA_LYAP"]), abhihita="KARTA", p_vocab=p_vocab, ont_map=ont_map)
+        hum = rng.choice(HUMANS)
+        tool = rng.choice(TOOLS)
+        cause = rng.choice(ABSTRACT_CAUSES)
+        obj = rng.choice(TEXTS_SPEECH + FOOD_SUBST + ["rAjya", "Bavana"])
+
+        # Human V3 on Passive (Tinanta OR KTA OR KRITYA) = KARTA (NEVER KARANA!)
+        an_h3 = make_synth_nom_node(hum, 3, "M", 1, p_vocab, ont_map, ont_override=["O1_HUMAN_DEVA"])
+        _add_h1(kn_pass, an_h3, "KARTA", 1.0, "KARTA", wt=3.2)
+        _add_h1(kn_pass, an_h3, "KARANA", 0.0, "KARTA", wt=3.2)
+        _add_h1(kn_pass, an_h3, "HETU", 0.0, "KARTA", wt=2.0)
+        # Human V3 on ACTIVE KTVA/Tinanta is NEVER KARANA!
+        _add_h1(kn_act, an_h3, "KARANA", 0.0, None, wt=2.8)
+
+        # Tool/Material V3 = KARANA (NOT KARTA, NOT HETU!)
+        an_t3 = make_synth_nom_node(tool, 3, "N", 1, p_vocab, ont_map, ont_override=["O5_TOOL_WEAPON_ARTIFACT"])
+        _add_h1(kn_pass, an_t3, "KARANA", 1.0, "KARANA", wt=2.2)
+        _add_h1(kn_pass, an_t3, "KARTA", 0.0, "KARANA", wt=2.2)
+        _add_h1(kn_act, an_t3, "KARANA", 1.0, "KARANA", wt=2.0)
+        _add_h1(kn_act, an_t3, "HETU", 0.0, "KARANA", wt=2.0)
+
+        # Abstract Cause V3 (Panini 2.3.23) = HETU on BOTH Active & Passive (NOT KARANA, NOT KARTA!)
+        an_c3 = make_synth_nom_node(cause, 3, "N", 1, p_vocab, ont_map, ont_override=["O13_ABSTRACT_VALUE_GOAL"])
+        _add_h1(kn_act, an_c3, "HETU", 1.0, "HETU", wt=2.8)
+        _add_h1(kn_act, an_c3, "KARANA", 0.0, "HETU", wt=2.8)
+        _add_h1(kn_pass, an_c3, "HETU", 1.0, "HETU", wt=2.2)
+        _add_h1(kn_pass, an_c3, "KARANA", 0.0, "HETU", wt=2.2)
+
+        # V1 Object on Passive = KARMA (NEVER KARTA!)
+        an_o1 = make_synth_nom_node(obj, 1, klg, 1, p_vocab, ont_map)
+        _add_h1(kn_pass, an_o1, "KARMA", 1.0, "KARMA", wt=2.5)
+        _add_h1(kn_pass, an_o1, "KARTA", 0.0, "KARMA", wt=2.5)
+
+    for _ in range(4000):
+        r_str = rng.choice(ACTIVE_3_4_72 + PASSIVE_ROOTS[:6])
+        dr = _did(r_str)
+        k_cls = "KTA" if r_str in ACTIVE_3_4_72 else rng.choice(["KTAVATU", "KTVA_LYAP", "TUMUN"])
+        kn_act = make_synth_kriya_node(dr, d_vocab, dhatu_meta, krt_class=k_cls, abhihita="KARTA", vibhakti=(1 if k_cls in ("KTA", "KTAVATU") else 0))
+        hum = rng.choice(HUMANS)
+        an_h1 = make_synth_nom_node(hum, 1, "M", 1, p_vocab, ont_map, ont_override=["O1_HUMAN_DEVA"])
+        _add_h1(kn_act, an_h1, "KARTA", 1.0, "KARTA", wt=2.0)
+        _add_h1(kn_act, an_h1, "KARMA", 0.0, "KARTA", wt=2.0)
+
+    # ------------------------------------------------------------------
+    # BANK 3: Full Cross-Verb KARMA Selectional Preference Matrix (Solves 2/3-Kriya Karma swaps!)
+    # ------------------------------------------------------------------
+    ENEMIES_PREY = ["rAvaRa", "Satru", "ari", "asura", "rAkzasa", "dEtya", "duzwa", "cora", "duryoDana", "kaMsa", "mfga", "vyAGra", "siMha", "sarpa", "vfttra", "mahizAsura"]
+    ALLIES_BELOVEDS = ["sItA", "mitra", "putra", "kanyA", "guru", "muni", "fzi", "Bakta", "prajA", "sADu", "brAhmaRa", "atithi", "deva", "bAla", "Sizya", "CAtra", "mAtf", "pitf"]
+    VERB_OBJ_CLASSES = [
+        ("gam", [], PLACES, LIQUIDS + FOODS + TOOLS + TEXTS_SPEECH + ENEMIES_PREY[:8] + ALLIES_BELOVEDS[:8]),
+        ("nI", ["A"], ALLIES_BELOVEDS + FOOD_SUBST + TOOLS, PLACES + ENEMIES_PREY),
+        ("han", [], ENEMIES_PREY, PLACES + TEXTS_SPEECH + LIQUIDS + FOODS + ALLIES_BELOVEDS),
+        ("paW", [], ["granTa", "pustaka", "SAstra", "kAvya", "veda", "Sloka", "sUtra", "stotra", "itihAsa", "upaniSad", "purARa", "mantra", "kaTA"], PLACES + LIQUIDS + FOODS + TOOLS + ["arTa", "tattva", "santoza"]),
+        ("liK", [], ["granTa", "pustaka", "kAvya", "Sloka", "sUtra", "patra", "liKita", "SAstra", "kaTA"], PLACES + LIQUIDS + FOODS + ANIMALS),
+        ("rac", [], ["kAvya", "granTa", "Sloka", "stotra", "nAwaka", "kaTA", "mAlA", "Bavana"], PLACES + LIQUIDS + ANIMALS),
+        ("jYA", [], ["arTa", "tattva", "satya", "Darma", "marma", "rahasya", "kAraRa", "vfttAnta", "mArga", "BAva", "sAra", "niyama"], LIQUIDS + FOODS + TOOLS + ALLIES_BELOVEDS[:10] + ["granTa", "pustaka", "veda"]),
+        ("vac", [], ["uttara", "satya", "vacana", "vAkya", "kaTA", "Sloka", "Darma", "priya", "hita", "praSna"], PLACES + TOOLS + LIQUIDS + FOODS + ["santoza", "suKa", "lABa"]),
+        ("vad", [], ["satya", "vacana", "uttara", "vAkya", "kaTA", "Darma", "priya", "mfzA"], PLACES + TOOLS + LIQUIDS + FOODS),
+        ("Ap", ["pra"], ["santoza", "suKa", "lABa", "vijaya", "mokza", "siddhi", "Pala", "Dana", "rAjya", "kIrti", "SAnti", "jYAna", "Arogya"], ["uttara", "vAkya", "Sloka", "granTa", "jala"]),
+        ("pA", [], LIQUIDS, PLACES + TEXTS_SPEECH + TOOLS + ENEMIES_PREY[:8]),
+        ("KAd", [], FOODS, PLACES + TEXTS_SPEECH + TOOLS + ENEMIES_PREY[:8]),
+        ("dfS", [], PLACES + ALLIES_BELOVEDS[:10] + ANIMALS + ["puzpa", "utpala", "kamala", "candramas", "sUrya", "vfkza"], ["arTa", "santoza"]),
+        ("kf", [], ["izwi", "yajYa", "karma", "kArya", "pUjA", "dAna", "tapas", "snAna", "yudDa", "sAhAyya", "rakzaRa", "kAvya", "Bavana", "santoza"], PLACES[:12] + ALLIES_BELOVEDS[:10]),
+        ("hve", ["A"], ALLIES_BELOVEDS, PLACES + LIQUIDS + FOODS + TEXTS_SPEECH + ["izwi", "yajYa"]),
+        ("dA", [], FOOD_SUBST + TOOLS + ["Dana", "rAjya", "vidyA", "jYAna", "aBaya", "vara", "Pala", "puzpa", "anna", "OzaDa"], PLACES[:15]),
+        ("pracC", [], ALLIES_BELOVEDS + ["praSna", "mArga", "vfttAnta"], LIQUIDS + FOODS + TOOLS + ["granTa", "pustaka", "arTa", "tattva"]),
+        ("rakz", [], ALLIES_BELOVEDS + ANIMALS + ["rAjya", "Darma", "grAma", "nagara", "ASrama"], LIQUIDS + ENEMIES_PREY[:10]),
+        ("nam", [], ALLIES_BELOVEDS, PLACES + TOOLS + FOOD_SUBST + ENEMIES_PREY[:8]),
+        ("gE", [], ["gIta", "stotra", "kAvya", "Sloka", "sAman", "yaSas", "gAnam"], PLACES + TOOLS + LIQUIDS + FOODS),
+    ]
+    for _ in range(36000):
+        vroot, vupas, good_objs, bad_objs = rng.choice(VERB_OBJ_CLASSES)
+        dv = _did(vroot)
+        k_cls = rng.choice(["NONE_TINANTA", "NONE_TINANTA", "KTVA_LYAP", "KTVA_LYAP", "TUMUN", "KTAVATU", "KTA"])
+        abh = "KARTA"
+        kn = make_synth_kriya_node(dv, d_vocab, dhatu_meta, upasargas=vupas, krt_class=k_cls, abhihita=abh, vibhakti=(1 if k_cls in ("KTAVATU", "KTA") else 0), p_vocab=p_vocab, ont_map=ont_map)
+        g_stem = rng.choice(good_objs)
+        an_g = make_synth_nom_node(g_stem, 2, "N", 1, p_vocab, ont_map)
+        _add_h1(kn, an_g, "KARMA", 1.0, "KARMA", wt=2.6)
+        if bad_objs:
+            for _neg_i in range(2):
+                b_stem = rng.choice(bad_objs)
+                if b_stem != g_stem:
+                    an_b = make_synth_nom_node(b_stem, 2, "N", 1, p_vocab, ont_map)
+                    _add_h1(kn, an_b, "KARMA", 0.0, None, wt=2.6)
+
+    # ------------------------------------------------------------------
+    # BANK 4: Polysemous Neuter / Trilinga 3-Way Contrasts + Participial & Scrambled Adjectives (Head 1 + Head 2!)
+    # ------------------------------------------------------------------
+    POLY_PAIRS = [
+        ("satya", "vacana", "N"), ("satya", "vAkya", "N"), ("satya", "SAstra", "N"), ("satya", "Darma", "M"),
+        ("maDura", "Pala", "N"), ("maDura", "gIta", "N"), ("maDura", "vacana", "N"), ("maDura", "kAvya", "N"), ("maDura", "jala", "N"), ("maDura", "dugDa", "N"), ("maDura", "anna", "N"),
+        ("priya", "mitra", "N"), ("priya", "vacana", "N"), ("priya", "putra", "M"), ("priya", "kAvya", "N"),
+        ("nIla", "utpala", "N"), ("nIla", "kamala", "N"), ("nIla", "puzpa", "N"), ("nIla", "vastra", "N"), ("nIla", "AkASa", "M"), ("nIla", "meGa", "M"),
+        ("sundara", "puzpa", "N"), ("sundara", "vana", "N"), ("sundara", "Bavana", "N"), ("sundara", "gaja", "M"), ("sundara", "kAvya", "N"), ("sundara", "nagara", "N"),
+        ("Sukla", "vastra", "N"), ("Sukla", "puzpa", "N"), ("Sukla", "haMsa", "M"), ("rakta", "kamala", "N"), ("rakta", "puzpa", "N"),
+        ("pIta", "vastra", "N"), ("pIta", "puzpa", "N"), ("uttama", "granTa", "M"), ("uttama", "SAstra", "N"), ("uttama", "kAvya", "N"), ("uttama", "Pala", "N"),
+        ("parama", "Darma", "M"), ("parama", "suKa", "N"), ("parama", "tattva", "N"),
+        ("mahat", "vana", "N"), ("mahat", "rAjya", "N"), ("mahat", "kArya", "N"), ("mahat", "Baya", "N"),
+        ("vIra", "rAma", "M"), ("vIra", "rAjan", "M"), ("vIra", "putra", "M"), ("vIra", "nara", "M"),
+        ("pItAmbara", "hari", "M"), ("pItAmbara", "vizRu", "M"), ("pItAmbara", "deva", "M"), ("nIlakaRWa", "Siva", "M"), ("mahAbAhu", "rAma", "M"), ("daSAnana", "rAvaRa", "M"),
+    ]
+    KTA_VISH_PAIRS = [
+        ("patita", "pat", "Pala", "N"), ("patita", "pat", "patra", "N"), ("patita", "pat", "puzpa", "N"),
+        ("krudDa", "kruD", "siMha", "M"), ("krudDa", "kruD", "rAjan", "M"), ("krudDa", "kruD", "muni", "M"),
+        ("supta", "svap", "bAla", "M"), ("supta", "svap", "nara", "M"), ("vikasita", "kas", "kamala", "N"),
+        ("hata", "han", "mfga", "M"), ("pakva", "pac", "Pala", "N"), ("pakva", "pac", "anna", "N"),
+        ("gacCat", "gam", "bAla", "M"), ("gacCat", "gam", "nara", "M"), ("hasat", "has", "bAlaka", "M"),
+    ]
+    PURE_MANNER_ADVS = ["SIGra", "manda", "tIvra", "mfdu", "spaSwa", "ucCEH", "SanEH", "samyak", "satata", "dIrGa"]
+    SPEECH_SONG_VERBS = ["gE", "vad", "vac"]
+    PHYS_COLOR_ADJS = ["nIla", "rakta", "Sukla", "pIta", "harita", "sundara", "sTUla", "kfzRa", "navIna", "purARa"]
+    ACTION_VERBS = ["gE", "gam", "DAv", "cal", "KAd", "vad", "paW", "has", "pat", "dfS", "dA"]
+
+    for _ in range(14000):
+        adj, noun, lin = rng.choice(POLY_PAIRS)
+        vb = rng.choice([1, 2, 2, 2, 3, 7])
+        k_n = make_synth_kriya_node(_did(rng.choice(ACTION_VERBS)), d_vocab, dhatu_meta)
+        h_n = make_synth_nom_node(noun, vb, lin, 1, p_vocab, ont_map)
+        m_n = make_synth_nom_node(adj, vb, lin, 1, p_vocab, ont_map, linga_base="TRI", ont_override=["O10_QUALITY_GUNA"] if adj not in ("pItAmbara", "nIlakaRWa", "mahAbAhu", "daSAnana") else ["O1_HUMAN_DEVA"])
+        _add_h2(h_n, m_n, [k_n], 1.0, "VISHESHANA_ATTRIBUTIVE", wt=2.5)
+        _add_h2(m_n, h_n, [k_n], 0.0, "NO_LINK", wt=2.5)
+        n2_stem = rng.choice(TEXTS_SPEECH + FOOD_SUBST + PLACES)
+        if n2_stem != noun and n2_stem != adj:
+            n2_n = make_synth_nom_node(n2_stem, vb, lin, 1, p_vocab, ont_map)
+            _add_h2(h_n, n2_n, [k_n], 0.0, "NO_LINK", wt=2.2)
+
+    # Participial KTA / SHATRI Visheshana pairs (explicitly VISHESHANA_ATTRIBUTIVE, NOT APPOSITION!)
+    for _ in range(5000):
+        k_stem, k_root, noun, lin = rng.choice(KTA_VISH_PAIRS)
+        vb = rng.choice([1, 2, 2])
+        k_cls = "SHATRI" if k_stem.endswith("at") else "KTA"
+        k_n = make_synth_kriya_node(_did(rng.choice(ACTION_VERBS)), d_vocab, dhatu_meta)
+        h_n = make_synth_nom_node(noun, vb, lin, 1, p_vocab, ont_map)
+        m_n = make_synth_nom_node(k_stem, vb, lin, 1, p_vocab, ont_map, is_krd=True, krt_class=k_cls, dhatu_id_str=_did(k_root), d_vocab=d_vocab, dhatu_meta=dhatu_meta)
+        _add_h2(h_n, m_n, [k_n], 1.0, "VISHESHANA_ATTRIBUTIVE", wt=2.8)
+        _add_h2(m_n, h_n, [k_n], 0.0, "NO_LINK", wt=2.5)
+
+    # Head 1 Manner Adverb vs Physical/Taste Adjective contrast!
+    for _ in range(7000):
+        v = rng.choice(ACTION_VERBS)
+        kn = make_synth_kriya_node(_did(v), d_vocab, dhatu_meta)
+        m_adv = rng.choice(PURE_MANNER_ADVS)
+        an_adv = make_synth_nom_node(m_adv, 2, "N", 1, p_vocab, ont_map, linga_base="TRI", ont_override=["O10_QUALITY_GUNA"])
+        _add_h1(kn, an_adv, "KRIYA_VISHESHANA", 1.0, "KRIYA_VISHESHANA", wt=2.5)
+        _add_h1(kn, an_adv, "KARMA", 0.0, "KRIYA_VISHESHANA", wt=2.2)
+        h_n = make_synth_nom_node(rng.choice(["Pala", "gIta", "anna", "vana", "pustaka"]), 2, "N", 1, p_vocab, ont_map)
+        _add_h2(h_n, an_adv, [kn], 0.0, "NO_LINK", wt=2.5)
+
+        an_mad = make_synth_nom_node("maDura", 2, "N", 1, p_vocab, ont_map, linga_base="TRI", ont_override=["O10_QUALITY_GUNA"])
+        kn_sp = make_synth_kriya_node(_did(rng.choice(SPEECH_SONG_VERBS)), d_vocab, dhatu_meta)
+        kn_eat = make_synth_kriya_node(_did(rng.choice(["KAd", "pA", "dfS", "dA", "grah"])), d_vocab, dhatu_meta)
+        _add_h1(kn_sp, an_mad, "KRIYA_VISHESHANA", 1.0, "KRIYA_VISHESHANA", wt=2.5)
+        _add_h1(kn_sp, an_mad, "KARMA", 0.0, "KRIYA_VISHESHANA", wt=2.2)
+        _add_h1(kn_eat, an_mad, "KRIYA_VISHESHANA", 0.0, None, wt=2.8)
+        _add_h1(kn_eat, an_mad, "KARMA", 0.0, None, wt=2.5)
+
+        p_adj = rng.choice(PHYS_COLOR_ADJS)
+        an_padj = make_synth_nom_node(p_adj, 2, "N", 1, p_vocab, ont_map, linga_base="TRI", ont_override=["O10_QUALITY_GUNA"])
+        _add_h1(kn, an_padj, "KRIYA_VISHESHANA", 0.0, None, wt=2.5)
+        _add_h1(kn, an_padj, "KARMA", 0.0, None, wt=2.5)
+
+    # ------------------------------------------------------------------
+    # BANK 5: 5-Way Shashthi + 2.3.65 Kridanta-Genitive (Head 2!)
+    # ------------------------------------------------------------------
+    SHASHTHI_PATTERNS = [
+        ("SHESHA_SHASHTHI_JANYAJANAKA", HUMANS, ["putra", "kanyA", "suta", "tanaya", "kAvya", "granTa", "SAstra", "vacana", "Sloka", "sUtra"]),
+        ("SHESHA_SHASHTHI_SVASVAMI", HUMANS, ["rAjya", "Dana", "gfha", "Bavana", "raTa", "aSva", "gaja", "pustaka", "vastra", "ratna", "kzetra", "senA", "Bftya", "Denu"]),
+        ("SHESHA_SHASHTHI_AVAYAVA", ["vfkza", "gaja", "nara", "rAma", "gfha", "Bavana", "parvata", "nadI", "nagara", "deha", "aSva", "siMha", "kamala"], ["SAKA", "patra", "Pala", "mUla", "puzpa", "hasta", "pAda", "netra", "Siras", "dvAra", "SiKara", "tIra", "muKa", "dala"]),
+        ("SHESHA_SHASHTHI_VIKARA", ["suvarRa", "mft", "kAzWa", "SilA", "loha", "rajata", "tAmra", "ratna", "pAzARa", "dantA"], ["kuRqala", "Gawa", "Asana", "mUrti", "Karga", "pAtra", "Bavana", "hAra", "AlaNkAra", "mudrikA"]),
+    ]
+    KRIDANTA_2_3_65 = [
+        ("dAtf", "dA", "TRIN_NVUL", ["sarvasampad", "Dana", "vidyA", "aBaya", "suKa", "mokza", "vara", "anna", "Pala"]),
+        ("apahartf", "hf", "TRIN_NVUL", ["Apad", "duHKa", "Baya", "pApa", "Soka", "roga", "viGna"]),
+        ("rakzitf", "rakz", "TRIN_NVUL", ["Darma", "rAjya", "prajA", "Bakta", "grAma", "vana", "loka"]),
+        ("kartf", "kf", "TRIN_NVUL", ["karma", "kAvya", "Darma", "yajYa", "sAhAyya", "loka", "jagat"]),
+        ("hartf", "hf", "TRIN_NVUL", ["pApa", "duHKa", "Dana", "prARa", "moha"]),
+        ("netf", "nI", "TRIN_NVUL", ["senA", "prajA", "loka", "rAjya"]),
+        ("rakzaRa", "rakz", "LYUT_GHAN_KTIN", ["Darma", "rAjya", "prajA", "go", "vana", "nagara"]),
+        ("DarSana", "dfS", "LYUT_GHAN_KTIN", ["deva", "hari", "rAma", "guru", "tIrTa", "tattva"]),
+    ]
+    for _ in range(10000):
+        rel, mods, heads = rng.choice(SHASHTHI_PATTERNS)
+        ms, hs = rng.choice(mods), rng.choice(heads)
+        k_n = make_synth_kriya_node(_did(rng.choice(["gam", "dfS", "dA", "kf", "as", "BU"])), d_vocab, dhatu_meta)
+        h_n = make_synth_nom_node(hs, rng.choice([1, 2, 7]), "M", 1, p_vocab, ont_map)
+        m_n = make_synth_nom_node(ms, 6, "M", 1, p_vocab, ont_map)
+        _add_h2(h_n, m_n, [k_n], 1.0, rel, wt=2.2)
+        dist_pool = PLACES if rel in ("SHESHA_SHASHTHI_JANYAJANAKA", "SHESHA_SHASHTHI_VIKARA") else (TEXTS_SPEECH + ABSTRACT_CAUSES)
+        ds = rng.choice(dist_pool)
+        if ds != hs and ds != ms:
+            d_n = make_synth_nom_node(ds, 2, "N", 1, p_vocab, ont_map)
+            _add_h2(d_n, m_n, [k_n], 0.0, "NO_LINK", wt=2.5)
+
+    for _ in range(4000):
+        k_stem, k_root, k_cls, objs = rng.choice(KRIDANTA_2_3_65)
+        obj_s = rng.choice(objs)
+        k_n = make_synth_kriya_node(_did(rng.choice(["nam", "dfS", "stU", "pUj", "smf", "kf"])), d_vocab, dhatu_meta)
+        h_n = make_synth_nom_node(k_stem, rng.choice([1, 2]), "M", 1, p_vocab, ont_map, is_krd=True, krt_class=k_cls, dhatu_id_str=_did(k_root), d_vocab=d_vocab, dhatu_meta=dhatu_meta)
+        m_n = make_synth_nom_node(obj_s, 6, "F", 3, p_vocab, ont_map)
+        _add_h2(h_n, m_n, [k_n], 1.0, "KARMA_2_3_65", wt=2.5)
+        d_n = make_synth_nom_node(rng.choice(PLACES + ["rAma", "hari", "nara"]), 2, "M", 1, p_vocab, ont_map)
+        _add_h2(d_n, m_n, [k_n], 0.0, "NO_LINK", wt=2.5)
+
+    # ------------------------------------------------------------------
+    # BANK 6: 4-Way Saptami (VAISHAYIKA vs AUPASHLESHIKA vs Sati-Saptami) + V4 Tadarthya vs Sampradana
+    # ------------------------------------------------------------------
+    for _ in range(5000):
+        part_root = rng.choice(["ud+i", "gam", "siD", "as", "jan", "pat", "prAp", "BU", "viS", "sTA"])
+        p_up = ["ud"] if part_root == "ud+i" else (["pra"] if part_root == "prAp" else [])
+        p_r = "i" if part_root == "ud+i" else ("Ap" if part_root == "prAp" else part_root)
+        p_cls = rng.choice(["KTA", "KTA", "SHATRI"])
+        kn_sati = make_synth_kriya_node(_did(p_r), d_vocab, dhatu_meta, upasargas=p_up, krt_class=p_cls, abhihita="KARTA", vibhakti=7, p_vocab=p_vocab, ont_map=ont_map)
+        kn_main = make_synth_kriya_node(_did(rng.choice(["gam", "jYA", "kf", "dA", "vad", "paW", "KAd", "rakz"])), d_vocab, dhatu_meta, abhihita=rng.choice(["KARTA", "KARMA"]))
+        subj7 = rng.choice(["sUrya", "candra", "rAma", "rAtriBojana", "Bojana", "kAla", "rAjan", "guru", "meGa", "vasanta", "praBAta", "yudDa", "kArya"])
+        an7 = make_synth_nom_node(subj7, 7, "M", 1, p_vocab, ont_map)
+        _add_h1(kn_sati, an7, "KARTA", 1.0, "KARTA", wt=2.5)
+        _add_h1(kn_main, an7, "ADHIKARANA_AUPASHLESHIKA", 0.0, None, wt=2.2)
+        _add_h1(kn_main, kn_sati, "SATI_SAPTAMI_FRAME", 1.0, "SATI_SAPTAMI_FRAME", wt=2.2)
+
+    COMPOUND_GOALS = [("paropakAra", ["para", "upakAra"]), ("putralABa", ["putra", "lABa"]), ("lokahita", ["loka", "hita"]), ("AtmajYAna", ["Atman", "jYAna"]), ("DarmarakzaRa", ["Darma", "rakzaRa"])]
+    for _ in range(7500):
+        # VAISHAYIKA (abstract topic/domain in V7 -> ADHIKARANA_VAISHAYIKA, NOT AUPASHLESHIKA!)
+        top = rng.choice(TOPICS)
+        kn_v = make_synth_kriya_node(_did(rng.choice(["ram", "yat", "as", "BU", "iz", "sTA", "pravft"])), d_vocab, dhatu_meta)
+        an_v = make_synth_nom_node(top, 7, "M", 1, p_vocab, ont_map, ont_override=["O13_ABSTRACT_VALUE_GOAL"])
+        _add_h1(kn_v, an_v, "ADHIKARANA_VAISHAYIKA", 1.0, "ADHIKARANA_VAISHAYIKA", wt=2.8)
+        _add_h1(kn_v, an_v, "ADHIKARANA_AUPASHLESHIKA", 0.0, "ADHIKARANA_VAISHAYIKA", wt=2.8)
+        _add_h1(kn_v, an_v, "KARMA", 0.0, "ADHIKARANA_VAISHAYIKA", wt=2.0)
+
+        # Physical place in V7 -> ADHIKARANA_AUPASHLESHIKA, NOT VAISHAYIKA!
+        pl = rng.choice(PLACES)
+        an_pl = make_synth_nom_node(pl, 7, "N", 1, p_vocab, ont_map, ont_override=["O6_PLACE_SPACE"])
+        _add_h1(kn_v, an_pl, "ADHIKARANA_AUPASHLESHIKA", 1.0, "ADHIKARANA_AUPASHLESHIKA", wt=2.0)
+        _add_h1(kn_v, an_pl, "ADHIKARANA_VAISHAYIKA", 0.0, "ADHIKARANA_AUPASHLESHIKA", wt=2.0)
+
+        # V4 Tadarthya vs Sampradana (including compound goals like paropakArAya, putralABAya!)
+        if rng.random() < 0.35:
+            goal, csplit = rng.choice(COMPOUND_GOALS)
+        else:
+            goal, csplit = rng.choice(ABSTRACT_GOALS), None
+        kn_t = make_synth_kriya_node(_did(rng.choice(["Pal", "vah", "tap", "yat", "gam", "dA", "kf", "paW"])), d_vocab, dhatu_meta, vacana=rng.choice([1, 3]))
+        an_g4 = make_synth_nom_node(goal, 4, rng.choice(["M", "N"]), 1, p_vocab, ont_map, ont_override=["O13_ABSTRACT_VALUE_GOAL"], compound_split=csplit)
+        _add_h1(kn_t, an_g4, "TADARTHYA_PRAYOJANA", 1.0, "TADARTHYA_PRAYOJANA", wt=3.0)
+        _add_h1(kn_t, an_g4, "SAMPRADANA", 0.0, "TADARTHYA_PRAYOJANA", wt=3.0)
+        _add_h1(kn_t, an_g4, "KRIYA_SUBORDINATION_PURVAKALA", 0.0, "TADARTHYA_PRAYOJANA", wt=2.5)
+
+        rec = rng.choice(HUMANS)
+        kn_give = make_synth_kriya_node(_did(rng.choice(["dA", "nam", "kaT", "ruc", "kup", "spfh"])), d_vocab, dhatu_meta)
+        kn_non_give = make_synth_kriya_node(_did(rng.choice(["nI", "gam", "dfS", "pA", "KAd", "paW", "han"])), d_vocab, dhatu_meta, upasargas=(["A"] if rng.random() < 0.5 else []), krt_class=rng.choice(["KTVA_LYAP", "NONE_TINANTA"]), p_vocab=p_vocab, ont_map=ont_map)
+        an_r4 = make_synth_nom_node(rec, 4, "M", 1, p_vocab, ont_map, ont_override=["O1_HUMAN_DEVA"])
+        _add_h1(kn_give, an_r4, "SAMPRADANA", 1.0, "SAMPRADANA", wt=2.8)
+        _add_h1(kn_give, an_r4, "TADARTHYA_PRAYOJANA", 0.0, "SAMPRADANA", wt=2.0)
+        _add_h1(kn_non_give, an_r4, "SAMPRADANA", 0.0, None, wt=2.8)
+
+    # ------------------------------------------------------------------
+    # BANK 7: Causative Nic (1.4.52) & Dvikarmaka (1.4.51) Role Separation!
+    # ------------------------------------------------------------------
+    NIC_VERBS = [("paW", TEXTS_SPEECH), ("gam", PLACES), ("KAd", FOODS), ("pA", LIQUIDS), ("dfS", PLACES + HUMANS[:10]), ("kf", ["karma", "kArya", "yajYa", "kAvya"]), ("liK", TEXTS_SPEECH), ("vad", ["satya", "vacana", "uttara"])]
+    for _ in range(7000):
+        vr, objs = rng.choice(NIC_VERBS)
+        kn_nic = make_synth_kriya_node(_did(vr), d_vocab, dhatu_meta, sanadi=["nic"], krt_class="NONE_TINANTA", abhihita="KARTA")
+        causee = rng.choice(HUMANS)
+        obj = rng.choice(objs)
+        an_causee = make_synth_nom_node(causee, 2, "M", 1, p_vocab, ont_map, ont_override=["O1_HUMAN_DEVA"])
+        an_obj = make_synth_nom_node(obj, 2, "N", 1, p_vocab, ont_map)
+        _add_h1(kn_nic, an_causee, "PRAYOJYA_KARTA", 1.0, "PRAYOJYA_KARTA", wt=2.8)
+        _add_h1(kn_nic, an_causee, "KARMA", 0.0, "PRAYOJYA_KARTA", wt=2.5)
+        _add_h1(kn_nic, an_obj, "KARMA", 1.0, "KARMA", wt=2.8)
+        _add_h1(kn_nic, an_obj, "PRAYOJYA_KARTA", 0.0, "KARMA", wt=2.5)
+
+    DVIK_PAIRS = [
+        ("duh", ["go", "Denu", "mahizI", "ajA"], ["payaH", "dugDa", "kzIra"]),
+        ("yAc", HUMANS, ["vasuDA", "Dana", "rAjya", "vara", "anna", "aBaya", "suvarRa", "BikzA"]),
+        ("pracC", HUMANS, ["praSna", "mArga", "vfttAnta", "Darma", "panTAna"]),
+        ("brU", HUMANS, ["Darma", "satya", "vacana", "uttara", "SAstra"]),
+        ("daRq", HUMANS, ["Sata", "Dana", "suvarRa"]),
+        ("ji", HUMANS, ["rAjya", "Dana", "vasuDA", "Sata"]),
+        ("nI", ["grAma", "nagara", "vana"], ["ajA", "go", "BAra", "aSva", "Dana"]),
+    ]
+    for _ in range(7000):
+        vr, gaunas, prads = rng.choice(DVIK_PAIRS)
+        kn_dv = make_synth_kriya_node(_did(vr), d_vocab, dhatu_meta, krt_class="NONE_TINANTA", abhihita="KARTA")
+        g_s, p_s = rng.choice(gaunas), rng.choice(prads)
+        an_g = make_synth_nom_node(g_s, 2, "F", 1, p_vocab, ont_map)
+        an_p = make_synth_nom_node(p_s, 2, "N", 1, p_vocab, ont_map)
+        _add_h1(kn_dv, an_g, "GAUNA_KARMA", 1.0, "GAUNA_KARMA", wt=2.8)
+        _add_h1(kn_dv, an_g, "PRADHANA_KARMA", 0.0, "GAUNA_KARMA", wt=2.8)
+        _add_h1(kn_dv, an_p, "PRADHANA_KARMA", 1.0, "PRADHANA_KARMA", wt=2.8)
+        _add_h1(kn_dv, an_p, "GAUNA_KARMA", 0.0, "PRADHANA_KARMA", wt=2.8)
+
+    # ------------------------------------------------------------------
+    # BANK 8: Head 3 Classical Same-Verb & Multi-Kriya Narrative Coherence Bank
+    # ------------------------------------------------------------------
+    h3_bank = []
+    AFTERLIFE = ["svarga", "diva", "devaloka", "paraloka", "brahmaloka", "paramapada"]
+    EARTHLY = ["vana", "citrakUwa", "ASrama", "grAma", "nagara", "laNkA", "ayodDyA", "tIrTa", "parvata", "kAnana", "araRya"]
+    ELDERS_KINGS = ["daSaraTa", "rAjan", "nfpa", "mahArAja", "pitf", "vfddDa", "muni", "fzi", "guru", "pARqu", "BIzma"]
+    YOUNG_HEROES = ["rAma", "lakzmaRa", "putra", "CAtra", "bAla", "Sizya", "dUta", "kumAra", "suta", "arjuna", "BIma"]
+    KARMA_ID = EDGE_LABEL_TO_ID["KARMA"]
+    KARTA_ID = EDGE_LABEL_TO_ID["KARTA"]
+    d_gam = _did("gam")
+
+    for _ in range(4500):
+        # Classical epic Same-Verb 2-Kriya narrative:
+        # [Young/Hero goes to earthly place (Sati-Saptami KTA/KTVA)] + [King/Elder goes to heaven/afterlife (finite LIT/LAN/LAT)]
+        y_h = rng.choice(YOUNG_HEROES)
+        e_k = rng.choice(ELDERS_KINGS)
+        earth = rng.choice(EARTHLY)
+        heav = rng.choice(AFTERLIFE)
+        n_y = make_synth_nom_node(y_h, 7, "M", 1, p_vocab, ont_map, ont_override=["O1_HUMAN_DEVA"])
+        n_e_p = make_synth_nom_node(earth, 2, "M", 1, p_vocab, ont_map, ont_override=["O6_PLACE_SPACE"])
+        n_k1 = make_synth_kriya_node(d_gam, d_vocab, dhatu_meta, krt_class="KTA", abhihita="KARTA", vibhakti=7, surf="gate")
+        n_ek = make_synth_nom_node(e_k, 1, "M", 1, p_vocab, ont_map, ont_override=["O1_HUMAN_DEVA"])
+        n_h_p = make_synth_nom_node(heav, 2, "M", 1, p_vocab, ont_map, ont_override=["O6_PLACE_SPACE"])
+        n_k2 = make_synth_kriya_node(d_gam, d_vocab, dhatu_meta, krt_class="NONE_TINANTA", abhihita="KARTA", surf="jagAma")
+        nd_list = [n_y, n_e_p, n_k1, n_ek, n_h_p, n_k2]
+        pk = [pack_node_compact(x) for x in nd_list]
+        gold_p = [(2, [(0, KARTA_ID), (1, KARMA_ID)]), (5, [(3, KARTA_ID), (4, KARMA_ID)])]
+        wrong_p = [(2, [(0, KARTA_ID), (4, KARMA_ID)]), (5, [(3, KARTA_ID), (1, KARMA_ID)])]
+        h3_bank.append({
+            "nodes_i": np.stack([x[0] for x in pk]),
+            "nodes_f": np.stack([x[1] for x in pk]),
+            "partitions": [gold_p, wrong_p],
+            "gold_idx": 0,
+        })
+
+    print(f"  Built Open-Vocab Paninian Contrastive Banks: H1={len(h1_y):,} | H2={len(h2_att):,} | H3={len(h3_bank):,}!", flush=True)
+    return (
+        (h1_k_i, h1_k_f, h1_a_i, h1_a_f, h1_role, h1_y, h1_gold_role, h1_wt),
+        (h2_h_i, h2_h_f, h2_m_i, h2_m_f, h2_flags, h2_bok_i, h2_bok_f, h2_att, h2_rel, h2_wt),
+        h3_bank,
+    )
+
+
+def _concat_h1(parts: list) -> dict:
+    return {
+        "k_i": torch.from_numpy(np.concatenate([np.stack(p[0]) for p in parts if p[0]], axis=0)),
+        "k_f": torch.from_numpy(np.concatenate([np.stack(p[1]) for p in parts if p[1]], axis=0)),
+        "a_i": torch.from_numpy(np.concatenate([np.stack(p[2]) for p in parts if p[2]], axis=0)),
+        "a_f": torch.from_numpy(np.concatenate([np.stack(p[3]) for p in parts if p[3]], axis=0)),
+        "role": torch.tensor([x for p in parts for x in p[4]], dtype=torch.int64),
+        "y": torch.tensor([x for p in parts for x in p[5]], dtype=torch.float32),
+        "gold_role": torch.tensor([x for p in parts for x in p[6]], dtype=torch.int64),
+        "wt": torch.tensor([x for p in parts for x in p[7]], dtype=torch.float32),
+    }
+
+
+def _concat_h2(parts: list) -> dict:
+    return {
+        "h_i": torch.from_numpy(np.concatenate([np.stack(p[0]) for p in parts if p[0]], axis=0)),
+        "h_f": torch.from_numpy(np.concatenate([np.stack(p[1]) for p in parts if p[1]], axis=0)),
+        "m_i": torch.from_numpy(np.concatenate([np.stack(p[2]) for p in parts if p[2]], axis=0)),
+        "m_f": torch.from_numpy(np.concatenate([np.stack(p[3]) for p in parts if p[3]], axis=0)),
+        "flags": torch.from_numpy(np.concatenate([np.stack(p[4]) for p in parts if p[4]], axis=0)),
+        "bok_i": torch.from_numpy(np.concatenate([np.stack(p[5]) for p in parts if p[5]], axis=0)),
+        "bok_f": torch.from_numpy(np.concatenate([np.stack(p[6]) for p in parts if p[6]], axis=0)),
+        "att": torch.tensor([x for p in parts for x in p[7]], dtype=torch.float32),
+        "rel": torch.tensor([x for p in parts for x in p[8]], dtype=torch.int64),
+        "wt": torch.tensor([x for p in parts for x in p[9]], dtype=torch.float32),
+    }
+
+
+def atomic_torch_save(obj, path: Path):
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    torch.save(obj, tmp)
+    os.replace(tmp, path)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--seed", type=int, default=2026)
+    ap.add_argument("--max-train-recs", type=int, default=275000)
+    ap.add_argument("--max-dcs-tuples", type=int, default=220000)
+    ap.add_argument("--banks-only", action="store_true", help="Fast refresh of contrastive banks only (reuses cached corpus splits!)")
+    args = ap.parse_args()
+
+    t0 = time.time()
+    rng = random.Random(args.seed)
+    np.random.seed(args.seed)
+
+    print("=== Building PaniniGraph v7 Tuple, Modifier & Sub-Clause Datasets ===", flush=True)
+    d_vocab, p_vocab = build_or_load_vocabs()
+    dhatu_meta = json.loads((PROFILE_DIR / "dhatu_meta.json").read_text(encoding="utf-8"))
+    dhatu_lookup = json.loads((PROFILE_DIR / "dhatu_lookup.json").read_text(encoding="utf-8"))
+    ont_map = json.loads(EXPORT_ONT_PATH.read_text(encoding="utf-8")) if EXPORT_ONT_PATH.exists() else {}
+    print(f"Loaded vocabs: dhatu={len(d_vocab):,}, prat={len(p_vocab):,}, ont={len(ont_map):,}", flush=True)
+
+    if args.banks_only and (OUT_DIR / "h1_train.pt").exists():
+        print("[FAST MODE] Refreshing Paninian Semantic Contrastive Banks (h1_bank.pt, h2_bank.pt, h3_bank.pt)...", flush=True)
+        h1_bank_p, h2_bank_p, h3_bank = build_paninian_contrastive_banks(d_vocab, p_vocab, ont_map, dhatu_meta, dhatu_lookup, rng)
+        atomic_torch_save(_concat_h1([h1_bank_p]), OUT_DIR / "h1_bank.pt")
+        atomic_torch_save(_concat_h2([h2_bank_p]), OUT_DIR / "h2_bank.pt")
+        atomic_torch_save(h3_bank, OUT_DIR / "h3_bank.pt")
+        print(f"[PASS] Refreshed banks in {time.time()-t0:.1f}s!", flush=True)
+        return
+
+    # 1. Mine VAL split first (clean, untouched locked val!)
+    print("[1/4] Mining locked val.jsonl...", flush=True)
+    h1_val_p, h2_val_p, h3_val, _, _, _ = mine_from_split_jsonl(
+        SPLITS_DIR / "val.jsonl", d_vocab, p_vocab, ont_map, dhatu_meta, rng, is_train=False,
+    )
+    h1_val = _concat_h1([h1_val_p])
+    h2_val = _concat_h2([h2_val_p])
+    atomic_torch_save(h1_val, OUT_DIR / "h1_val.pt")
+    atomic_torch_save(h2_val, OUT_DIR / "h2_val.pt")
+    atomic_torch_save(h3_val, OUT_DIR / "h3_val.pt")
+    print(f"  Val saved: H1={len(h1_val['y']):,} | H2={len(h2_val['att']):,} | H3={len(h3_val):,} ({time.time()-t0:.1f}s)", flush=True)
+
+    # 2. Mine TRAIN split (273k gold trees)
+    print("[2/4] Mining train.jsonl (273k gold trees)...", flush=True)
+    h1_tr_p, h2_tr_p, h3_tr_real, clauses_tr, seen_dkp, arg_bank = mine_from_split_jsonl(
+        SPLITS_DIR / "train.jsonl", d_vocab, p_vocab, ont_map, dhatu_meta, rng, is_train=True, max_records=args.max_train_recs,
+    )
+    print(f"  Train gold mined: H1={len(h1_tr_p[5]):,} | H2={len(h2_tr_p[7]):,} | H3_real={len(h3_tr_real):,} ({time.time()-t0:.1f}s)", flush=True)
+
+    # 3. Mine Real 1-Kriya Classical Sanskrit Tuples from non-OOD DCS (600k sentences!)
+    print("[3/4] Mining non-OOD DCS 600k classical 1-Kriya tuples...", flush=True)
+    h1_dcs_p, clauses_dcs = mine_dcs_1kriya_classical(
+        d_vocab, p_vocab, ont_map, dhatu_meta, seen_dkp, arg_bank, rng, max_tuples=args.max_dcs_tuples,
+    )
+
+    # 4. Build Open-Vocab Paninian Contrastive Banks + Compositional Multi-Kriya Head 3
+    print("[4/4] Building Open-Vocab Paninian Contrastive Banks & Compositional Head 3...", flush=True)
+    h1_bank_p, h2_bank_p, h3_bank = build_paninian_contrastive_banks(d_vocab, p_vocab, ont_map, dhatu_meta, dhatu_lookup, rng)
+    h3_tr_comp = synthesize_compositional_h3(clauses_tr + clauses_dcs, rng)
+
+    h1_train = _concat_h1([h1_tr_p, h1_dcs_p])
+    h2_train = _concat_h2([h2_tr_p])
+    h3_train = h3_tr_real + h3_tr_comp
+    rng.shuffle(h3_train)
+
+    h1_bank = _concat_h1([h1_bank_p])
+    h2_bank = _concat_h2([h2_bank_p])
+
+    atomic_torch_save(h1_train, OUT_DIR / "h1_train.pt")
+    atomic_torch_save(h2_train, OUT_DIR / "h2_train.pt")
+    atomic_torch_save(h3_train, OUT_DIR / "h3_train.pt")
+    atomic_torch_save(h1_bank, OUT_DIR / "h1_bank.pt")
+    atomic_torch_save(h2_bank, OUT_DIR / "h2_bank.pt")
+    atomic_torch_save(h3_bank, OUT_DIR / "h3_bank.pt")
+
+    manifest = {
+        "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "ood_works_excluded": 27,
+        "eval_leakage_barrier": "v6 locked splits (0 exact, 0 M<->m)",
+        "h1_train_pairs": int(len(h1_train["y"])),
+        "h1_bank_pairs": int(len(h1_bank["y"])),
+        "h1_val_pairs": int(len(h1_val["y"])),
+        "h2_train_pairs": int(len(h2_train["att"])),
+        "h2_bank_pairs": int(len(h2_bank["att"])),
+        "h2_val_pairs": int(len(h2_val["att"])),
+        "h3_train_examples": int(len(h3_train)),
+        "h3_bank_examples": int(len(h3_bank)),
+        "h3_val_examples": int(len(h3_val)),
+        "elapsed_sec": round(time.time() - t0, 1),
+    }
+    (OUT_DIR / "v7_dataset_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    print(f"[PASS] v7 Datasets complete in {time.time()-t0:.1f}s!\n{json.dumps(manifest, indent=2)}", flush=True)
+
+
+if __name__ == "__main__":
+    main()
+
