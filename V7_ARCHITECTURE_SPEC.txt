@@ -1,0 +1,456 @@
+================================================================================
+PANINIGRAPH v7 ARCHITECTURE SPECIFICATION & v6.0 FIELD AUDIT
+From: Usage Team (/vakya/ Interactive Paninian Graph App)
+To:   AI Modeling & Dataset Team (samskrit-datagen-meta / CodeIsAbstract)
+Date: 2026-12-29
+Ref:  v6.0 Final Release (commit 3421bd2, HF SHA be2a1c26170e82c14cbe09e6b49b7ddc8191c0ca)
+================================================================================
+
+1. EXECUTIVE SUMMARY & ACKNOWLEDGMENT OF v6.0 FINAL WINS
+--------------------------------------------------------------------------------
+First, thank you for the clean, transparent v6.0 Final handoff and disciplined
+engineering communication (USAGE_TEAM_UPDATE.md + immutable tags + honest
+disclosure of open stretch targets).
+
+We pulled v6.0 Final (be2a1c2617) and verified these genuine wins:
+  - Gate G10 Quantization Parity: Per-channel INT8 + FP32 exclusion of
+    order_gate/MFVI/scoring ops eliminated the Web-INT8 drift (<=0.16% Web-INT8,
+    <=0.39% INT8 across all 7 splits). This is huge for browser WASM users.
+  - Gate G2 Ontology Purity: amarakosha_ontology.json (28,053 stems, 262/262).
+  - Calibration & OOD Shastra: test ECE slashed 3x (0.0201 -> 0.0068),
+    ood_shastra > 60%, and 100% pass on standard 1-Kriya & 2-Kriya free-word-
+    order textbook/non-textbook pairs.
+  - We have upgraded /vakya/ to v6.0 (porting the 2 zero-param guards: passive
+    V1 != KARTA and 2.3.23 abstract-cause V3 HETU, T_SAM=1.15, and inflected
+    stem fallback) so frontend and HF `main` are 100% in sync.
+
+HOWEVER: We also built an UNMASKED 13-Family (130-test) Sanskrit Grammar Stress
+Suite covering the full classical grammar spectrum (46 sentences x Canonical +
+2 Scrambled orders) that measures BOTH:
+  (a) RAW NEURAL accuracy (pure CLE + argmax rels, ZERO Paninian decoder guards)
+  (b) DECODER & FULL HYBRID accuracy
+
+That unmasked audit exposed two critical facts:
+  1. v6.0 Final's 14-epoch Samasa polish soup actually REGRESSED RAW neural
+     accuracy by -5.4% vs v6.0-rc2 (60.0% -> 54.6%) and introduced 2 new
+     AI-Degraded regressions on our 204-permutation live regression suite
+     (196/204 with 0 degraded -> 193/204 with 2 degraded).
+  2. More fundamentally, BOTH v6.0-rc2 and v6.0 Final hit a HARD ARCHITECTURAL
+     WALL on multi-Kriya scaling (3-Kriya = 11%), polysemous Adj/Adv/Noun
+     disambiguation (33-40%), scrambled non-adjacent modifiers (0% scrambled),
+     and Kridanta voice (0-Tinanta).
+
+CONCLUSION: Please do NOT spend another cycle doing monolithic soup/polishing
+passes on the 87.6M whole-sentence dependency parser. For v7, we want a clean
+architectural shift to:
+
+  >>> PANINIAN SUB-CLAUSE FACTORIZATION + PURE ORDER-INVARIANT YOGYATA SCORER <<<
+
+Stop asking a neural network to waste ~80% of its parameters re-learning
+deterministic Ashtadhyayi rules (and still getting them wrong in RAW logits).
+Let the deterministic Paninian engine handle 100% of Vyakarana (valency,
+voice, case legality, Kriya subordination), and train a compact, position-free
+v7 neural model (~25-40M params, <=35 MB INT8) that specializes 100% in PURE
+SEMANTICS (Yogyata, Samarthya, and Sub-Clause Coherence).
+
+
+================================================================================
+2. UNMASKED 13-FAMILY AUDIT: v6.0-rc2 vs v6.0 FINAL (130 TESTS, ZERO HIDING)
+================================================================================
+All deterministic frontend/parser inputs were verified clean BEFORE scoring
+(multi-gender Subanta linga preserved, global Ganapatha 1.1.37/1.4.57 + Kosha
+Avyayas, live Nic causative Tinanta lookup, 2-Tinanta correlative clauses, and
+deterministic Ac/Visarga Padaccheda). Every miss below is a REAL model failure.
+
+Family                          N   Rule  rc2-RAW  v6-RAW  v6-DEC  v6-HYB
+---------------------------------------------------------------------------
+A. 0-Tinanta Multi-Kriya       12   42%     67%     67%     67%     50%
+B. Polysemous Adj/Adv/Noun     15    7%     33%     40%     40%     33%
+C. Same-Verb 2-Kriya            9   44%     33%     33%     56%     56%
+D. 3-Kriya Complex              9   22%     11%     11%     11%     11%
+E. Passive V3 / Hetu / Upapada 15   60%     67%     67%     67%    100%
+F. Visheshana-Krdanta           9   67%     89%     89%    100%    100%
+G. True Adj Inside 2-Kriya      6    0%     50%     50%     50%     50%
+H. Samasa in Context           12   83%     83%     58%     67%     75%
+I. Correlative 2-Tinanta        3   67%    100%    100%    100%    100%
+J. 5-Way Shashthi (V6)         12   33%     67%     50%     67%     42%
+K. Causative Nic & Dvikarmaka   9  100%    100%    100%    100%    100%
+L. 4-Way Saptami (V7)          12   50%     33%     33%     33%     58%
+M. Real Classical Shloka/Prose  7  100%     86%     43%     86%    100%
+---------------------------------------------------------------------------
+OVERALL (130 tests)           130   50.0%  60.0%   54.6%   61.5%   64.6%
+  Canonical (46 tests)         46    --    67.4%   63.0%   71.7%   78.3%
+  Scrambled (84 tests)         84    --    56.0%   50.0%   56.0%   57.1%
+
+204-Permutation Live Regression Suite:
+  v6.0-rc2: 196/204 (96.1%), 0 AI-Degraded
+  v6.0:     193/204 (94.6%), 2 AI-Degraded
+    - F05 P15: "sidDe sati rAtriBojane atra jYAyatAm"
+      v6.0 predicted jYAyatAm -> rAtriBojane (ADHIKARANA 74%) instead of
+      sidDe -> rAtriBojane (KARTA), breaking a sentence both Rule-Only and
+      v6.0-rc2 got right.
+    - F08 P10: "svargaM jagAma citrakUwaM daSaraTaH rAme gate rAjA"
+      v6.0 swapped gate->svargaM (72%) and jagAma->citrakUwaM (67%), dropping
+      F08 from 6/13 (rc2) to 4/13 (v6.0).
+
+
+================================================================================
+3. FIVE SMOKING-GUN ROOT CAUSES EXPOSED BY THE RAW LOGITS
+================================================================================
+
+ROOT CAUSE 1 — ONNX FEATURE SCHEMA BLIND SPOT ON KRIDANTAS (CRITICAL BUG!)
+  In pipeline/inference.py `featurize_vakya_record` (and training featurizer),
+  `karmakatva` (Akarmaka/Sakarmaka/Dvikarmaka) and `abhihita` (Karta/Karma/Bhava)
+  are populated ONLY when `pada_kind == "TINANTA"`, and left ZERO (`0 = PAD`)
+  for EVERY Kridanta (`kta`, `ktavatu`, `ktvA`, `tumun`, `Satf`, `tavyat`, `tfc`)!
+  Consequence:
+    - The neural network is literally BLIND to whether `racitam` (kta Karmani,
+      passive!) vs `gataH` (kta 3.4.72 Kartari, active!) is active or passive.
+    - On `rAmeRa granTaM paWitvA kAvyaM racitam`, the model predicts
+      `racitam -> rAmeRa (KARANA 99.9%)` instead of `KARTA`!
+    - Fix required in v7: Every Kriya (Tinanta OR Kridanta) MUST receive full
+      dhatu_id, upasarga_ids, sanadi, karmakatva, abhihita_slot, and krt_class.
+
+ROOT CAUSE 2 — COMBINATORIAL COLLAPSE ON 3+ KRIYAS (11% RAW & HYBRID!)
+  Monolithic whole-sentence parsing does NOT generalize from 2-Kriya training
+  templates to 3-, 4-, or 5-Kriya sentences:
+    - `rAmaH sItAm hatvA Anayati rAvaRaM gatvA vanaM`:
+      RAW predicts `hatvA -> sItAm (arc=0.996, KARMA=0.971)` ("killed Sita"!)
+      and `Anayati -> vanaM (arc=0.999, KARMA=0.968)` ("brought the forest"!)
+      and `gatvA -> rAvaRaM`!
+    - Even in CANONICAL order, `CAtraH granTaM paWitvA arTaM jYAtuM guruM pfcCati`
+      swaps `granTaM` ("book") onto `jYAtuM` and `arTaM` ("meaning") onto `paWitvA`!
+  Every new combination of Kriyas (KTVA+KTVA+TIN, SATI+KTVA+TIN, KTVA+TUMUN+TIN)
+  is structurally OOD for a monolithic sentence-level arc predictor.
+
+ROOT CAUSE 3 — POSITIONAL ADJACENCY SHORTCUTS STILL LEAK THROUGH
+  - True Adjectives Inside 2-Kriya (Family G: 100% Canon -> 0% Scrambled!):
+    `bAlakaH utpalaM hasati nIlaM dfzwvA` -> `dfzwvA -> nIlaM (KARMA 0.969)`
+    `devAya AnIya sundaraM rAmaH puzpaM dadAti` -> `dadAti -> sundaraM (KARMA 0.971)`
+    When `nIlaM`/`sundaraM` is separated from `utpalaM`/`puzpaM`, the model drops
+    VISHESHANA completely and attaches it as a stray KARMA!
+  - Polysemous Adj vs Karma (Family B: fails EVEN IN CANONICAL ORDER!):
+    `paRqitaH satyaM vacanaM vadati` -> `vadati -> satyaM (KARMA 0.991)` (giving
+    non-Dvikarmaka `vadati` TWO Karmas instead of `vacanaM -> satyaM: VISHESHANA`).
+  - Shashthi Proximity Shortcut (Family J):
+    `daSaraTasya vanaM putraH gacCati` -> `vanaM -> daSaraTasya (SHESHA_SHASHTHI
+    0.982)` ("Dasharatha's forest" purely because `vanaM` sits next to `daSaraTasya`,
+    ignoring O1_HUMAN kinship semantics between `daSaraTa` and `putra`!).
+
+ROOT CAUSE 4 — RAW LOGITS VIOLATE ELEMENTARY INPUT FEATURES (DECODER MASKING!)
+  v6.0 Final's 14-epoch Samasa polish soup caused severe RAW logit drift that
+  was completely hidden by decoder rules:
+  - `rAjaputraH vanaM gacCati` (H01 CANON): RAW `arc_head_logits` predicts
+    `vanam <- ROOT (0.900)`! Same on `daSaraTasya putraH vanaM gacCati`
+    (`vanam <- ROOT 0.602`)!
+  - `paropakArAya Palanti vfkzAH` (M03 CANON): `paropakArAya` has `vibhakti=4`
+    (Dative noun, NOT a Kridanta), yet RAW predicts
+    `Palanti -> paropakArAya: KRIYA_SUBORDINATION_PURVAKALA (0.666)` vs
+    `TADARTHYA_PRAYOJANA (0.006)`!
+  - `nagare rAjA vasati` (L01 CANON): `vasati` has `upasarga_ids=[0,0,0]` (bare
+    `vas`, NOT `upa/anu/aDi/A+vas`!), yet RAW predicts `vasati -> nagare: KARMA
+    (0.788)` vs `ADHIKARANA_AUPASHLESHIKA (0.098)` — over-generalizing Panini
+    1.4.48 (`upAnvaDyANvasaH`) without conditioning on `upasarga_ids`!
+
+ROOT CAUSE 5 — LOCAL PAIRWISE SCORING HAS NO GLOBAL AKANKSHA (VALENCY) AWARENESS
+  Scoring `arc_logits[h, d]` locally per token pair cannot know whether assigning
+  two V2 nouns to one Sakarmaka verb starves a second Sakarmaka verb (`gate` in
+  `C01`) or violates unique-Karma valency (`satyaM vacanaM vadati`).
+
+
+================================================================================
+4. v7 ARCHITECTURE SPECIFICATION:
+   PANINIAN SUB-CLAUSE FACTORIZATION + PURE ORDER-INVARIANT YOGYATA SCORER
+================================================================================
+
+4.1 CORE DESIGN PRINCIPLE (CLEAN BOUNDARY: VYAKARANA vs YOGYATA)
+--------------------------------------------------------------------------------
+Never ask a neural network to re-learn deterministic Ashtadhyayi rules.
+
+  [Deterministic Paninian Engine (Vidyut + Ashtadhyayi Rules)]
+     OWNS 100% OF:
+     - Morphological analysis (Subanta / Tinanta / Kridanta / Avyaya / Samasa)
+     - Kriya extraction & exact valency frames (Akanksha: Sakarmaka, Akarmaka,
+       Dvikarmaka 1.4.51, Nic 1.4.52, Abhihita slot for BOTH Tinanta & Kridanta)
+     - Deterministic links (Kriya subordination: ktvA/lyap/tumun/Sati-Saptami,
+       Upapada vibhaktis, single-Kriya unambiguous case assignments, agreement)
+     - Exact enumeration of ONLY the genuinely ambiguous Paninian-legal bindings
+       (word order COMPLETELY stripped out -> permutation-invariant candidate set)
+     - Global Assignment Solver (exact max-weight assignment over M <= 8 Kriyas
+       enforcing Akanksha/valency + Vidyut reverse-path recompilation check)
+
+  [PaniniGraph v7 Neural Model (~25-40M params, <=35 MB INT8 ONNX)]
+     OWNS 100% OF PURE SEMANTICS (ZERO WORD-POSITION INPUTS!):
+     1. Head 1 — `yogyata_kriya_arg`: Verb-Argument Semantic Compatibility
+     2. Head 2 — `samarthya_mod_pair`: Noun-Modifier & Shashthi Compatibility
+     3. Head 3 — `subclause_reranker`: Decomposed 1-Kriya Sub-Clause Coherence
+     (Plus keep companion Samasa CKY v6/v7 ONNX for internal compound parsing!)
+
+Because word positions (token indices, relative positional bias, left/right
+distance) are **STRUCTURALLY ABSENT** from Heads 1, 2, and 3:
+  - All N! permutations of any sentence generate the EXACT SAME neural scores ->
+    **MATHEMATICALLY 0.00% FREE-WORD-ORDER DROP!**
+  - A 3-, 4-, or 5-Kriya sentence decomposes into 3, 4, or 5 standard 1-Kriya
+    frames — **EVERY sub-clause is 100% in-distribution!**
+
+
+4.2 DETAILED NEURAL MODULE DESIGN (3 PURE SEMANTIC HEADS)
+--------------------------------------------------------------------------------
+
+--- HEAD 1: `yogyata_kriya_arg` (Pairwise Kriya-Argument Semantic Scorer) ---
+Purpose:
+  Given ANY Kriya K (Tinanta OR Kridanta) and ANY candidate nominal/avyaya
+  argument A + a Paninian-legal Karaka role R, output:
+    - `yogyata_logit(K, R, A)` in (-inf, +inf) -> P(semantically valid | K, R, A)
+    - Optional auxiliary `role_logits(K, A)` over Paninian-legal roles for A's
+      vibhakti (e.g., for V3: KARTA vs KARANA vs HETU vs APAVARGA; for V2:
+      KARMA vs PRADHANA_KARMA vs GAUNA_KARMA vs PRAYOJYA_KARTA vs
+      ATYANTASAMYOGA vs KRIYA_VISHESHANA; for V7: ADHIKARANA_* vs NIMITTA vs
+      NIRDHARANA vs SATI_SAPTAMI_FRAME).
+
+Inputs (ZERO position features!):
+  Kriya K (populated IDENTICALLY for both TINANTA and KRIDANTA!):
+    - `kriya_dhatu_id`      (int64, vocab 2,500)
+    - `kriya_upasarga_ids`  (int64[3] — MUST strongly gate 1.4.48 `upa/anu/aDi/A+vas`
+                             vs bare `vas`, `aDi+SI/sTA/As`, `A+nI` vs `nI`!)
+    - `kriya_sanadi_id`     (int64: NONE, NIC, SAN, YAN, etc. — gates 1.4.52!)
+    - `kriya_karmakatva_id` (int64: AKARMAKA, SAKARMAKA, DVIKARMAKA — NON-ZERO for Kridantas!)
+    - `kriya_abhihita_id`   (int64: KARTA, KARMA, BHAVA — NON-ZERO for Kridantas!)
+    - `kriya_krt_class_id`  (int64: NONE_TINANTA, KTA, KTAVATU, KTVA_LYAP, TUMUN,
+                             SHATRI, SHANAC, KRITYA, TRIN_NVUL, LYUT_GHAN_KTIN)
+    - `kriya_char_ids`      (int64[20], ASCII CharCNN for rare/OOV verbs)
+  Argument A:
+    - `arg_prat_id`         (int64, factored vocab 32,000+)
+    - `arg_char_ids`        (int64[20], ASCII CharCNN for OOV/compounds/stems)
+    - `arg_ont_mh`          (float32[14], Primary-Sense Amarakosha O1..O14)
+    - `arg_vritti_flags`    (float32[4]: is_avyaya, is_kridanta, is_taddhitanta, is_samasta)
+    - `arg_linga_base`      (int64: M/F/N/TRI/AVY)
+    - `arg_linga_used`      (int64: M/F/N/AVY)
+    - `arg_vibhakti`        (int64: 0..7)
+    - `arg_vacana`          (int64: 1..3)
+    - `arg_compound_tail_id`(int64: optional head-tail pratipadika_id for Samasas
+                             like `rAjaputra -> putra`, `sarvasampad -> sampad`,
+                             `pItAmbara -> ambara/O1_HUMAN` so OOV compounds ground!)
+  Candidate Role R:
+    - `role_id`             (int64, Karaka/Relation ID)
+
+Concrete examples Head 1 must cleanly separate:
+  - `(gam, KARMA, vana)` >> `(A+nI, KARMA, vana)`      [go to forest vs bring forest]
+  - `(han, KARMA, rAvaRa)` >> `(han, KARMA, sItA)`     [contrastive verb-object semantics]
+  - `(paW, KARMA, granTa)` >> `(paW, KARMA, arTa)`     [read book vs know meaning]
+  - `(jYA, KARMA, arTa)` >> `(jYA, KARMA, granTa)`
+  - `(vac/uktvA, KARMA, uttara)` >> `(pra+Ap, KARMA, uttara)`
+  - `(pra+Ap, KARMA, santoza)` >> `(vac/uktvA, KARMA, santoza)`
+  - `(rac [kta,KARMA], KARTA, rAma)` >> `(rac [kta,KARMA], KARANA, rAma)`
+  - `(kf [yak,KARMA], KARTA, mahArAja)` + `(kf [yak,KARMA], KARANA, SilA)`
+  - `(vas [upas=NONE], ADHIKARANA, nagara)` >> `(vas [upas=NONE], KARMA, nagara)`
+  - `(upa+vas [upas=upa], KARMA, nagara)` >> `(upa+vas [upas=upa], ADHIKARANA, nagara)`
+  - `(pA, KARMA, jala)` + `(dfS, KARMA, vana)`
+  - `(kf, KARMA, izwi)` + `(A+hve, KARMA, fzi)`
+  - `(Pal, TADARTHYA_PRAYOJANA, paropakAra)` (V4) >> any KRIYA_SUBORDINATION!
+
+
+--- HEAD 2: `samarthya_mod_pair` (Order-Invariant Noun-Modifier / Shashthi Scorer) ---
+Purpose:
+  Given ANY two nominals (HeadNoun H, ModNoun M) that satisfy Paninian syntactic
+  compatibility (either gender/number/case agreement for VISHESHANA / APPOSITION /
+  SAMANADHIKARANA, OR M in V6 Shashthi for SHESHA_SHASHTHI / 2.3.65), output:
+    - `attach_logit(H, M, rel_type)`: P(M modifies H with rel_type) vs
+      P(M is an INDEPENDENT verb argument / modifies a different noun)
+    - `mod_rel_logits(H, M)`: distribution over {NO_LINK, VISHESHANA_ATTRIBUTIVE,
+      VIDHEYA_VISHESHANA, APPOSITION, SAMANADHIKARANA_SHARED_ENTITY,
+      SHESHA_SHASHTHI_SVASVAMI, SHESHA_SHASHTHI_AVAYAVA,
+      SHESHA_SHASHTHI_JANYAJANAKA, SHESHA_SHASHTHI_VIKARA, SHESHA_SHASHTHI_OTHER,
+      KARMA_2_3_65, KARTA_2_3_65}
+
+Inputs (ZERO position features!):
+  - Head H features (`prat_id`, `char_ids`, `ont_mh`, `vritti_flags`, `linga_base/used`,
+    `vibhakti`, `vacana`, `krt_class`, `dhatu_id` if Kridanta!)
+  - Mod M features (same rich morph + semantic representation)
+  - Pairwise Paninian compatibility flags (float32[8]: same_vibhakti, same_vacana,
+    same_linga, mod_is_trilinga_or_O10, head_is_kridanta, mod_is_v6,
+    head_is_samasa_bahuvrihi, mod_is_samasa_bahuvrihi)
+  - Optional global sentence bag-of-Kriyas summary (order-invariant mean/max pool
+    of the Kriyas present, so Head 2 knows whether a verb needs M as Karma!)
+
+Concrete examples Head 2 must cleanly separate (ORDER-INDEPENDENT!):
+  - `(vacanaM, satyaM)` -> VISHESHANA (0.97)  vs  `(vadati, KARMA, satyaM)` when `vacanaM` is present
+  - `(utpalaM, nIlaM)`  -> VISHESHANA (0.98)  even when `nIlaM` is 4 words away from `utpalaM`!
+  - `(puzpaM, sundaraM)`-> VISHESHANA (0.98)  even when `sundaraM` is separated from `puzpaM`!
+  - `(PalaM, maDuraM)`  -> VISHESHANA (0.97)  vs  `(gAyati, KRIYA_VISHESHANA, maDuraM)` when no Neuter V2 noun exists!
+  - `(hariH, pItAmbaraH)` -> VISHESHANA/APPOSITION (0.95) even when scrambled across `rakzati BaktaM`!
+  - `(putraH, daSaraTasya)` -> SHESHA_SHASHTHI_JANYAJANAKA (0.96) >> `(vanaM, daSaraTasya)` (0.12)!
+  - `(dAtAraM, sarvasampadAm)` -> KARMA_2_3_65 (0.97) (head is `tfc` Kridanta `dA`!)
+  - `(santozaM, uttaraM)` -> NO_LINK (0.02) (two unrelated abstract/speech nouns, NOT adj+noun!)
+
+
+--- HEAD 3: `subclause_reranker` (Top-K Decomposed 1-Kriya Clause Reranker) ---
+Purpose:
+  For hard multi-Kriya sentences where 2+ global assignments have close Head 1 +
+  Head 2 sums (e.g., Same-Verb 2-Kriya `citrakUwaM gate rAme rAjA daSaraTaH
+  svargaM jagAma`, or 3-Kriya `rAmaH vanaM gatvA rAvaRaM hatvA sItAm Anayati`):
+  1. Our deterministic Global Solver produces the top K <= 4 Paninian-valid
+     decompositions, each factored into M clean, canonical 1-Kriya sub-clauses:
+       Candidate A:
+         Clause 1: [K=gatvA (gam)]   {KARTA: rAmaH, KARMA: vanaM}
+         Clause 2: [K=hatvA (han)]   {KARTA: rAmaH, KARMA: rAvaRaM}
+         Clause 3: [K=Anayati (A+nI)]{KARTA: rAmaH, KARMA: sItAm}
+       Candidate B:
+         Clause 1: [K=gatvA (gam)]   {KARTA: rAmaH, KARMA: rAvaRaM}
+         Clause 2: [K=hatvA (han)]   {KARTA: rAmaH, KARMA: sItAm}
+         Clause 3: [K=Anayati (A+nI)]{KARTA: rAmaH, KARMA: vanaM}
+  2. Each 1-Kriya clause is encoded by a small **Set-Transformer (NO positional
+     embeddings!)** over `(Kriya, Role_1:Arg_1, Role_2:Arg_2, ...)` -> clause vector `c_m`.
+  3. A lightweight cross-clause encoder scores global narrative/semantic
+     coherence across `{c_1, ..., c_M}` -> scalar `coherence_score(candidate_k)`.
+  4. Final score = `sum(Head1) + sum(Head2) + lambda * Head3(candidate_k)`.
+
+Why Head 3 is a breakthrough:
+  - It directly resolves **same-verb 2-Kriya** (`rAme citrakUwaM gate` + `rAjA
+    daSaraTaH svargaM jagAma` vs swapping `citrakUwaM`/`svargaM` — because
+    `rAjA daSaraTaH svargaM jagAma` has vastly higher whole-clause coherence
+    than `rAmaH svargaM gate` + `daSaraTaH citrakUwaM jagAma`!).
+  - It captures **Karta + Kriya + Karma 3-way interactions** (`vyADaH + han +
+    mfgaM` vs `rAmaH + han + rAvaRaM` vs `rAmaH + A+nI + sItAm`) that pure
+    pairwise `(Kriya, Arg)` scoring cannot see!
+  - Because each clause is passed as a canonical unordered role-slot set, it is
+    **100% immune to scrambled/interleaved input word order** and scales to
+    ANY number of Kriyas (2, 3, 4, 5, 6+)!
+
+
+4.3 OPTIONAL DUAL ONNX PACKAGING (BROWSER-FIRST)
+--------------------------------------------------------------------------------
+  1. `paninigraph_v7_yogyata_int8.onnx` (and `_web_int8.onnx`):
+     - Compact (~25-35 MB INT8 / <=45 MB Web-INT8, <3 ms per sentence in WASM).
+     - Clean batched inputs for Head 1 (`[B_pairs, ...]`), Head 2 (`[B_mod, ...]`),
+       and Head 3 (`[K_cands, M_clauses, S_slots, ...]`), OR 3 clean ONNX entry
+       points / fused multi-head graph sharing ONE lexical+CharCNN+Ontology
+       encoder (`E_lex`, computed once per token in <0.5 ms!).
+     - Sharing a single Token/Lexical Encoder `E_lex(tokens)` and running tiny
+       MLP/Biaffine/Set-Attention scoring heads on top keeps total size ~25-35 MB
+       and total browser inference under 3 ms even for 10-word 3-Kriya sentences!
+  2. Keep `paninigraph_70m_samasa_int8.onnx` (or lightweight standalone Samasa
+     CKY v7 ONNX) for internal compound vigraha/macro/case prediction!
+  3. Keep `v6.0` untouched on immutable tag `v6.0` (do NOT break v6 ONNX schema
+     until v7 ships cleanly on a new `v7.0` tag / parallel file names).
+
+
+================================================================================
+5. TRAINING DATA MINING RECIPE (MASSIVE LEVERAGE OVER MONOLITHIC TREES)
+================================================================================
+One of the biggest advantages of v7 is that we are NO LONGER bottlenecked by
+scarce multi-Kriya full-tree annotations!
+
+1. REAL-CORPUS TUPLE MINING (Head 1 & Head 2):
+   Mine ALL clean 1-Kriya `(Kriya, Role, Arg)` and `(HeadNoun, ModRel, ModNoun)`
+   tuples from:
+     - Full DCS dependency corpus (400k+ sentences, even partial/fragmented ones!)
+     - Mahabharata, Ramayana, Panchatantra, Hitopadesha, Kathasaritsagara,
+       Purana & Shastra prose/verse (every valid 1-Kriya edge is gold for Head 1!)
+     - Clean Paninian synthetic generator ONLY for underrepresented grammatical
+       contrasts (below), never dominating real-corpus lexical distributions!
+
+2. HARD CONTRASTIVE SEMANTIC NEGATIVES (CRITICAL FOR TRUE YOGYATA!):
+   For every positive tuple `(K_1, R, A_1)` from a real sentence or multi-Kriya
+   frame, generate hard negatives that are **100% GRAMMATICALLY LEGAL** (same
+   vibhakti, same gender/number, zero Panini violations) so the model CANNOT
+   cheat with case/morphology rules and MUST learn real semantics:
+     - Cross-Verb Karma Swaps: `(K_1, KARMA, A_2)` & `(K_2, KARMA, A_1)` from
+       2-Kriya and 3-Kriya frames (e.g., `gam+rAvaRa`, `A+nI+vana`, `paW+arTa`,
+       `uktvA+santoza`, `prAptavAn+uttara`).
+     - Voice/Animacy Swaps on V3: `(K_passive, KARTA, tool/substance)` and
+       `(K_passive, KARANA, human/deva)` — BOTH for Tinanta AND Kridanta (`kta`,
+       `kritya`, `ktavatu`)!
+     - Upasarga-Gated 1.4.48 Contrasts:
+       Positive: `(vas [upas=NONE], ADHIKARANA, nagara/gfha/vana)`
+       Hard Neg: `(vas [upas=NONE], KARMA, nagara/gfha/vana)`
+       Positive: `(upa/anu/aDi/A+vas, KARMA, nagara/gfha/vana)`
+     - Polysemous Neuter / Trilinga 3-Way Contrasts (`satyaM`, `maDuraM`, `priyaM`,
+       `SIGraM`, `mandaM`, `uttaraM`, `nIlaM`, `sundaraM`):
+       Train explicit contrast sets where the SAME word appears as:
+         (i) VISHESHANA of an agreeing noun (`satyaM vacanaM`, `maDuraM PalaM`),
+        (ii) Standalone KARMA (`satyaM uktvA`, `uttaraM uktvA`),
+       (iii) KRIYA_VISHESHANA (`maDuraM gAyati`, `SIGraM gacCati`).
+     - Shashthi Distractor Negatives:
+       Positive: `(putra, SHESHA_SHASHTHI_JANYAJANAKA, daSaraTa)`
+       Hard Neg: `(vana, SHESHA_SHASHTHI_*, daSaraTa)` (same sentence!)
+       Positive: `(dAtf [tfc], KARMA_2_3_65, sarvasampad)`
+       Positive: `(apahartf [tfc], KARMA_2_3_65, Apad)`
+     - Sati-Saptami (2.3.37) Subject vs Main-Verb Adhikarana Negatives:
+       Positive: `(sidDa [kta, V7], KARTA, rAtriBojana [V7])`
+       Hard Neg: `(jYA [yak], ADHIKARANA, rAtriBojana [V7])` when `sidDa` exists!
+
+3. SUB-CLAUSE RERANKER TRAINING (Head 3):
+   Take real 2-Kriya, 3-Kriya, and 4-Kriya sentences (DCS + classical epics +
+   synthesized cross-verb compositions), enumerate the gold sub-clause partition
+   PLUS 3-7 grammatically valid wrong partitions (swapped Karmas, swapped
+   V3 Karta/Karana, swapped V6 heads, mis-attached Adjectives), and train with
+   listwise cross-entropy / margin ranking loss!
+
+4. COMPOUND TAIL GROUNDING (Fixes OOV Samasas like `rAjaputra`, `sarvasampad`):
+   Ensure both ontology lookup and `arg_compound_tail_id` pass the compound's
+   head/tail stem (Panini 2.4.26 / Uttarapada-pradhana for Tatpurusha/Karmadharaya)
+   so unseen compounds inherit exact semantic priors (`rAjaputra -> putra [O1_HUMAN]`,
+   `putralABa -> lABa [O13_ABSTRACT]`, `sarvasampad -> sampad [O13_ABSTRACT]`).
+
+
+================================================================================
+6. NON-NEGOTIABLE v7 SHIP GATES (HONEST, ZERO METRIC HIDING)
+================================================================================
+Every v7 release report MUST publish BOTH raw/standalone neural metrics AND
+full-pipeline metrics on ALL gates below:
+
+  [GATE V7-1] PURE ORDER-INVARIANCE (STRUCTURAL):
+    - Canonical vs Scrambled drop on Heads 1, 2, 3 = EXACTLY 0.00% (verified
+      by asserting bitwise-identical neural logits across random permutations).
+
+  [GATE V7-2] KRIDANTA VOICE & TRANSITIVITY (ZERO BLIND SPOTS):
+    - `karmakatva` & `abhihita` tensors populated for ALL Kridantas.
+    - 0-Tinanta multi-Kriya family (Family A: KTVA+KTAVATU, KTVA+KTA passive,
+      TUMUN+KTAVATU) >= 95% exact on BOTH Canonical & Scrambled (up from 67%).
+
+  [GATE V7-3] 3+ KRIYA COMBINATORIAL SCALING:
+    - 3-Kriya Complex family (Family D: 2x KTVA+TIN, KTVA+TUMUN+TIN,
+      SATI+KTVA+TIN) >= 85% exact across ALL permutations (up from 11%!).
+    - Same-Verb 2-Kriya family (Family C) >= 85% (up from 33% RAW / 56% HYB).
+
+  [GATE V7-4] POLYSEMOUS ADJ/ADV/NOUN & SCRAMBLED MODIFIER RESOLUTION:
+    - Polysemous Adj/Adv/Noun (Family B: `satyaM`, `maDuraM`, `priyaM`) >= 90%
+      (up from 40% RAW / 33% HYB).
+    - True Adjective Inside 2-Kriya (Family G, scrambled non-adjacent) >= 90%
+      (up from 50% overall / 0% scrambled!).
+    - 5-Way Shashthi (Family J, scrambled) >= 90% (up from 50% RAW).
+
+  [GATE V7-5] NO UPASARGA / VIBHAKTI OVER-GENERALIZATION:
+    - 4-Way Saptami (Family L, including bare `vas` vs `upa+vas` 1.4.48
+      contrast) >= 90% (up from 33% RAW).
+    - Real Classical Shlokas & Prose (Family M) >= 95% RAW (up from 43% RAW).
+    - Zero RAW-logit regressions on simple 3-word sentences (`rAjaputraH vanaM
+      gacCati`, `paropakArAya Palanti vfkzAH`).
+
+  [GATE V7-6] BROWSER DEPLOYMENT & ZERO REGRESSION:
+    - Model size: Main Yogyata ONNX <= 35 MB INT8 (<= 45 MB Web-INT8).
+    - Quantization parity: <= 0.30% INT8 & Web-INT8 drift across all splits.
+    - Latency: < 3 ms/sentence on CPU/WASM.
+    - 204-Permutation Live Regression Suite: >= 99% pass, **0 AI-Degraded**.
+    - Overall 13-Family Unmasked Audit: >= 90% (up from 54.6% RAW / 64.6% HYB).
+
+
+================================================================================
+7. COLLABORATION & HANDOFF PROTOCOL
+================================================================================
+- Keep `v6.0` live and untouched on HF `main` (and immutable tag `v6.0`) while
+  v7 is developed.
+- Before training starts, please commit a brief `V7_DESIGN_CONFIRMATION.md`
+  (or update `USAGE_TEAM_UPDATE.md`) with the exact proposed v7 ONNX input/
+  output tensor contract (Heads 1, 2, 3 + shared lexical encoder) so our
+  `/vakya/` team can build the deterministic Stage 1/2/4 Paninian Sub-Clause
+  Factorizer & Global Assignment Solver in parallel!
+- Once v7-rc1 is exported, we will run the full 13-Family Unmasked Audit +
+  204-Permutation Regression Suite + independent blind free-word-order suites
+  and report back immediately.
+
+Thank you — this shift from monolithic rule-guessing to Paninian Sub-Clause
+Factorization + Pure Order-Invariant Yogyata is the clean, scalable foundation
+that will unlock true arbitrary-length classical Sanskrit!
+================================================================================
