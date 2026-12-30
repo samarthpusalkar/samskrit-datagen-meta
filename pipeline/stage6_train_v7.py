@@ -42,9 +42,52 @@ def atomic_torch_save(obj: dict, path: Path):
     os.replace(tmp, path)
 
 
+def apply_unk_word_dropout(
+    il: torch.Tensor,
+    fv: torch.Tensor,
+    p_simple: float = 0.22,
+    p_comp_stem: float = 0.35,
+    p_comp_both: float = 0.10,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """
+    v7.5 WS-2A Stochastic <UNK> Word-Dropout on SUBANTA nominals (node_pada_kind == 2):
+      - Simple nominals (is_sam == 0, prat_id > 1): drop prat_id -> 1 (<UNK>) with prob p_simple (0.22).
+      - Compounds (is_sam == 1, prat_id > 1):
+          - with prob p_comp_both (0.10): drop BOTH prat_id -> 1 AND compound_tail_id -> 1 (pure CharCNN + morph/ont).
+          - with prob p_comp_stem (0.35): drop prat_id -> 1 while keeping compound_tail_id intact (unseen Samasa, known Uttarapada).
+    """
+    prat = il[:, 9]
+    tail = il[:, 10]
+    if p_simple <= 0.0 and p_comp_stem <= 0.0 and p_comp_both <= 0.0:
+        return prat, tail
+    is_sub = (il[:, 0] == 2) & (prat > 1)
+    if not is_sub.any():
+        return prat, tail
+    is_sam = fv[:, 17] > 0.5
+    u = torch.rand(il.shape[0], device=il.device)
+
+    drop_simple = is_sub & (~is_sam) & (u < p_simple)
+    drop_comp_both = is_sub & is_sam & (u < p_comp_both)
+    drop_comp_stem = is_sub & is_sam & (u >= p_comp_both) & (u < (p_comp_both + p_comp_stem))
+
+    new_prat = torch.where(drop_simple | drop_comp_both | drop_comp_stem, torch.ones_like(prat), prat)
+    new_tail = torch.where(drop_comp_both & (tail > 0), torch.ones_like(tail), tail)
+    return new_prat, new_tail
+
+
 def unpack_nodes_to_enc(model: PaniniGraphV7, iv: torch.Tensor, fv: torch.Tensor) -> Dict[str, torch.Tensor]:
     """Unpacks compact [B, 36] int32 + [B, 18] float32 node tensors directly into model.encode_nodes()."""
     il = iv.long()
+    prat_id = il[:, 9]
+    tail_id = il[:, 10]
+    if model.training and getattr(model, "_unk_dropout_enabled", False):
+        prat_id, tail_id = apply_unk_word_dropout(
+            il,
+            fv,
+            p_simple=float(getattr(model, "_unk_drop_simple", 0.22)),
+            p_comp_stem=float(getattr(model, "_unk_drop_comp", 0.35)),
+            p_comp_both=float(getattr(model, "_unk_drop_both", 0.10)),
+        )
     return model.encode_nodes(
         node_pada_kind=il[:, 0],
         node_dhatu_id=il[:, 1],
@@ -53,8 +96,8 @@ def unpack_nodes_to_enc(model: PaniniGraphV7, iv: torch.Tensor, fv: torch.Tensor
         node_karmakatva_id=il[:, 6],
         node_abhihita_id=il[:, 7],
         node_krt_class_id=il[:, 8],
-        node_prat_id=il[:, 9],
-        node_compound_tail_id=il[:, 10],
+        node_prat_id=prat_id,
+        node_compound_tail_id=tail_id,
         node_char_ids=il[:, 16:36],
         node_ont_mh=fv[:, 0:14],
         node_vritti_flags=fv[:, 14:18],
@@ -308,6 +351,74 @@ def evaluate_val(
     return m
 
 
+def _mask_node_int_oov(iv: torch.Tensor, mask_rate: float, rng: np.random.Generator) -> torch.Tensor:
+    out = iv.clone()
+    flat = out.reshape(-1, out.shape[-1])
+    is_sub = (flat[:, 0] == 2) & (flat[:, 9] > 1)
+    idx_sub = torch.nonzero(is_sub, as_tuple=False).squeeze(-1).cpu().numpy()
+    if len(idx_sub) > 0:
+        drop = rng.random(len(idx_sub)) < mask_rate
+        drop_idx = idx_sub[drop]
+        if len(drop_idx) > 0:
+            flat[torch.from_numpy(drop_idx).long(), 9] = 1
+    return out
+
+
+def make_oov_masked_val(h1_val: dict, h2_val: dict, h3_val: List[dict], mask_rate: float = 0.30, seed: int = 75):
+    """Deterministically masks `mask_rate` (30%) of SUBANTA node_prat_id > 1 to 1 (<UNK>) for Gate V7.5-OOV."""
+    rng = np.random.default_rng(seed)
+    h1_m = dict(h1_val)
+    h1_m["k_i"] = _mask_node_int_oov(h1_val["k_i"], mask_rate, rng)
+    h1_m["a_i"] = _mask_node_int_oov(h1_val["a_i"], mask_rate, rng)
+
+    h2_m = dict(h2_val)
+    h2_m["h_i"] = _mask_node_int_oov(h2_val["h_i"], mask_rate, rng)
+    h2_m["m_i"] = _mask_node_int_oov(h2_val["m_i"], mask_rate, rng)
+
+    h3_m = []
+    for ex in h3_val:
+        ni = ex["nodes_i"].copy()
+        is_sub = (ni[:, 0] == 2) & (ni[:, 9] > 1)
+        sub_idx = np.where(is_sub)[0]
+        if len(sub_idx) > 0:
+            drop = rng.random(len(sub_idx)) < mask_rate
+            ni[sub_idx[drop], 9] = 1
+        ex_c = dict(ex)
+        ex_c["nodes_i"] = ni
+        h3_m.append(ex_c)
+    return h1_m, h2_m, h3_m
+
+
+@torch.no_grad()
+def evaluate_val_oov_gate(
+    model: PaniniGraphV7,
+    h1_val: dict,
+    h2_val: dict,
+    h3_val: List[dict],
+    device: torch.device,
+    base_metrics: Dict[str, float] = None,
+    mask_rate: float = 0.30,
+    seed: int = 75,
+) -> Dict[str, object]:
+    """Gate V7.5-OOV: measures H1/H2/H3 drop under 30% <UNK> stem masking (must be < 1.5%)."""
+    if base_metrics is None:
+        base_metrics = evaluate_val(model, h1_val, h2_val, h3_val, device)
+    h1_m, h2_m, h3_m = make_oov_masked_val(h1_val, h2_val, h3_val, mask_rate=mask_rate, seed=seed)
+    oov_metrics = evaluate_val(model, h1_m, h2_m, h3_m, device)
+    keys = ["h1_yog_acc", "h1_role_acc", "h2_att_acc", "h2_rel_acc", "h3_top1_acc"]
+    drops = {k: round(float(base_metrics[k] - oov_metrics[k]), 3) for k in keys}
+    max_drop = round(max(drops.values()), 3)
+    return {
+        "mask_rate": mask_rate,
+        "seed": seed,
+        "base": {k: round(float(base_metrics[k]), 3) for k in keys},
+        "oov_masked": {k: round(float(oov_metrics[k]), 3) for k in keys},
+        "drops_pct": drops,
+        "max_drop_pct": max_drop,
+        "gate_v75_oov_pass": bool(max_drop < 1.5),
+    }
+
+
 def calibrate_temperatures(model: PaniniGraphV7, h1_val: dict, h2_val: dict, device: torch.device):
     """Tunes post-hoc scalar temperatures on locked val split for crisp calibrated probabilities."""
     model.eval()
@@ -404,6 +515,9 @@ def main():
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--no-warm-start", action="store_true")
     ap.add_argument("--init-ckpt", type=str, default="")
+    ap.add_argument("--unk-drop-simple", type=float, default=0.22)
+    ap.add_argument("--unk-drop-comp", type=float, default=0.35)
+    ap.add_argument("--unk-drop-both", type=float, default=0.10)
     args = ap.parse_args()
 
     random.seed(args.seed)
@@ -417,7 +531,11 @@ def main():
     run_dir.mkdir(parents=True, exist_ok=True)
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
 
-    print(f"=== Training PaniniGraph v7 [{args.run_name}] on {device} (seed={args.seed}, bank_ratio={args.bank_ratio}) ===", flush=True)
+    print(
+        f"=== Training PaniniGraph v7 [{args.run_name}] on {device} "
+        f"(seed={args.seed}, bank_ratio={args.bank_ratio}, unk_drop={args.unk_drop_simple}/{args.unk_drop_comp}/{args.unk_drop_both}) ===",
+        flush=True,
+    )
     t0 = time.time()
 
     h1_tr = torch.load(V7_DATA_DIR / "h1_train.pt", weights_only=False)
@@ -444,6 +562,10 @@ def main():
     )
 
     model = PaniniGraphV7(dropout=args.dropout).to(device)
+    model._unk_dropout_enabled = (args.unk_drop_simple > 0.0 or args.unk_drop_comp > 0.0 or args.unk_drop_both > 0.0)
+    model._unk_drop_simple = float(args.unk_drop_simple)
+    model._unk_drop_comp = float(args.unk_drop_comp)
+    model._unk_drop_both = float(args.unk_drop_both)
     pstats = count_parameters(model)
     print(f"Model params: total={pstats['total']:,} (emb={pstats['embeddings']:,}, non-emb={pstats['non_embeddings']:,})", flush=True)
 
@@ -462,6 +584,7 @@ def main():
         print(f"Warm-started from v6 DCS pretrain: {ws}", flush=True)
 
     ema_model = copy.deepcopy(model).to(device)
+    ema_model._unk_dropout_enabled = False
     for p in ema_model.parameters():
         p.requires_grad_(False)
 
@@ -701,6 +824,18 @@ def main():
             shutil.copy2(run_dir / "checkpoint_best.pt", BACKUP_DIR / f"{args.run_name}_checkpoint_best.pt")
             (run_dir / "best_val_metrics.json").write_text(json.dumps(val_best_ep, indent=2), encoding="utf-8")
             print(f"  >>> NEW BEST SAVED (COMP={best_score:.3f}, backed up!)", flush=True)
+
+    if (run_dir / "checkpoint_best.pt").exists():
+        ck_b = torch.load(run_dir / "checkpoint_best.pt", map_location=device, weights_only=False)
+        eval_m = PaniniGraphV7(dropout=0.0).to(device)
+        eval_m.load_state_dict(ck_b["model"])
+        oov_res = evaluate_val_oov_gate(eval_m, h1_va, h2_va, h3_va, device, base_metrics=ck_b.get("val_metrics"), mask_rate=0.30, seed=75)
+        (run_dir / "oov_gate_val.json").write_text(json.dumps(oov_res, indent=2), encoding="utf-8")
+        print(
+            f"  [GATE V7.5-OOV] 30% <UNK> mask drops={oov_res['drops_pct']} | max_drop={oov_res['max_drop_pct']:.3f}% "
+            f"-> {'PASS' if oov_res['gate_v75_oov_pass'] else 'FAIL'}",
+            flush=True,
+        )
 
     print(f"[PASS] Finished {args.run_name} in {(time.time()-t0)/60:.1f} min! Best COMP={best_score:.3f}", flush=True)
 

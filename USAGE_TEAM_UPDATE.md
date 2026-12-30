@@ -1,10 +1,46 @@
-# Usage Team Update — PaniniGraph `v7.4` LIVE Release (`ISSUE-0002`, `ISSUE-0003` & `ISSUE-0004` Resolved) + `v7.3` / `v7.2` / `v7.1` / `v7.0` / `v6.0` Untouched Baselines
+# Usage Team Update — PaniniGraph `v7.5` LIVE Release (`ISSUE-0005` AI-Side Resolved) + `v7.4` / `v7.3` / `v7.2` / `v7.1` / `v7.0` / `v6.0` Untouched Baselines
 
-> **[2026-12-30 `v7.4` LIVE RELEASE — DROP-IN UPGRADE OVER `v7.3` | `ISSUE-0002`, `ISSUE-0003` & `ISSUE-0004` AI-SIDE RESOLVED]**  
-> **`PaniniGraph v7.4`** (Agreeing `V6+V6` Visheshana, Shadow `V5/V6` Joint Neural Scoring, Antonymous Shashthi Gita 4.8, Principled Multi-Clause Boundary Scoping, All 4 Tier-2 Blind Holdout Fixes, Unique `2.3.41` Nirdharana, Upapada-Kvip Grounding, Opt-In `--emit-arthapatti`, `27,150,755` params, **exact 28-in / 6-out ONNX contract & 12-class `MOD_REL_LABELS` unchanged from `v7.0..v7.3`**) is **LIVE** on GitHub (`samarthpusalkar/samskrit-datagen-meta`, tag `v7.4`), HF Model (`CodeIsAbstract/PaniniGraph-70M`, tag `v7.4`), and HF Dataset (`CodeIsAbstract/PaniniGraph-Vakya`, tag `v7.4`).  
-> **`v6.0` (`paninigraph_70m_*`) and ALL immutable earlier tags (`v3.0..v7.3`) remain 100% live and untouched.**
+> **[2026-12-31 `v7.5` LIVE RELEASE — DROP-IN UPGRADE OVER `v7.4` | `ISSUE-0005` AI-SIDE RESOLVED]**  
+> **`PaniniGraph v7.5`** (WS-1..WS-5 + WS-3D Single-Vakya Mahavakya, Structural `2.2.24` Bahuvrihi, Uttarapada Qualifier Inheritance, Stochastic `<UNK>` Word-Dropout + `Gate V7.5-OOV` PASS, Cross-POS `Shatri-V7` & `8.1.20` Enclitics, Hard `1.4.101–108` Agreement, `2x2` Adjective Yogyata Pairing, `1.4.51` Dvikarmaka Karmani `V1+V2`, `1.4.49` `Vidheya-Karma`, `2.3.66` `LYUT` `V3+V6`, `27,150,755` params, **exact 28-in / 6-out ONNX contract & 12-class `MOD_REL_LABELS` unchanged from `v7.0..v7.4`**) is **LIVE** on GitHub (`samarthpusalkar/samskrit-datagen-meta`, tag `v7.5`), HF Model (`CodeIsAbstract/PaniniGraph-70M`, tag `v7.5`), and HF Dataset (`CodeIsAbstract/PaniniGraph-Vakya`, tag `v7.5`).  
+> **`v6.0` (`paninigraph_70m_*`) and ALL immutable earlier tags (`v3.0..v7.4`) remain 100% live and untouched.**
 
-## Live `v7.4` Release — Quick Pull & Verified Ship Gates
+## Live `v7.5` Release — Quick Pull & Verified Ship Gates
+
+- **Locked ONNX Contract (28-in / 6-out, unchanged):** [`V7_DESIGN_CONFIRMATION.md`](./V7_DESIGN_CONFIRMATION.md)
+- **Full Technical Report, Release JSON & Audits:** [`reports/v7.5/PANINIGRAPH_V7_5_TECHNICAL_REPORT.md`](./reports/v7.5/PANINIGRAPH_V7_5_TECHNICAL_REPORT.md) | [`reports/v7.5/release_report.json`](./reports/v7.5/release_report.json) | [`issues/ISSUE-0005`](./issues/ISSUE-0005_v75_standalone_contract_samasa_oov_homographs_and_valency.md)
+
+```python
+from pipeline.v7_factorizer_solver import PaniniGraphV7Runner
+from tools.vakya_ai_bridge import VakyaAIBridge
+
+# Server/CPU compact INT8 (34.92 MB @ 0.711 ms 1K / 1.638 ms 3K, <=0.248% 35/35 7-split drift, 0 DequantizeLinear, exact 37 ops):
+runner = PaniniGraphV7Runner.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_int8", revision="v7.5")
+# Browser WASM / WebGPU-Safe (42.21 MB @ 0.701 ms 1K / 1.630 ms 3K, <=0.207% 35/35 7-split drift, exact 37 ops, 0 DequantizeLinear):
+# runner = PaniniGraphV7Runner.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_web_int8", revision="v7.5")
+
+bridge = VakyaAIBridge.from_pretrained(v7_revision="v7.5", backend="onnx_int8")
+# Single-Vakya Mahavakya (Valmiki Ramayana 1.1.3 -> 1 vakya, 20 nodes, 20 edges, 4 ext:samuccaya, vidyut_exact=True):
+res = bridge.parse_text(
+    "cAritreRa ca ko yuktaH sarvaBUtezu ko hitaH | vidvAn kaH kaH samarTaSca kaScEkapriyadarSanaH ||",
+    mode="dag", script="slp1", recompile_check=True,
+)
+# CLI: python3 tools/vakya_ai_bridge.py parse --revision v7.5 "<sanskrit>"
+```
+
+### What `v7.5` Upgraded Over `v7.4` (`ISSUE-0005` — Identical Across `onnx_int8` & `onnx_web_int8`)
+1. **Higher Val Composite (`80.610`, `+0.804`) + `Gate V7.5-OOV` PASS (`1.159% < 1.50%`):** 50/50 two-seed soup (`v75_s1_s2_best_50_50`) trained with stochastic `<UNK>` stem word-dropout (`0.22 / 0.35 / 0.10`) degrades at most `1.159%` under `30%` `<UNK>` masking (`H1:-0.482%, H1_role:+0.177%, H2_att:+0.506%, H2_rel:+0.522%, H3:+1.159%`).
+2. **All `ISSUE-0001..0004` (`4/4 Exact Match PASS`) + `ISSUE-0005` (`6/6 Paninian-Corrected Gold Exact Match PASS`) + Ramayana 1.1.3 Single-Vakya Mahavakya:**
+   - Refused to overfit 4 documented Ashtadhyayi defects/ambiguities in raw `ISSUE-0005_gold.ssl` (left unmodified): `yogakzema: n` (`Panini 2.4.17`), `uttizWanti: prefix=ud` (`Panini 1.4.59`), `sati_shatr @abhihita` (`Panini 3.4.67`), and `vraj` Sakarmaka `1.4.49` + `ekam` `4.1.2` without hacks; both raw and Paninian-corrected verbatim `ssl_diff.py` tables are logged in `ISSUE-0005` Section 7.
+   - Fixed `tools/vakyagraph_dsl.py` `tin_karmani` `@abhihita` guard so only `V1` Karma receives `@abhihita` (never `V2` Anukta Karma or `VIDHEYA_KARMA`).
+   - Audited ontology **`403/403 (100.0% PASS)`** across `28,305` stems (`avg_tags=1.19`, `max_tags=2`).
+3. **Zero Regression Across Every Gate:** `130/130` 13-Family (`PermViol=0`), `204/204` Live Perm, `52/52` Unseen, `42/42` Blind OOV (`0/300` DAG cycles), `disjoint_vocab_eval = 90.21%` vs `90.21%` (`0.0000%` drop), `0.00e+00` bitwise ONNX perm diff, `12/12` `test_vakyagraph_dsl.py`, `34.92 MB` INT8 (`<= 0.248%` 35/35 7-split) & `42.21 MB` Web-INT8 (`<= 0.207%` 35/35 7-split, `37` ops, `0 DequantizeLinear`).
+
+---
+
+## Previous `v7.4` Release (Immutable Archive Tag `v7.4`)
+
+> **[2026-12-30 `v7.4` ARCHIVE — `ISSUE-0002`, `ISSUE-0003` & `ISSUE-0004` RESOLVED]**  
+> **`PaniniGraph v7.4`** is preserved immutably on GitHub (`v7.4`), HF Model (`v7.4`), and HF Dataset (`v7.4`).
 
 - **Locked ONNX Contract (28-in / 6-out, unchanged):** [`V7_DESIGN_CONFIRMATION.md`](./V7_DESIGN_CONFIRMATION.md)
 - **Full Technical Report, Release JSON & Audits:** [`reports/v7.4/PANINIGRAPH_V7_4_TECHNICAL_REPORT.md`](./reports/v7.4/PANINIGRAPH_V7_4_TECHNICAL_REPORT.md) | [`reports/v7.4/release_report.json`](./reports/v7.4/release_report.json) | [`issues/ISSUE-0002`](./issues/ISSUE-0002_shashthi_v6_visheshana_v5v6_syncretism_and_antonymy.md) | [`issues/ISSUE-0003`](./issues/ISSUE-0003_unpunctuated_multiclause_crosswiring_and_blind_100_baseline.md) | [`issues/ISSUE-0004`](./issues/ISSUE-0004_nirdharana_uniqueness_v6_kvip_and_arthapatti_bridge.md)

@@ -155,7 +155,9 @@ def is_possessive_taddhita_adj_node(node: dict) -> bool:
 # High-frequency Trilinga / quality / Bahuvrihi adjective stems for compat flag 3
 TRILINGA_ADJ_STEMS = {
     "vara", "pravara", "sattama", "nIla", "sundara", "maDura", "satya", "priya", "uttama", "SrezWa", "varizWa", "pramuKa", "aDama",
-    "agrya", "muKya", "jyezWa", "kanizWa", "nirata", "rata", "yukta", "parAyaRa", "tatpara", "Asakta", "anvita", "upeta", "sampanna", "tapasvin",
+    "agrya", "muKya", "jyezWa", "kanizWa", "nirata", "rata", "yukta", "parAyaRa", "tatpara", "Asakta", "asakta", "sakta",
+    "aBiyukta", "saMyukta", "niyukta", "anvita", "upeta", "sampanna", "tapasvin", "rahita", "hIna", "sahita", "sameta",
+    "samarTa", "Adya", "ekapriyadarSana", "priyadarSana",
     "mahat", "mahAn", "vIra", "SUra", "sADu", "dIrGa", "hrasva", "kfzRa", "Sukla", "rakta", "pIta",
     "harita", "navIna", "purARa", "nUtana", "uttara", "pUrva", "dakziRa", "paScima",
     "sarva", "viSva", "anya", "eka", "dvi", "tri", "catur", "bahu", "alpa",
@@ -163,18 +165,113 @@ TRILINGA_ADJ_STEMS = {
     "pApa", "puRya", "hita", "ahita", "yogyA", "yogya", "kuSala", "nipuRa", "vidvas",
     "paRqita", "mUrKa", "Dfzwa", "SAnta", "krudDa", "prIta", "duHKita", "suKita",
     "kARa", "KaYja", "baDira", "anDa", "pavitra", "pavitratama", "unnatatama",
-    "supta", "alasa", "avidya", "KaYja", "kARa", "baDira", "anDa", "vAgvid", "vedavid", "Darmavid", "tattvavid", "sarvavid", "duzkft", "DarmajYa", "sarvajYa",
+    "supta", "alasa", "avidya", "vAgvid", "vedavid", "Darmavid", "tattvavid", "sarvavid", "duzkft", "DarmajYa", "sarvajYa",
     "pItAmbara", "caturBuja", "nIlakaRWa", "mahAbAhu", "daSAnana", "jitendriya",
     "kftakftya", "prAptakAla", "rAjaputra", "DarmAtman", "mahAtman",
 }
 
-# Known Bahuvrihi / exocentric compound markers
+# Known Bahuvrihi / exocentric compound markers (supplemented by structural 2.2.24 vs 2.4.26 gender-divergence detector!)
 BAHUVRIHI_STEMS = {
     "pItAmbara", "caturBuja", "nIlakaRWa", "mahAbAhu", "daSAnana", "jitendriya",
     "kftakftya", "DarmAtman", "mahAtman", "cakrapARi", "SUlapARi", "vIRApARi",
     "padmanABa", "kamalanayana", "candramuKa", "rAjIvalocana", "saPala", "niHsva",
     "aputra", "sapatnIka", "sabAnDava", "vItaBaya", "gataprARa", "labDakAma",
+    "ekapriyadarSana", "priyadarSana",
 }
+
+# v7.5 WS-1A (Panini 2.2.24 vs 2.4.26): Fixed-gender concrete/abstract Uttarapada tails.
+# When a Samasa with one of these tails appears in a DIFFERENT linga_used than the tail's
+# fixed lexical gender (e.g. viSAlanetraM m.2.1 vs netra N; ekapriyadarSanaH m.1.1 vs darSana N),
+# it is deterministically an exocentric Bahuvrihi (2.2.24)!
+FIXED_GENDER_BAHUVRIHI_TAILS: Dict[str, str] = {
+    # Neuter O4 body parts, O5 artifacts, O9 substances, O13 attributes
+    "netra": "N", "nayana": "N", "locana": "N", "akzi": "N", "akza": "N",
+    "muKa": "N", "Anana": "N", "vadana": "N", "vaktra": "N", "hfdaya": "N",
+    "Siras": "N", "aNga": "N", "SarIra": "N", "gAtra": "N", "udara": "N",
+    "vastra": "N", "ambara": "N", "Danus": "N", "cakra": "N", "Sastra": "N", "astra": "N",
+    "vrata": "N", "yaSas": "N", "bala": "N", "tejas": "N", "manas": "N", "cetas": "N",
+    "vIrya": "N", "rUpa": "N", "darSana": "N", "varcas": "N", "Ayus": "N",
+    "karman": "N", "kftya": "N", "Dana": "N", "indriya": "N", "Baya": "N",
+    "mitra": "N", "Pala": "N", "puzpa": "N", "patra": "N", "kamala": "N", "utpala": "N",
+    # Masculine O4 body parts, O5 weapons, O13 attributes
+    "bAhu": "M", "Buja": "M", "pARi": "M", "hasta": "M", "pAda": "M",
+    "kaRWa": "M", "keSa": "M", "karRa": "M", "danta": "M", "skanDa": "M",
+    "putra": "M", "prARa": "M", "kAma": "M", "kAla": "M", "Atman": "M",
+    "kAya": "M", "deha": "M", "raTa": "M", "ratha": "M", "bARa": "M",
+    "Kaqga": "M", "daRqa": "M", "guRa": "M", "darpa": "M",
+    # Feminine O4 body parts, O13 qualities
+    "nAsikA": "F", "jihvA": "F", "jaNGA": "F", "grIvA": "F",
+    "budDi": "F", "mati": "F", "kIrti": "F", "SrI": "F", "vidyA": "F",
+    "Sakti": "F", "mAlA": "F", "patnI": "F", "prajA": "F",
+}
+
+# v7.5 WS-1B: Productive Uttarapada qualifier / Kta participle tails that confer O10 Trilinga qualifier status
+COMPOUND_QUALIFIER_TAILS = {
+    "yukta", "aBiyukta", "saMyukta", "prayukta", "niyukta",
+    "nirata", "rata", "anvita", "samanvita", "sampanna", "upeta", "samupeta",
+    "viSizwa", "parAyaRa", "tatpara", "Asakta", "sakta", "asakta",
+    "rahita", "hIna", "vihIna", "sahita", "sameta", "varjita", "SUnya",
+    "priya", "kuSala", "nipuRa", "samarTa", "yogya", "pUrRa",
+    "Bfta", "Dara", "SIla", "pUta", "sidDa", "vratin", "priyadarSana",
+    "jita", "mukta", "tyakta", "labDa", "tuzwa", "prIta", "supta", "krudDa",
+    "ADya", "prada",
+}
+
+# v7.5 WS-3D (AMB-30): Lexicalized Rudha O10 adjectives (never literal DA+kta verbal predicates!)
+RUDHA_O10_ADJECTIVES = {"hita", "ahita", "pavitra"}
+
+# v7.5 WS-1C (Panini 5.4.43 / 5.4.42): Productive -SaH Taddhita-Avyayas (always AVYAYA, never V1.SG masc!)
+KNOWN_SHAH_AVYAYAS = {
+    "ekaSaH", "dviSaH", "triSaH", "caturSaH", "kramaSaH", "sarvaSaH",
+    "SataSaH", "sahasraSaH", "BAgaSaH", "gaRaSaH", "pAdaSaH", "padaSaH",
+    "akzaraSaH", "alpaSaH", "bahuSaH", "prAyaSaH", "varRaSaH", "koWiSaH",
+    "nAmaSaH", "janaSaH", "grAmaSaH", "mAsaSaH", "varzaSaH", "dinaSaH",
+    "kaRaSaH", "binduSaH", "vargaSaH", "mAtraSaH", "aMSaSaH",
+    "ekaSas", "dviSas", "kramaSas", "sarvaSas", "SataSas", "sahasraSas", "BAgaSas",
+}
+NON_SHAH_NOUN_SUFFIXES = (
+    "deSaH", "veSaH", "keSaH", "leSaH", "kleSaH", "koSaH", "pASaH",
+    "nASaH", "kASaH", "vaSaH", "daSaH", "ISaH", "eSaH", "aMSaH",
+    "vaMSaH", "daMSaH", "rASaH", "mASaH", "cASaH", "tASaH", "mESaH",
+)
+
+
+def is_shah_taddhita_avyaya(surf: str, stem: str = "", ont_map: Optional[Dict[str, List[int]]] = None) -> bool:
+    """Detects productive Panini 5.4.43 / 5.4.42 -SaH Taddhita-Avyayas (ekaSaH, kramaSaH, sarvaSaH, etc.)."""
+    sf = (surf or "").strip()
+    st = (stem or "").strip()
+    if sf in KNOWN_SHAH_AVYAYAS or st in KNOWN_SHAH_AVYAYAS:
+        return True
+    if len(sf) >= 6 and sf.endswith(("SaH", "Sas")):
+        sf_h = sf[:-1] + "H" if sf.endswith("s") else sf
+        if any(sf_h.endswith(bad) for bad in NON_SHAH_NOUN_SUFFIXES):
+            return False
+        base = sf[:-3]
+        if len(base) >= 3 and ont_map and base in ont_map:
+            return True
+    return False
+
+
+def is_arthaya_purpose_compound(node: dict) -> bool:
+    """Detects Panini 2.1.36 grammaticalized -arTAya purpose compounds (DarmasaMsTApanArTAya, etc.)."""
+    if node.get("node_vibhakti") != 4 or node.get("node_vacana") != 1:
+        return False
+    sf = (node.get("surface_slp1") or "").strip()
+    st = (node.get("stem_slp1") or "").strip()
+    return bool(
+        (len(sf) >= 8 and (sf.endswith("ArTAya") or sf.endswith("arTAya")))
+        or (len(st) >= 6 and (st.endswith("ArTa") or st.endswith("arTa")))
+    )
+
+
+def is_dual_voice_3_4_72_kta(node: dict) -> bool:
+    """True for transitive 3.4.72 Kta participles (prAp/Ap, gam, viS, etc.) admitting passive KARMA-abhihita under 3.4.70."""
+    if node.get("krt_class_str") != "KTA":
+        return False
+    if node.get("karmakatva_str") == "AKARMAKA":
+        return False
+    rt = node.get("root_slp1") or ""
+    return rt in PANINI_3_4_72_ROOTS
 
 
 def compute_effective_karmakatva(
@@ -260,23 +357,24 @@ def compute_kridanta_abhihita(
     return "KARTA"
 
 
-def resolve_compound_tail(
+def resolve_compound_tail_full(
     stem: str,
     compound_split_slp1: Optional[List[str]],
     p_vocab: Dict[str, int],
     ont_map: Optional[Dict[str, List[int]]] = None,
     is_kridanta: bool = False,
-) -> Tuple[int, List[int]]:
+) -> Tuple[int, List[int], str]:
     """
-    Extracts Uttarapada (final head component) prat_id & ontology indices for Samasas
-    so OOV compounds (`rAjaputra->putra`, `sarvasampad->sampad`, `putralABa->lABa`,
-    `rAtriBojana->Bojana`) ground cleanly (Panini 2.4.26).
+    Extracts Uttarapada (final head component) `(prat_id, ontology_indices, tail_str)` for Samasas
+    so OOV compounds (`rAjaputra->putra`, `viSAlanetra->netra`, `nityABiyukta->aBiyukta`,
+    `sarvasampad->sampad`, `putralABa->lABa`, `rAtriBojana->Bojana`) ground cleanly (Panini 2.4.26 / 2.2.24).
 
-    v7.1 Upgrade 4 Fix 1:
-      NEVER split atomic known nouns (in `ont_map`, like `putra`) or verbal Kridantas
-      (`dAtAra`, `apahartAra`) into `is_samasta_pada = True`!
-      Only split when `compound_split_slp1` has >= 2 parts OR (`not is_kridanta`,
-      `stem` is NOT in `ont_map`, and `len(stem) >= 7`).
+    v7.5 WS-1A / WS-1B upgrades:
+      - Recognizes qualifier/participle Uttarapadas (`COMPOUND_QUALIFIER_TAILS`, `TRILINGA_ADJ_STEMS`,
+        `SUPERLATIVE_ADJ_STEMS`) and fixed-gender Bahuvrihi tails (`FIXED_GENDER_BAHUVRIHI_TAILS`).
+      - Recovers internal Savarna-Dirgha (`A->a`: `nityABiyukta->aBiyukta`, `DarmasaMsTApanArTa->arTa`)
+        and Guna (`o->u`: `SradDopeta->upeta`, `e->i`) sandhi at compound boundaries.
+      - NEVER splits atomic known nouns (in `ont_map`, like `putra`) or verbal Kridantas (`dAtAra`).
     """
     tail_str = ""
     if compound_split_slp1 and len(compound_split_slp1) >= 2:
@@ -286,30 +384,70 @@ def resolve_compound_tail(
         in_ont = bool(ont_map and (stem in ont_map or st_c in ont_map))
         if not in_ont and len(st_c) >= 7:
             ont_only_tail = ""
+            qual_fallback_tail = ""
             for cut in range(2, len(st_c) - 2):
-                cand_tail = st_c[cut:]
-                if len(cand_tail) < 3:
+                raw_tail = st_c[cut:]
+                if len(raw_tail) < 3:
                     break
-                pid_t = f"PRAT:{cand_tail}:1"
-                if pid_t in p_vocab and (not ont_map or cand_tail in ont_map):
-                    tail_str = cand_tail
+                # Check direct tail AND Savarna-Dirgha / Guna sandhi-recovered vowel-initial Uttarapadas
+                cand_variants = [raw_tail]
+                if raw_tail.startswith("A") and len(raw_tail) >= 4:
+                    cand_variants.append("a" + raw_tail[1:])
+                elif raw_tail.startswith("o") and len(raw_tail) >= 4:
+                    cand_variants.append("u" + raw_tail[1:])
+                elif raw_tail.startswith("e") and len(raw_tail) >= 4:
+                    cand_variants.append("i" + raw_tail[1:])
+                matched_t = ""
+                for cand_tail in cand_variants:
+                    pid_t = f"PRAT:{cand_tail}:1"
+                    if pid_t in p_vocab and (not ont_map or cand_tail in ont_map):
+                        matched_t = cand_tail
+                        break
+                    is_known_qual_or_bahu = (
+                        cand_tail in COMPOUND_QUALIFIER_TAILS
+                        or cand_tail in SUPERLATIVE_ADJ_STEMS
+                        or cand_tail in FIXED_GENDER_BAHUVRIHI_TAILS
+                    )
+                    if not qual_fallback_tail and is_known_qual_or_bahu and len(cand_tail) >= 3:
+                        qual_fallback_tail = cand_tail
+                    if not ont_only_tail and ont_map and cand_tail in ont_map and len(cand_tail) >= 4:
+                        ont_only_tail = cand_tail
+                if matched_t:
+                    tail_str = matched_t
                     break
-                if not ont_only_tail and ont_map and cand_tail in ont_map and len(cand_tail) >= 4:
-                    ont_only_tail = cand_tail
-            if not tail_str and ont_only_tail:
+            if not tail_str and qual_fallback_tail:
+                tail_str = qual_fallback_tail
+            elif not tail_str and ont_only_tail:
                 tail_str = ont_only_tail
 
     if not tail_str:
-        return 0, []
+        return 0, [], ""
     tail_pid = p_vocab.get(f"PRAT:{tail_str}:1", 0)
     if tail_pid == 0:
-        # Check common sandhi/a-ending normalization
         for alt in (tail_str + "a", tail_str[:-1] + "a" if tail_str.endswith(("A", "I")) else ""):
             if alt and f"PRAT:{alt}:1" in p_vocab:
                 tail_pid = p_vocab[f"PRAT:{alt}:1"]
                 tail_str = alt
                 break
     tail_ont = list(ont_map.get(tail_str, [])) if ont_map else []
+    if not tail_ont and (
+        tail_str in COMPOUND_QUALIFIER_TAILS
+        or tail_str in TRILINGA_ADJ_STEMS
+        or tail_str in SUPERLATIVE_ADJ_STEMS
+    ):
+        tail_ont = [ONTOLOGY_TO_ID["O10_QUALITY_GUNA"]]
+    return tail_pid, tail_ont, tail_str
+
+
+def resolve_compound_tail(
+    stem: str,
+    compound_split_slp1: Optional[List[str]],
+    p_vocab: Dict[str, int],
+    ont_map: Optional[Dict[str, List[int]]] = None,
+    is_kridanta: bool = False,
+) -> Tuple[int, List[int]]:
+    """Backward-compatible wrapper returning `(tail_pid, tail_ont)`."""
+    tail_pid, tail_ont, _ = resolve_compound_tail_full(stem, compound_split_slp1, p_vocab, ont_map, is_kridanta=is_kridanta)
     return tail_pid, tail_ont
 
 
@@ -429,6 +567,10 @@ def featurize_v7_node(
             "surface_slp1": surf,
             "purusha": int(tin.get("purusha", 1)),
             "lakara": tin.get("lakara", "LAT"),
+            "compound_tail_str": "",
+            "tail_fixed_linga": "",
+            "is_structural_bahuvrihi": False,
+            "is_compound_qualifier": False,
         }
 
     # SUBANTA / KRIDANTA / AVYAYA
@@ -445,11 +587,17 @@ def featurize_v7_node(
     is_tad = bool(vf.get("is_taddhitanta", False))
     is_sam = bool(vf.get("is_samasta_pada", False)) or bool(tok.get("compound_split_slp1") and len(tok.get("compound_split_slp1") or []) >= 2)
 
-    # Compound Uttarapada tail grounding (v7.1 Upgrade 4 Fix 1: never split atomic known nouns or verbal Kridantas!)
-    tail_pid, tail_ont = resolve_compound_tail(
+    # v7.5 WS-1C (Panini 5.4.43): Productive -SaH Taddhita-Avyayas (ekaSaH, kramaSaH, sarvaSaH, BAgaSaH, etc.)
+    if not is_krd and is_shah_taddhita_avyaya(surf, stem_c, ont_map):
+        is_avy = True
+        is_tad = True
+        stem_c = canonicalize_slp1_surface(surf)
+
+    # Compound Uttarapada tail grounding (v7.5 WS-1A/1B: Savarna-Dirgha/Guna + qualifier & Bahuvrihi tails!)
+    tail_pid, tail_ont, tail_str = resolve_compound_tail_full(
         stem, tok.get("compound_split_slp1"), p_vocab, ont_map, is_kridanta=is_krd,
     )
-    if tail_pid > 0:
+    if tail_pid > 0 or tail_str:
         is_sam = True
 
     ont_vec = backfill_ontology_vec(
@@ -465,6 +613,19 @@ def featurize_v7_node(
         if stem_c != "vidvas":
             is_sam = True
 
+    # v7.5 WS-1B: Compound Uttarapada qualifier inheritance (`-aBiyukta`, `-yukta`, `-nirata`, `-samarTa`, etc.)
+    O10_ID = ONTOLOGY_TO_ID["O10_QUALITY_GUNA"]
+    O1_ID = ONTOLOGY_TO_ID["O1_HUMAN_DEVA"]
+    is_compound_qualifier = False
+    if not is_avy and tail_str and (
+        tail_str in COMPOUND_QUALIFIER_TAILS
+        or tail_str in TRILINGA_ADJ_STEMS
+        or tail_str in SUPERLATIVE_ADJ_STEMS
+        or (O10_ID in tail_ont and O1_ID not in tail_ont)
+    ):
+        ont_vec[O10_ID] = 1.0
+        is_compound_qualifier = True
+
     # Full Kridanta voice & transitivity enrichment (Gate V7-2!)
     did_str = ks.get("dhatu_id", "") if ks else ""
     d_id = int(d_vocab.get(did_str, 0)) if did_str else 0
@@ -476,6 +637,21 @@ def featurize_v7_node(
     san_id = SANADI_TO_ID.get(san_list[0], 0) if san_list else 0
     krt_cls_str = ks.get("kridanta_class", "<NA>") if ks else "<NA>"
     krt_cls_id = int(KRT_CLASS_TO_ID.get(krt_cls_str, 0))
+
+    # v7.5 WS-3D (AMB-30): Lexicalized Rudha adjectives (hita, ahita, pavitra) -> O10 predicate adj, NEVER live DA+kta!
+    surf_c_norm = canonicalize_slp1_surface(surf)
+    is_rudha_adj = (
+        stem_c in RUDHA_O10_ADJECTIVES
+        or (krt_cls_str == "KTA" and any(surf_c_norm.startswith(r) and len(surf_c_norm) <= len(r) + 4 for r in ("hita", "ahita")))
+    )
+    if is_rudha_adj and not is_avy:
+        is_krd = False
+        krt_cls_str = "<NA>"
+        krt_cls_id = 0
+        did_str = ""
+        d_id = 0
+        root_s = ""
+        ont_vec[O10_ID] = 1.0
 
     is_verbal_krd = is_krd and (krt_cls_str in VERBAL_KRT_CLASSES)
     if is_krd and (did_str or krt_cls_str != "<NA>"):
@@ -496,10 +672,24 @@ def featurize_v7_node(
     else:
         pk = 2  # SUBANTA_NOMINAL
 
-    vib = int(min(8, max(0, int(sub.get("pada_vibhakti", 0 if is_avy else 1)))))
-    vac = int(min(3, max(0, int(sub.get("pada_vacana", 0 if is_avy else 1)))))
-    l_base = int(LINGA_BASE_TO_ID.get(sub.get("pratipadika_linga", "AVY" if is_avy else "M"), 1))
-    l_used = int(LINGA_USED_TO_ID.get(sub.get("pada_linga", "AVY" if is_avy else "M"), 1))
+    vib = 0 if is_avy else int(min(8, max(0, int(sub.get("pada_vibhakti", 1)))))
+    vac = 0 if is_avy else int(min(3, max(0, int(sub.get("pada_vacana", 1)))))
+    l_base = int(LINGA_BASE_TO_ID["AVY"]) if is_avy else int(LINGA_BASE_TO_ID.get(sub.get("pratipadika_linga", "M"), 1))
+    l_used = int(LINGA_USED_TO_ID["AVY"]) if is_avy else int(LINGA_USED_TO_ID.get(sub.get("pada_linga", "M"), 1))
+    if is_rudha_adj and not is_avy:
+        l_base = int(LINGA_BASE_TO_ID["TRI"])
+
+    # v7.5 WS-1A: Structural Panini 2.2.24 vs 2.4.26 Bahuvrihi Detection!
+    # Whenever a Samasa has a fixed-gender Uttarapada tail (e.g. netra N, darSana N, ambara N, bAhu M)
+    # AND node_linga_used diverges from tail_fixed_linga, it is deterministically an exocentric Bahuvrihi!
+    tail_fixed_lg = FIXED_GENDER_BAHUVRIHI_TAILS.get(tail_str, "") if tail_str else ""
+    is_struct_bahu = False
+    if not is_avy and (
+        stem_c in BAHUVRIHI_STEMS
+        or (is_sam and tail_fixed_lg and l_used > 0 and l_used != LINGA_USED_TO_ID.get(tail_fixed_lg, 0))
+    ):
+        is_struct_bahu = True
+        ont_vec[O10_ID] = 1.0
 
     return {
         "node_pada_kind": pk,
@@ -533,6 +723,10 @@ def featurize_v7_node(
         "surface_slp1": surf,
         "purusha": 1,
         "lakara": "",
+        "compound_tail_str": tail_str,
+        "tail_fixed_linga": tail_fixed_lg,
+        "is_structural_bahuvrihi": is_struct_bahu,
+        "is_compound_qualifier": is_compound_qualifier,
     }
 
 
@@ -550,6 +744,8 @@ def compute_h2_compat_flags(head_node: dict, mod_node: dict) -> np.ndarray:
         mod_node["node_linga_base"] == LINGA_BASE_TO_ID["TRI"]
         or mod_ont[ONTOLOGY_TO_ID["O10_QUALITY_GUNA"]] > 0.5
         or mod_node["stem_slp1"] in TRILINGA_ADJ_STEMS
+        or bool(mod_node.get("is_structural_bahuvrihi", False))
+        or bool(mod_node.get("is_compound_qualifier", False))
         or is_superlative_adj_node(mod_node)
         or is_possessive_taddhita_adj_node(mod_node)
         or is_upapada_kvip_qualifier_node(mod_node)
@@ -561,9 +757,13 @@ def compute_h2_compat_flags(head_node: dict, mod_node: dict) -> np.ndarray:
     )
     head_is_krd = float(head_node["node_vritti_flags"][1] > 0.5 or head_node["node_krt_class_id"] >= 2)
     mod_is_v6 = float(mod_node["node_vibhakti"] == 6)
-    head_is_bahu = float(head_node["stem_slp1"] in BAHUVRIHI_STEMS)
+    head_is_bahu = float(
+        head_node["stem_slp1"] in BAHUVRIHI_STEMS
+        or bool(head_node.get("is_structural_bahuvrihi", False))
+    )
     mod_is_bahu = float(
         mod_node["stem_slp1"] in BAHUVRIHI_STEMS
+        or bool(mod_node.get("is_structural_bahuvrihi", False))
         or (mod_node["node_vritti_flags"][3] > 0.5 and mod_node["node_linga_base"] == LINGA_BASE_TO_ID["TRI"])
     )
     return np.array([

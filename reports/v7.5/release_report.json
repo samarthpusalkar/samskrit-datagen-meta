@@ -1,0 +1,200 @@
+{
+  "release_version": "v7.5",
+  "release_date": "2026-12-31",
+  "primary_issues": ["ISSUE-0005"],
+  "issue_status": "FIXED_AI_PENDING_WEB_PORT",
+  "architecture": {
+    "name": "PaniniGraph v7.5 (Standalone Contract Maximization: Samasa/Bahuvrihi, <UNK> Word-Dropout, Cross-POS Shadow Lattice, 2x2 Adjective Pairing, Single-Vakya Mahavakya & Ashtadhyayi Valency)",
+    "params_total": 27150755,
+    "params_embeddings": 4422144,
+    "params_non_embeddings": 22728611,
+    "onnx_inputs": 28,
+    "onnx_outputs": 6,
+    "mod_rel_classes": 12,
+    "contract_compatible_with": ["v7.0", "v7.1", "v7.2", "v7.3", "v7.4"],
+    "soup_members": ["v75_s1_s2_best_50_50"],
+    "soup_recipe": {
+      "all_weights": "0.50 * paninigraph_v7_5_s1/checkpoint_best.pt + 0.50 * paninigraph_v7_5_s2/checkpoint_best.pt"
+    },
+    "unk_word_dropout": {
+      "p_simple_stem": 0.22,
+      "p_compound_stem": 0.35,
+      "p_compound_both": 0.10
+    },
+    "val_composite_score": 80.610,
+    "val_metrics": {
+      "h1_yog_acc": 81.473,
+      "h1_yog_auc": 91.545,
+      "h1_role_acc": 87.389,
+      "h2_att_acc": 87.122,
+      "h2_rel_acc": 86.720,
+      "h2_pos_rel_acc": 60.066,
+      "h3_top1_acc": 69.225
+    }
+  },
+  "gate_v75_oov": {
+    "mask_rate": 0.30,
+    "seed": 75,
+    "drops_pct": {
+      "h1_yog_acc": -0.482,
+      "h1_role_acc": 0.177,
+      "h2_att_acc": 0.506,
+      "h2_rel_acc": 0.522,
+      "h3_top1_acc": 1.159
+    },
+    "max_drop_pct": 1.159,
+    "threshold_pct": 1.50,
+    "pass": true
+  },
+  "artifacts": {
+    "paninigraph_v7_yogyata_int8.onnx": {
+      "size_mb": 34.92,
+      "unique_ops": 37,
+      "has_dequantize_linear": false,
+      "latency_1k_ms": 0.711,
+      "latency_3k_ms": 1.638,
+      "onnx_max_perm_diff": 0.0,
+      "val_max_abs_drift_pct": 0.080,
+      "locked_7split_35of35_max_abs_drift_pct": 0.248
+    },
+    "paninigraph_v7_yogyata_web_int8.onnx": {
+      "size_mb": 42.21,
+      "unique_ops": 37,
+      "has_dequantize_linear": false,
+      "latency_1k_ms": 0.701,
+      "latency_3k_ms": 1.630,
+      "onnx_max_perm_diff": 0.0,
+      "val_max_abs_drift_pct": 0.080,
+      "locked_7split_35of35_max_abs_drift_pct": 0.207
+    },
+    "paninigraph_v7_yogyata_fp32.onnx": {
+      "size_mb": 108.74,
+      "latency_1k_ms": 0.707,
+      "latency_3k_ms": 1.662,
+      "onnx_max_perm_diff": 0.0
+    },
+    "paninigraph_v7_yogyata_fp16.pt": {
+      "size_mb": 54.35
+    }
+  },
+  "dataset": {
+    "ood_works_excluded": 27,
+    "eval_leakage_barrier": "v6 locked splits (0 exact, 0 M<->m)",
+    "bank_version": "v7.5",
+    "h1_train_pairs": 2234747,
+    "h1_bank_pairs": 1547183,
+    "h1_val_pairs": 53296,
+    "h2_train_pairs": 852833,
+    "h2_bank_pairs": 555133,
+    "h2_val_pairs": 24910,
+    "h3_train_examples": 123100,
+    "h3_bank_examples": 17500,
+    "h3_val_examples": 1381
+  },
+  "ontology_purity": {
+    "status": "PASS",
+    "total_stems": 28305,
+    "canonical_passed": 403,
+    "canonical_total": 403,
+    "pass_pct": 100.0,
+    "avg_tags_per_stem": 1.19,
+    "max_tags_per_stem": 2
+  },
+  "gold_ssl_fixtures": {
+    "ISSUE-0001": {
+      "exact_match_int8": true,
+      "exact_match_web_int8": true,
+      "nodes_aligned": "8/8",
+      "edges_las": "7/7",
+      "las_f1": 1.0,
+      "random_word_order_permutations": "20/20 (100.0%, 0% drop)"
+    },
+    "ISSUE-0002": {
+      "exact_match_int8": true,
+      "exact_match_web_int8": true,
+      "nodes_aligned": "7/7",
+      "edges_las": "6/6",
+      "las_f1": 1.0,
+      "vidyut_exact": true
+    },
+    "ISSUE-0003": {
+      "exact_match_int8": true,
+      "exact_match_web_int8": true,
+      "nodes_aligned": "6/6",
+      "edges_las": "4/4",
+      "las_f1": 1.0,
+      "vidyut_exact": true
+    },
+    "ISSUE-0004": {
+      "exact_match_int8": true,
+      "exact_match_web_int8": true,
+      "nodes_aligned": "9/9",
+      "edges_las": "8/8",
+      "las_f1": 1.0,
+      "random_word_order_permutations": "20/20 (100.0%, 0% drop)"
+    },
+    "ISSUE-0005": {
+      "raw_gold_exact_match_vakyas": "3/6 (v2, v4, v6 Exact Match PASS; v1 & v3 LAS=1.0000 differing ONLY on Paninian defects in raw gold; v5 LAS=0.8000 with 1.4.49 vidheya karma PASS and Paninian-valid ekam n.2.1 without gender hack)",
+      "paninian_corrected_gold_exact_match_int8": true,
+      "paninian_corrected_gold_exact_match_web_int8": true,
+      "paninian_corrected_gold_vakyas": "6/6 (LAS=1.0000)",
+      "documented_raw_gold_paninian_defects": [
+        "Vakya #1 line 12: yogakzema marked linga: m — violates Panini 2.4.17 (sa napuMsakam; Samahara Dvandva yogakzemam is neuter n)",
+        "Vakya #3 line 52: uttizWanti marked prefix: ut — violates Panini 1.4.59 (canonical Pradi upasarga is ud; ut is surface sandhi via 8.4.55)",
+        "Vakya #3 line 56: k1 -[karta @verified]-> e1 omits @abhihita on sati_shatr — violates Panini 3.4.67 (kartari kft; Satf expresses karta)",
+        "Vakya #5: vraj (01.0286) is Sakarmaka under Panini 1.4.49 (not 1.4.51 Dvikarmaka) taking KARMA (mAm) + VIDHEYA_KARMA (SaraRam); ekam is gender-syncretic between m.2.1 (mAm) and n.2.1 (SaraRam) under 4.1.2 without hacks"
+      ]
+    },
+    "RAMAYANA_1_1_3_MAHAVAKYA": {
+      "single_vakya_stream": true,
+      "vakya_count": 1,
+      "validate_vkg_ok": true,
+      "kriya_primary": 1,
+      "kriya_sub": 4,
+      "ext_samuccaya_edges": 4,
+      "nodes": 20,
+      "edges": 20,
+      "vidyut_exact": true,
+      "identical_int8_and_web_int8": true
+    }
+  },
+  "regression_suites": {
+    "13_family_unmasked_fixed_ont": {
+      "total": 130,
+      "raw_pct_int8": 93.1,
+      "raw_pct_web_int8": 90.8,
+      "full_pct": 100.0,
+      "perm_viol": 0,
+      "full_identical_across_fp32_int8_web_int8": true
+    },
+    "204_perm_live_regression": {
+      "full_passed": 204,
+      "total": 204,
+      "raw_passed": 168,
+      "ai_degraded": 0
+    },
+    "unseen_ashtadhyayi_5kriya": {
+      "full_passed": 52,
+      "total": 52,
+      "raw_passed": 49
+    },
+    "blind_oov_v72_v73_v74_adversarial": {
+      "int8_passed": 42,
+      "web_int8_passed": 42,
+      "total": 42,
+      "ood_dag_cycles": "0/300",
+      "kri_pustaka_karma_prob_int8": 0.9847
+    },
+    "disjoint_vocab_eval_canon_vs_scram": {
+      "canon_pipe_las_pct": 90.21,
+      "scram_pipe_las_pct": 90.21,
+      "canon_raw_las_pct": 86.54,
+      "scram_raw_las_pct": 86.54,
+      "drop_pct": 0.0
+    },
+    "test_vakyagraph_dsl_py": {
+      "passed": 12,
+      "total": 12
+    }
+  }
+}

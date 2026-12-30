@@ -1,0 +1,27 @@
+{
+  "mask_rate": 0.3,
+  "seed": 75,
+  "base": {
+    "h1_yog_acc": 81.473,
+    "h1_role_acc": 87.389,
+    "h2_att_acc": 87.122,
+    "h2_rel_acc": 86.72,
+    "h3_top1_acc": 69.225
+  },
+  "oov_masked": {
+    "h1_yog_acc": 81.955,
+    "h1_role_acc": 87.212,
+    "h2_att_acc": 86.616,
+    "h2_rel_acc": 86.198,
+    "h3_top1_acc": 68.067
+  },
+  "drops_pct": {
+    "h1_yog_acc": -0.482,
+    "h1_role_acc": 0.177,
+    "h2_att_acc": 0.506,
+    "h2_rel_acc": 0.522,
+    "h3_top1_acc": 1.159
+  },
+  "max_drop_pct": 1.159,
+  "gate_v75_oov_pass": true
+}

@@ -51,6 +51,10 @@ from paninigraph_model import (
 from paninigraph_v7_model import MOD_REL_LABELS, MOD_REL_TO_ID
 from stage6_train_paninigraph import build_or_load_vocabs
 from v7_node_featurizer import (
+    BAHUVRIHI_STEMS,
+    COMPOUND_QUALIFIER_TAILS,
+    FIXED_GENDER_BAHUVRIHI_TAILS,
+    SUPERLATIVE_ADJ_STEMS,
     TRILINGA_ADJ_STEMS,
     canonical_node_sort_key,
     compute_effective_karmakatva,
@@ -59,6 +63,7 @@ from v7_node_featurizer import (
     featurize_v7_node,
     is_upapada_kvip_qualifier_stem,
     resolve_compound_tail,
+    resolve_compound_tail_full,
 )
 
 ROOT = Path("/home/samarth/AIExp/samskrit-ml")
@@ -266,8 +271,8 @@ def make_synth_nom_node(
 ) -> dict:
     st_c = canonicalize_slp1_surface(stem)
     pid = int(p_vocab.get(f"PRAT:{st_c}:1", 1))
-    tail_pid, tail_ont = resolve_compound_tail(st_c, compound_split, p_vocab, ont_map, is_kridanta=is_krd)
-    if tail_pid > 0:
+    tail_pid, tail_ont, tail_str = resolve_compound_tail_full(st_c, compound_split, p_vocab, ont_map, is_kridanta=is_krd)
+    if tail_pid > 0 or tail_str:
         is_sam = True
     # v7.1 Upgrade 2: ZERO oracle-ontology leakage! ALWAYS use exact fixed amarakosha_ontology.json vector!
     ont_vec = np.zeros(len(ONTOLOGY_LIST), dtype=np.float32)
@@ -276,13 +281,25 @@ def make_synth_nom_node(
         if 0 <= idx < len(ONTOLOGY_LIST):
             ont_vec[idx] = 1.0
     # v7.4 ISSUE-0004: Exact parity with featurize_v7_node Upapada-Kvip grounding!
+    O10_ID = ONTOLOGY_TO_ID["O10_QUALITY_GUNA"]
+    O1_ID = ONTOLOGY_TO_ID["O1_HUMAN_DEVA"]
     if not is_avy and is_upapada_kvip_qualifier_stem(st_c):
-        ont_vec[ONTOLOGY_TO_ID["O10_QUALITY_GUNA"]] = 1.0
-        if float(np.sum(ont_vec)) < 1.5 and ont_vec[ONTOLOGY_TO_ID["O1_HUMAN_DEVA"]] < 0.5:
-            ont_vec[ONTOLOGY_TO_ID["O1_HUMAN_DEVA"]] = 1.0
+        ont_vec[O10_ID] = 1.0
+        if float(np.sum(ont_vec)) < 1.5 and ont_vec[O1_ID] < 0.5:
+            ont_vec[O1_ID] = 1.0
         is_krd = True
         if st_c != "vidvas":
             is_sam = True
+    # v7.5 WS-1B: Compound Uttarapada qualifier inheritance
+    is_compound_qualifier = False
+    if not is_avy and tail_str and (
+        tail_str in COMPOUND_QUALIFIER_TAILS
+        or tail_str in TRILINGA_ADJ_STEMS
+        or tail_str in SUPERLATIVE_ADJ_STEMS
+        or (O10_ID in tail_ont and O1_ID not in tail_ont)
+    ):
+        ont_vec[O10_ID] = 1.0
+        is_compound_qualifier = True
     if not surf:
         # Inflect surface realistically in SLP1 (incl. V6/3 & V7/3 plurals!) so CharCNN sees true morphology
         if is_avy or vib == 0:
@@ -343,6 +360,16 @@ def make_synth_nom_node(
         karm_id = int(KARMAKATVA_TO_ID.get(km, 2))
         abh_id = int(ABHIHITA_TO_ID.get(ab, 1))
 
+    l_used_id = int(LINGA_USED_TO_ID.get("AVY" if is_avy else linga, 1))
+    tail_fixed_lg = FIXED_GENDER_BAHUVRIHI_TAILS.get(tail_str, "") if tail_str else ""
+    is_struct_bahu = False
+    if not is_avy and (
+        st_c in BAHUVRIHI_STEMS
+        or (is_sam and tail_fixed_lg and l_used_id > 0 and l_used_id != LINGA_USED_TO_ID.get(tail_fixed_lg, 0))
+    ):
+        is_struct_bahu = True
+        ont_vec[O10_ID] = 1.0
+
     return {
         "node_pada_kind": 3 if (is_krd and krt_class != "<NA>") else (4 if is_avy else 2),
         "node_dhatu_id": d_id,
@@ -357,7 +384,7 @@ def make_synth_nom_node(
         "node_ont_mh": ont_vec,
         "node_vritti_flags": np.array([float(is_avy), float(is_krd), 0.0, float(is_sam)], dtype=np.float32),
         "node_linga_base": int(LINGA_BASE_TO_ID.get(linga_base or ("AVY" if is_avy else linga), 1)),
-        "node_linga_used": int(LINGA_USED_TO_ID.get("AVY" if is_avy else linga, 1)),
+        "node_linga_used": l_used_id,
         "node_vibhakti": 0 if is_avy else vib,
         "node_vacana": 0 if is_avy else vac,
         "is_kriya": bool(is_krd and krt_class in ("KTA", "KTAVATU", "SHATRI", "SHANAC", "KTVA_LYAP", "TUMUN", "KRITYA_TAVYAT_ANIYAR_YAT", "TRIN_NVUL")),
@@ -371,6 +398,10 @@ def make_synth_nom_node(
         "krt_class_str": krt_class,
         "stem_slp1": st_c,
         "surface_slp1": surf,
+        "compound_tail_str": tail_str,
+        "tail_fixed_linga": tail_fixed_lg,
+        "is_structural_bahuvrihi": is_struct_bahu,
+        "is_compound_qualifier": is_compound_qualifier,
     }
 
 
@@ -2803,7 +2834,359 @@ def build_paninian_contrastive_banks(
         _add_h2(n_o, n_a, [kn_ge], 1.0, "VISHESHANA_ATTRIBUTIVE", wt=4.8)
         _add_h2(n_a, n_o, [kn_ge], 0.0, "NO_LINK", wt=4.6)
 
-    print(f"  Built Open-Vocab Paninian Contrastive Banks (v7.4): H1={len(h1_y):,} | H2={len(h2_att):,} | H3={len(h3_bank):,}!", flush=True)
+    # =========================================================================
+    # SECTION 16 (v7.5): WS-1..WS-5 + WS-3D Paninian Contrastive Banks
+    #   Strict Paninian integrity: yogakzema=N (2.4.17), sati_shatr=KARTA (3.4.67),
+    #   ud upasarga (1.4.59), vraj=SAKARMAKA (1.4.49), open-vocab generalization!
+    # =========================================================================
+
+    # 16A: WS-1A Structural 2.2.24 Bahuvrihi (OOV/unseen body/artifact compounds) + WS-1B V6+V6 Compound Qualifiers
+    V75_BAHU_COMPOUNDS = [
+        ("viSAlanetra", "N"), ("kamalanayana", "N"), ("candramuKa", "N"), ("padmalocana", "N"),
+        ("pItAmbara", "N"), ("mahADanus", "N"), ("dfQavrata", "N"), ("mahAyaSas", "N"),
+        ("raktAnana", "N"), ("dIrGabadana", "N"), ("cAruvadana", "N"), ("SuBravasana", "N"),
+        ("mahAbala", "N"), ("ekapriyadarSana", "N"), ("dIrGabAhu", "M"), ("SUlapARi", "M"),
+        ("nIlakaRWa", "M"), ("vajrapARi", "M"), ("pInabAhu", "M"),
+    ]
+    V75_ANIM_HEADS_M = [
+        ("yoDa", "M"), ("nfpa", "M"), ("rAma", "M"), ("vIra", "M"), ("muni", "M"),
+        ("bAlaka", "M"), ("rAjan", "M"), ("deva", "M"), ("kumAra", "M"), ("Sizya", "M"),
+        ("senApati", "M"), ("kzatria", "M"), ("yati", "M"),
+    ]
+    V75_ANIM_HEADS_F = [
+        ("sItA", "F"), ("devI", "F"), ("kanyA", "F"), ("bAlikA", "F"), ("nArI", "F"), ("rAjYI", "F"),
+    ]
+    V75_SEE_VERBS = [
+        ("dfS", [], "paSyati"), ("rakz", [], "rakzati"), ("nam", [], "namati"),
+        ("stut" if "stut" in dhatu_lookup else "stu", [], "stOti"), ("sev", [], "sevate"),
+    ]
+    for _ in range(3600):
+        b_st, tail_lg = rng.choice(V75_BAHU_COMPOUNDS)
+        use_f = (tail_lg == "M") or (rng.random() < 0.25)
+        if use_f:
+            h_st, h_lg = rng.choice(V75_ANIM_HEADS_F)
+            vb_b = rng.choice([1, 2])
+            b_sf = (b_st[:-1] + ("A" if vb_b == 1 else "Am")) if b_st.endswith("a") else (b_st + ("" if vb_b == 1 else "m"))
+        else:
+            h_st, h_lg = rng.choice(V75_ANIM_HEADS_M)
+            vb_b = rng.choice([1, 2])
+            b_sf = (b_st + ("H" if vb_b == 1 else "m")) if b_st.endswith("a") else b_st
+        vr, vu, vsf = rng.choice(V75_SEE_VERBS)
+        kn_b = make_synth_kriya_node(_did(vr), d_vocab, dhatu_meta, upasargas=vu, krt_class="NONE_TINANTA", abhihita="KARTA", surf=vsf)
+        n_hd = make_synth_nom_node(h_st, vb_b, h_lg, 1, p_vocab, ont_map)
+        n_bh = make_synth_nom_node(b_st, vb_b, h_lg, 1, p_vocab, ont_map, linga_base="TRI", is_sam=True, surf=b_sf)
+        role_b = "KARTA" if vb_b == 1 else "KARMA"
+        _add_h2(n_hd, n_bh, [kn_b], 1.0, "VISHESHANA_ATTRIBUTIVE", wt=5.4)
+        _add_h2(n_bh, n_hd, [kn_b], 0.0, "NO_LINK", wt=5.2)
+        _add_h1(kn_b, n_hd, role_b, 1.0, role_b, wt=5.0)
+        _add_h1(kn_b, n_bh, role_b, 0.0, None, wt=4.8)
+
+    # 16A-2: WS-1B Compound Uttarapada Qualifier Inheritance (`tezAm nityABiyuktAnAm yogakzemaM vahAmi`)
+    V75_V6_HEADS = [
+        ("tad", "M", "tezAm", 3), ("jana", "M", "janAnAm", 3), ("Bakta", "M", "BaktAnAm", 3),
+        ("muni", "M", "munInAm", 3), ("sADu", "M", "sADUnAm", 3), ("Sizya", "M", "SizyARAm", 3),
+        ("nara", "M", "narARAm", 3), ("yoDa", "M", "yoDAnAm", 3),
+    ]
+    V75_V6_COMP_QUALS = [
+        ("nityABiyukta", "nityABiyuktAnAm"), ("satatayukta", "satatayuktAnAm"),
+        ("DarmaparAyaRa", "DarmaparAyaRAnAm"), ("taponirata", "taponiratAnAm"),
+        ("SradDopeta", "SradDopetAnAm"), ("vidyAsampanna", "vidyAsampannAnAm"),
+        ("guRanvita", "guRanvitAnAm"), ("SAstrakuSala", "SAstrakuSalAnAm"),
+        ("karmatatpara", "karmatatparARAm"), ("snehapriya", "snehapriyARAm"),
+        ("dozarahita", "dozarahitAnAm"), ("dayAsahita", "dayAsahitAnAm"),
+    ]
+    V75_POSS_OBJS = [
+        ("yogakzema", "N", "yogakzemam"), ("kalyARa", "N", "kalyARam"), ("rakzaRa", "N", "rakzaRam"),
+        ("suKa", "N", "suKam"), ("Dana", "N", "Danam"), ("rAjya", "N", "rAjyam"),
+        ("kIrti", "F", "kIrtim"), ("Darma", "M", "Darmam"), ("aDikAra", "M", "aDikAram"),
+    ]
+    for _ in range(3000):
+        vh_st, vh_lg, vh_sf, vh_vc = rng.choice(V75_V6_HEADS)
+        vq_st, vq_sf = rng.choice(V75_V6_COMP_QUALS)
+        po_st, po_lg, po_sf = rng.choice(V75_POSS_OBJS)
+        vr, vu, vsf = rng.choice([("vah", [], "vahAmi"), ("rakz", [], "rakzati"), ("pAl", [], "pAlayati"), ("kf", [], "karoti")])
+        kn_v6 = make_synth_kriya_node(_did(vr), d_vocab, dhatu_meta, upasargas=vu, krt_class="NONE_TINANTA", abhihita="KARTA", surf=vsf)
+        n_vh = make_synth_nom_node(vh_st, 6, vh_lg, vh_vc, p_vocab, ont_map, surf=vh_sf)
+        n_vq = make_synth_nom_node(vq_st, 6, vh_lg, vh_vc, p_vocab, ont_map, linga_base="TRI", is_sam=True, surf=vq_sf)
+        n_po = make_synth_nom_node(po_st, 2, po_lg, 1, p_vocab, ont_map, surf=po_sf)
+        _add_h2(n_po, n_vh, [kn_v6], 1.0, "SHESHA_SHASHTHI_SVASVAMI", wt=5.4)
+        _add_h2(n_vh, n_vq, [kn_v6], 1.0, "VISHESHANA_ATTRIBUTIVE", wt=5.6)
+        _add_h2(n_po, n_vq, [kn_v6], 0.0, "NO_LINK", wt=5.4)
+        _add_h2(n_vq, n_vh, [kn_v6], 0.0, "NO_LINK", wt=5.4)
+        _add_h1(kn_v6, n_po, "KARMA", 1.0, "KARMA", wt=4.6)
+
+    # 16A-3: WS-1C 2.1.36 -arTAya Purpose Compounds & 5.4.43 -SaH Taddhita-Avyayas
+    V75_ARTHAYA = [
+        ("DarmasaMsTApanArTa", "DarmasaMsTApanArTAya"), ("lokasaMgrahArTa", "lokasaMgrahArTAya"),
+        ("paropakArArTa", "paropakArArTAya"), ("vidyArTa", "vidyArTAya"), ("mokzArTa", "mokzArTAya"),
+        ("rakzaRArTa", "rakzaRArTAya"), ("DarmArTa", "DarmArTAya"),
+    ]
+    V75_SHAH = ["ekaSaH", "dviSaH", "kramaSaH", "sarvaSaH", "SataSaH", "BAgaSaH", "gaRaSaH", "akzaraSaH"]
+    for _ in range(1200):
+        ar_st, ar_sf = rng.choice(V75_ARTHAYA)
+        vr, vu, vsf = rng.choice([("BU", ["sam"], "samBavAmi"), ("yat", [], "yatate"), ("gam", [], "gacCati"), ("kf", [], "karoti")])
+        kn_ar = make_synth_kriya_node(_did(vr), d_vocab, dhatu_meta, upasargas=vu, krt_class="NONE_TINANTA", abhihita="KARTA", surf=vsf)
+        n_ar = make_synth_nom_node(ar_st, 4, "M", 1, p_vocab, ont_map, is_sam=True, surf=ar_sf)
+        _add_h1(kn_ar, n_ar, "TADARTHYA_PRAYOJANA", 1.0, "TADARTHYA_PRAYOJANA", wt=5.0)
+        _add_h1(kn_ar, n_ar, "SAMPRADANA", 0.0, "TADARTHYA_PRAYOJANA", wt=4.4)
+        sh_sf = rng.choice(V75_SHAH)
+        n_sh = make_synth_nom_node(sh_sf, 0, "AVY", 0, p_vocab, ont_map, is_avy=True, surf=sh_sf)
+        _add_h1(kn_ar, n_sh, "KRIYA_VISHESHANA", 1.0, "KRIYA_VISHESHANA", wt=4.4)
+
+    # 16B: WS-4A 2x2 Domain-Distinct Adjective-Noun Yogyata Pairing + WS-4B Concrete vs Kritya/Ordinal + O6 Place Apposition
+    V75_COLOR_ADJS = ["nIla", "Sukla", "rakta", "pIta", "harita", "Sveta", "kfzRa"]
+    V75_FLOWER_VISUAL = [("utpala", "N"), ("kamala", "N"), ("padma", "N"), ("puzpa", "N"), ("vastra", "N"), ("ambara", "N")]
+    V75_TASTE_ADJS = ["maDura", "amla", "tikta", "svAdu", "pakva", "mizwa"]
+    V75_FRUIT_EDIBLE = [("Pala", "N"), ("anna", "N"), ("Bojana", "N"), ("dugDa", "N"), ("jala", "N"), ("maDu", "N"), ("Amra", "N")]
+    for _ in range(4200):
+        c_adj = rng.choice(V75_COLOR_ADJS)
+        t_adj = rng.choice(V75_TASTE_ADJS)
+        f_st, f_lg = rng.choice(V75_FLOWER_VISUAL)
+        e_st, e_lg = rng.choice(V75_FRUIT_EDIBLE)
+        vb_p = rng.choice([1, 2])
+        vr, vu, vsf = rng.choice([("dfS", [], "paSyati"), ("AnI", [], "Anayati") if "AnI" in dhatu_lookup else ("nI", ["A"], "Anayati"), ("grah", [], "gfhRAti"), ("BU", [], "Bavati")])
+        kn_p = make_synth_kriya_node(_did(vr), d_vocab, dhatu_meta, upasargas=vu, krt_class="NONE_TINANTA", abhihita="KARTA", surf=vsf)
+        n_ca = make_synth_nom_node(c_adj, vb_p, f_lg, 1, p_vocab, ont_map, linga_base="TRI")
+        n_fl = make_synth_nom_node(f_st, vb_p, f_lg, 1, p_vocab, ont_map)
+        n_ta = make_synth_nom_node(t_adj, vb_p, e_lg, 1, p_vocab, ont_map, linga_base="TRI")
+        n_ed = make_synth_nom_node(e_st, vb_p, e_lg, 1, p_vocab, ont_map)
+        # Positive domain-matched pairs
+        _add_h2(n_fl, n_ca, [kn_p], 1.0, "VISHESHANA_ATTRIBUTIVE", wt=5.8)
+        _add_h2(n_ed, n_ta, [kn_p], 1.0, "VISHESHANA_ATTRIBUTIVE", wt=5.8)
+        # Strong crossed hard negatives (stops greedy 2-on-1 stacking & wrong color/taste swaps!)
+        _add_h2(n_fl, n_ta, [kn_p], 0.0, "NO_LINK", wt=6.0)
+        _add_h2(n_ed, n_ca, [kn_p], 0.0, "NO_LINK", wt=6.0)
+        # Reverse head direction negatives + prevent adjectives stealing KARMA from nouns
+        _add_h2(n_ca, n_fl, [kn_p], 0.0, "NO_LINK", wt=5.0)
+        _add_h2(n_ta, n_ed, [kn_p], 0.0, "NO_LINK", wt=5.0)
+        if vb_p == 2:
+            _add_h1(kn_p, n_fl, "KARMA", 1.0, "KARMA", wt=4.6)
+            _add_h1(kn_p, n_ed, "KARMA", 1.0, "KARMA", wt=4.6)
+            _add_h1(kn_p, n_ca, "KARMA", 0.0, None, wt=4.8)
+            _add_h1(kn_p, n_ta, "KARMA", 0.0, None, wt=4.8)
+
+    # 16B-2: WS-4B Concrete Noun vs KRITYA/Ordinal Head Direction + Same-Case O6_PLACE_SPACE Apposition
+    V75_CONC_KRITYA = [
+        ("karman", "N", "karma", "kArya", "kAryam", "kf"),
+        ("DarmasADana", "N", "DarmasADanam", "Adya", "Adyam", ""),
+        ("kAvya", "N", "kAvyam", "paWanIya", "paWanIyam", "paW"),
+        ("vacana", "N", "vacanam", "Srotavya", "Srotavyam", "Sru"),
+        ("Darma", "M", "Darmam", "AcaraRIya", "AcaraRIyam", "car"),
+        ("SAstra", "N", "SAstram", "aDyetavya", "aDyetavyam", "i"),
+    ]
+    for _ in range(1800):
+        cn_st, cn_lg, cn_sf, kr_st, kr_sf, kr_r = rng.choice(V75_CONC_KRITYA)
+        vb_ck = rng.choice([1, 2])
+        kn_ck = make_synth_kriya_node(_did("car") if vb_ck == 2 else d_as2, d_vocab, dhatu_meta, upasargas=(["sam", "A"] if vb_ck == 2 else []), krt_class="NONE_TINANTA", abhihita="KARTA", surf=("samAcara" if vb_ck == 2 else "asti"))
+        n_cn = make_synth_nom_node(cn_st, vb_ck, cn_lg, 1, p_vocab, ont_map, surf=cn_sf)
+        n_kr = make_synth_nom_node(kr_st, vb_ck, cn_lg, 1, p_vocab, ont_map, linga_base="TRI", is_krd=bool(kr_r), krt_class=("KRITYA_TAVYAT_ANIYAR_YAT" if kr_r else "<NA>"), dhatu_id_str=(_did(kr_r) if kr_r else ""), d_vocab=d_vocab, dhatu_meta=dhatu_meta, surf=kr_sf)
+        _add_h2(n_cn, n_kr, [kn_ck], 1.0, "VISHESHANA_ATTRIBUTIVE", wt=5.4)
+        _add_h2(n_kr, n_cn, [kn_ck], 0.0, "NO_LINK", wt=5.6)
+
+    V75_PLACE_APPOS = [
+        ("kurukzetra", "N", "kurukzetre", "Darmakzetra", "N", "Darmakzetre"),
+        ("nagara", "N", "nagare", "puRyakzetra", "N", "puRyakzetre"),
+        ("tIrTa", "N", "tIrTe", "puRyatIrTa", "N", "puRyatIrTe"),
+        ("vana", "N", "vane", "tapovana", "N", "tapovane"),
+    ]
+    for _ in range(1200):
+        p1_st, p1_lg, p1_sf, p2_st, p2_lg, p2_sf = rng.choice(V75_PLACE_APPOS)
+        kn_pa = make_synth_kriya_node(_did("kf"), d_vocab, dhatu_meta, krt_class="NONE_TINANTA", abhihita="KARTA", surf="akurvata")
+        n_p1 = make_synth_nom_node(p1_st, 7, p1_lg, 1, p_vocab, ont_map, surf=p1_sf)
+        n_p2 = make_synth_nom_node(p2_st, 7, p2_lg, 1, p_vocab, ont_map, surf=p2_sf)
+        _add_h2(n_p1, n_p2, [kn_pa], 1.0, "APPOSITION", wt=5.2)
+        _add_h1(kn_pa, n_p1, "ADHIKARANA_AUPASHLESHIKA", 1.0, "ADHIKARANA_AUPASHLESHIKA", wt=4.8)
+
+    # 16C: WS-3B Shatri V7.1 Sati-Saptami (2.3.37 + 3.4.67) + WS-3C Enclitics mA/te + WS-3D Rudha hita/yukta
+    V75_SATI_SHATRI_SCENES = [
+        ("guru", "M", "gurO", "gam", ["A"], "AgacCati", "Sizya", "M", "SizyAH", "sTA", ["ud"], "uttizWanti"),
+        ("rAjan", "M", "rAjani", "gam", ["A"], "AgacCati", "prajA", "F", "prajAH", "sTA", ["ud"], "uttizWanti"),
+        ("pitf", "M", "pitari", "gam", [], "gacCati", "putra", "M", "putrAH", "rud", [], "rudanti"),
+        ("muni", "M", "munO", "vad", [], "vadati", "CAtra", "M", "CAtrAH", "Sru", [], "SfRvanti"),
+        ("sUrya", "M", "sUrye", "i", ["ud"], "udyati", "kamala", "N", "kamalAni", "kas", ["vi"], "vikasanti"),
+        ("meGa", "M", "meGe", "garj", [], "garjati", "mayUra", "M", "mayUrAH", "nft", [], "nftyanti"),
+    ]
+    ADH_AUP_ID = EDGE_LABEL_TO_ID["ADHIKARANA_AUPASHLESHIKA"]
+    for idx_ss in range(2400):
+        s7_st, s7_lg, s7_sf, pr_r, pr_u, pr_sf, m1_st, m1_lg, m1_sf, mv_r, mv_u, mv_sf = rng.choice(V75_SATI_SHATRI_SCENES)
+        n_s7 = make_synth_nom_node(s7_st, 7, s7_lg, 1, p_vocab, ont_map, surf=s7_sf)
+        kn_sati = make_synth_kriya_node(_did(pr_r), d_vocab, dhatu_meta, upasargas=pr_u, krt_class="SHATRI", abhihita="KARTA", vibhakti=7, vacana=1, linga=s7_lg, surf=pr_sf, p_vocab=p_vocab, ont_map=ont_map)
+        n_m1 = make_synth_nom_node(m1_st, 1, m1_lg, 3, p_vocab, ont_map, surf=m1_sf)
+        kn_main = make_synth_kriya_node(_did(mv_r), d_vocab, dhatu_meta, upasargas=mv_u, krt_class="NONE_TINANTA", abhihita="KARTA", vacana=3, surf=mv_sf)
+        _add_h1(kn_sati, n_s7, "KARTA", 1.0, "KARTA", wt=5.6)
+        _add_h1(kn_main, n_m1, "KARTA", 1.0, "KARTA", wt=5.2)
+        _add_h1(kn_main, n_s7, "ADHIKARANA_AUPASHLESHIKA", 0.0, None, wt=5.2)
+        if idx_ss < 900:
+            nd_list = [n_s7, kn_sati, n_m1, kn_main]
+            pk = [pack_node_compact(x) for x in nd_list]
+            gp = [(1, [(0, KARTA_ID)]), (3, [(2, KARTA_ID)])]
+            w1 = [(1, []), (3, [(0, ADH_AUP_ID), (2, KARTA_ID)])]
+            h3_bank.append({
+                "nodes_i": np.stack([x[0] for x in pk]),
+                "nodes_f": np.stack([x[1] for x in pk]),
+                "partitions": [gp, w1],
+                "gold_idx": 0,
+            })
+
+    # 16C-2: Enclitic mA (`asataH mA sat gamaya`) & Enclitic te (`karmaRi aDikAraH te`) & Rudha hita/yukta
+    for _ in range(1200):
+        kn_gam_nic = make_synth_kriya_node(_did("gam"), d_vocab, dhatu_meta, sanadi=["nic"], krt_class="NONE_TINANTA", abhihita="KARTA", surf="gamaya")
+        n_ma = make_synth_nom_node("asmad", 2, "M", 1, p_vocab, ont_map, surf="mA")
+        src_st, dst_st = rng.choice([("asat", "sat"), ("tamas", "jyotis"), ("mftyu", "amfta"), ("aDarma", "Darma")])
+        n_src = make_synth_nom_node(src_st, 5, "N", 1, p_vocab, ont_map)
+        n_dst = make_synth_nom_node(dst_st, 2, "N", 1, p_vocab, ont_map)
+        _add_h1(kn_gam_nic, n_ma, "PRAYOJYA_KARTA", 1.0, "PRAYOJYA_KARTA", wt=5.4)
+        _add_h1(kn_gam_nic, n_dst, "KARMA", 1.0, "KARMA", wt=5.2)
+        _add_h1(kn_gam_nic, n_src, "APADANA", 1.0, "APADANA", wt=5.2)
+        # Enclitic te V6 -> aDikAraH
+        kn_as = make_synth_kriya_node(d_as2, d_vocab, dhatu_meta, krt_class="NONE_TINANTA", abhihita="KARTA", surf="asti")
+        n_adh = make_synth_nom_node("aDikAra", 1, "M", 1, p_vocab, ont_map, surf="aDikAraH")
+        n_te = make_synth_nom_node("yuzmad", 6, "M", 1, p_vocab, ont_map, surf="te")
+        _add_h2(n_adh, n_te, [kn_as], 1.0, "SHESHA_SHASHTHI_SVASVAMI", wt=5.0)
+        # Rudha hitaH / yuktaH (Ramayana 1.1.3)
+        n_ka = make_synth_nom_node("kim", 1, "M", 1, p_vocab, ont_map, surf="kaH")
+        n_hi = make_synth_nom_node("hita", 1, "M", 1, p_vocab, ont_map, linga_base="TRI", surf="hitaH")
+        n_sb = make_synth_nom_node("sarvaBUta", 7, "N", 3, p_vocab, ont_map, surf="sarvaBUtezu")
+        _add_h1(kn_as, n_ka, "KARTA", 1.0, "KARTA", wt=4.6)
+        _add_h1(kn_as, n_hi, "VIDHEYA_VISHESHANA", 1.0, "VIDHEYA_VISHESHANA", wt=4.8)
+        _add_h1(kn_as, n_sb, "ADHIKARANA_VAISHAYIKA", 1.0, "ADHIKARANA_VAISHAYIKA", wt=4.6)
+
+    # 16D: WS-5A 1.4.51 Dvikarmaka Karmani Passive (V1 Abhihita + V2 Anukta Karma!)
+    V75_DVIK_KARMANI = [
+        ("pracC", "pfcCyate", "Sizya", "SizyeRa", "guru", "M", "guruH", "praSna", "M", "praSnam"),
+        ("yAc", "yAcyate", "Bikzuka", "Bikzukena", "rAjan", "M", "rAjA", "Dana", "N", "Danam"),
+        ("brU", "ucyate", "guru", "guruRA", "Sizya", "M", "SizyaH", "Darma", "M", "Darmam"),
+        ("SAs", "SAsyate", "AcArya", "AcAryeRa", "bAlaka", "M", "bAlakaH", "satya", "N", "satyam"),
+        ("duh", "duhyate", "gopa", "gopena", "go", "F", "gOH", "payas", "N", "payaH"),
+        ("ji", "jIyate", "nara", "nareRa", "Satru", "M", "SatruH", "rAjya", "N", "rAjyam"),
+    ]
+    for _ in range(3200):
+        dr, dsf, ag_st, ag_sf, gk_st, gk_lg, gk_sf, pk_st, pk_lg, pk_sf = rng.choice(V75_DVIK_KARMANI)
+        did_dv = "DHATU:06.0149" if dr == "pracC" else _did(dr)
+        kn_dvp = make_synth_kriya_node(did_dv, d_vocab, dhatu_meta, krt_class="NONE_TINANTA", abhihita="KARMA", surf=dsf)
+        n_ag3 = make_synth_nom_node(ag_st, 3, "M", 1, p_vocab, ont_map, surf=ag_sf)
+        n_gk1 = make_synth_nom_node(gk_st, 1, gk_lg, 1, p_vocab, ont_map, surf=gk_sf)
+        n_pk2 = make_synth_nom_node(pk_st, 2, pk_lg, 1, p_vocab, ont_map, surf=pk_sf)
+        _add_h1(kn_dvp, n_ag3, "KARTA", 1.0, "KARTA", wt=5.4)
+        _add_h1(kn_dvp, n_gk1, "GAUNA_KARMA", 1.0, "GAUNA_KARMA", wt=5.6)
+        _add_h1(kn_dvp, n_gk1, "KARMA", 1.0, "GAUNA_KARMA", wt=4.8)
+        _add_h1(kn_dvp, n_pk2, "PRADHANA_KARMA", 1.0, "PRADHANA_KARMA", wt=5.6)
+        _add_h1(kn_dvp, n_pk2, "KARMA", 1.0, "PRADHANA_KARMA", wt=4.8)
+
+    # 16D-2: WS-5B General VIDHEYA_KARMA (1.4.49 motion/making/knowing verbs) + Pronoun/Noun Agreement (NO hacks!)
+    V75_VIDHEYA_KARMA_SCENES = [
+        ("vraj", "vraja", "asmad", "M", "mAm", "SaraRa", "N", "SaraRam"),
+        ("gam", "gacCa", "deva", "M", "devam", "SaraRa", "N", "SaraRam"),
+        ("yA", "yAti", "guru", "M", "gurum", "SaraRa", "N", "SaraRam"),
+        ("kf", "karoti", "rAma", "M", "rAmam", "rAjan", "M", "rAjAnam"),
+        ("man", "manyate", "guru", "M", "gurum", "deva", "M", "devam"),
+        ("jYA", "jAnAti", "Atman", "M", "AtmAnam", "brahman", "N", "brahma"),
+        ("kf", "karoti", "putra", "M", "putram", "paRqita", "M", "paRqitam"),
+    ]
+    VID_KARMA_ID = EDGE_LABEL_TO_ID["VIDHEYA_KARMA"]
+    for idx_vk in range(3000):
+        vr, vsf, t_st, t_lg, t_sf, g_st, g_lg, g_sf = rng.choice(V75_VIDHEYA_KARMA_SCENES)
+        kn_vk = make_synth_kriya_node(_did(vr), d_vocab, dhatu_meta, krt_class="NONE_TINANTA", abhihita="KARTA", surf=vsf)
+        n_tg = make_synth_nom_node(t_st, 2, t_lg, 1, p_vocab, ont_map, surf=t_sf)
+        n_gl = make_synth_nom_node(g_st, 2, g_lg, 1, p_vocab, ont_map, surf=g_sf)
+        _add_h1(kn_vk, n_tg, "KARMA", 1.0, "KARMA", wt=5.4)
+        _add_h1(kn_vk, n_gl, "VIDHEYA_KARMA", 1.0, "VIDHEYA_KARMA", wt=5.6)
+        _add_h1(kn_vk, n_tg, "VIDHEYA_KARMA", 0.0, "KARMA", wt=4.8)
+        _add_h2(n_tg, n_gl, [kn_vk], 0.0, "NO_LINK", wt=5.0)
+        # Pronoun/Noun + numeral eka agreement (both m.2.1 and n.2.1 taught symmetrically!)
+        n_eka_m = make_synth_nom_node("eka", 2, "M", 1, p_vocab, ont_map, linga_base="TRI", surf="ekam")
+        if t_lg == "M":
+            _add_h2(n_tg, n_eka_m, [kn_vk], 1.0, "VISHESHANA_ATTRIBUTIVE", wt=5.2)
+            _add_h1(kn_vk, n_eka_m, "KRIYA_VISHESHANA", 0.0, None, wt=5.0)
+        if g_lg == "N":
+            n_eka_n = make_synth_nom_node("eka", 2, "N", 1, p_vocab, ont_map, linga_base="TRI", surf="ekam")
+            _add_h2(n_gl, n_eka_n, [kn_vk], 1.0, "VISHESHANA_ATTRIBUTIVE", wt=4.6)
+        if idx_vk < 800:
+            # Multi-kriya lyap + primary verb scoping (`sarvaDarmAn parityajya mAm SaraRaM vraja`)
+            kn_ly = make_synth_kriya_node(_did("tyaj"), d_vocab, dhatu_meta, upasargas=["pari"], krt_class="KTVA_LYAP", abhihita="KARTA", surf="parityajya")
+            n_ab = make_synth_nom_node(rng.choice(["sarvaDarma", "pApa", "Baya", "moha"]), 2, "M", 3, p_vocab, ont_map)
+            _add_h1(kn_ly, n_ab, "KARMA", 1.0, "KARMA", wt=5.0)
+            _add_h1(kn_ly, n_tg, "KARMA", 0.0, None, wt=5.0)
+            nd_list = [n_ab, kn_ly, n_tg, n_gl, kn_vk]
+            pk = [pack_node_compact(x) for x in nd_list]
+            gp = [(1, [(0, KARMA_ID)]), (4, [(2, KARMA_ID), (3, VID_KARMA_ID)])]
+            w1 = [(1, [(2, KARMA_ID)]), (4, [(0, KARMA_ID), (3, VID_KARMA_ID)])]
+            w2 = [(1, []), (4, [(0, KARMA_ID), (2, KARMA_ID)])]
+            h3_bank.append({
+                "nodes_i": np.stack([x[0] for x in pk]),
+                "nodes_f": np.stack([x[1] for x in pk]),
+                "partitions": [gp, w1, w2],
+                "gold_idx": 0,
+            })
+
+    # 16D-3: WS-5C 2.3.66 LYUT V3+V6 + 2.3.36 Nimitta-Saptami + V4/V5 -eByaH + AtmanA KARANA + 3.4.70-72 Passive Kta
+    V75_LYUT_2_3_66 = [
+        ("paWana", "paW", "bAlaka", "bAlakena", "pustaka", "N", "pustakasya"),
+        ("rakzaRa", "rakz", "rAjan", "rAjYA", "prajA", "F", "prajAnAm"),
+        ("karaRa", "kf", "Sizya", "SizyeRa", "karman", "N", "karmaRaH"),
+        ("dAna", "dA", "nfpa", "nfpeRa", "Dana", "N", "Danasya"),
+    ]
+    for _ in range(1800):
+        ly_st, ly_r, a_st, a_sf, o_st, o_lg, o_sf = rng.choice(V75_LYUT_2_3_66)
+        kn_as2 = make_synth_kriya_node(d_as2, d_vocab, dhatu_meta, krt_class="NONE_TINANTA", abhihita="KARTA", surf="asti")
+        n_ly = make_synth_nom_node(ly_st, 1, "N", 1, p_vocab, ont_map, is_krd=True, krt_class="LYUT_GHAN_KTIN", dhatu_id_str=_did(ly_r), d_vocab=d_vocab, dhatu_meta=dhatu_meta)
+        n_a3 = make_synth_nom_node(a_st, 3, "M", 1, p_vocab, ont_map, surf=a_sf)
+        n_o6 = make_synth_nom_node(o_st, 6, o_lg, (3 if o_sf.endswith("Am") else 1), p_vocab, ont_map, surf=o_sf)
+        _add_h2(n_ly, n_o6, [kn_as2], 1.0, "KARMA_2_3_65", wt=5.2)
+        _add_h2(n_ly, n_a3, [kn_as2], 1.0, "KARTA_2_3_65", wt=5.4)
+        _add_h1(kn_as2, n_a3, "KARANA", 0.0, None, wt=4.6)
+
+    # 2.3.36 Nimitta-Saptami + V4/V5 -eByaH + AtmanA KARANA + 3.4.70-72 Passive Kta
+    V75_NIMITTA = [
+        ("han", "hanti", "carman", "N", "carmaRi", "dvIpin", "M", "dvIpinam"),
+        ("han", "hanti", "danta", "M", "dantayoH", "kuYjara", "M", "kuYjaram"),
+        ("han", "hanti", "keSa", "M", "keSezu", "camara", "M", "camaram"),
+        ("yat", "yatate", "Dana", "N", "Dane", "nara", "M", "naraH"),
+    ]
+    for _ in range(1800):
+        nr, nsf, nm_st, nm_lg, nm_sf, ob_st, ob_lg, ob_sf = rng.choice(V75_NIMITTA)
+        kn_nm = make_synth_kriya_node(_did(nr), d_vocab, dhatu_meta, krt_class="NONE_TINANTA", abhihita="KARTA", surf=nsf)
+        n_nm = make_synth_nom_node(nm_st, 7, nm_lg, (3 if nm_sf.endswith("ezu") else (2 if nm_sf.endswith("yoH") else 1)), p_vocab, ont_map, surf=nm_sf)
+        _add_h1(kn_nm, n_nm, "NIMITTA", 1.0, "NIMITTA", wt=5.2)
+        _add_h1(kn_nm, n_nm, "ADHIKARANA_AUPASHLESHIKA", 0.0, "NIMITTA", wt=4.8)
+
+        # V4/V5 -eByaH plural syncretism
+        if rng.random() < 0.5:
+            kn_d4 = make_synth_kriya_node(d_da3, d_vocab, dhatu_meta, krt_class="NONE_TINANTA", abhihita="KARTA", surf="dadAti")
+            rc_st = rng.choice(["brAhmaRa", "yAcaka", "Sizya", "dIna", "Bikzuka"])
+            n_v4 = make_synth_nom_node(rc_st, 4, "M", 3, p_vocab, ont_map, surf=rc_st[:-1] + "eByaH")
+            n_v5 = make_synth_nom_node(rc_st, 5, "M", 3, p_vocab, ont_map, surf=rc_st[:-1] + "eByaH")
+            _add_h1(kn_d4, n_v4, "SAMPRADANA", 1.0, "SAMPRADANA", wt=5.0)
+            _add_h1(kn_d4, n_v5, "APADANA", 0.0, None, wt=4.8)
+        else:
+            vr5, vsf5 = rng.choice([("pat", "patanti"), ("BI", "biBeti")])
+            kn_p5 = make_synth_kriya_node(_did(vr5), d_vocab, dhatu_meta, krt_class="NONE_TINANTA", abhihita="KARTA", surf=vsf5)
+            sr_st = rng.choice(["vfkza", "cora", "siMha", "parvata", "grAma"])
+            n_v5 = make_synth_nom_node(sr_st, 5, "M", 3, p_vocab, ont_map, surf=sr_st[:-1] + "eByaH")
+            n_v4 = make_synth_nom_node(sr_st, 4, "M", 3, p_vocab, ont_map, surf=sr_st[:-1] + "eByaH")
+            _add_h1(kn_p5, n_v5, "APADANA", 1.0, "APADANA", wt=5.0)
+            _add_h1(kn_p5, n_v4, "SAMPRADANA", 0.0, None, wt=4.8)
+
+        # Reflexive AtmanA KARANA (`udDaret AtmanA AtmAnam`)
+        kn_ud = make_synth_kriya_node(_did("hf"), d_vocab, dhatu_meta, upasargas=["ud"], krt_class="NONE_TINANTA", abhihita="KARTA", surf="udDaret")
+        n_at3 = make_synth_nom_node("Atman", 3, "M", 1, p_vocab, ont_map, surf="AtmanA")
+        n_at2 = make_synth_nom_node("Atman", 2, "M", 1, p_vocab, ont_map, surf="AtmAnam")
+        _add_h1(kn_ud, n_at3, "KARANA", 1.0, "KARANA", wt=5.0)
+        _add_h1(kn_ud, n_at2, "KARMA", 1.0, "KARMA", wt=5.0)
+
+        # 3.4.70-72 Dual-Voice Passive Kta (`tena PalaM prAptam`, `rAmeRa grAmaH gataH`)
+        kr_r, kr_u, kr_sf, ob_st, ob_lg, ob_sf = rng.choice([
+            ("Ap", ["pra"], "prAptam", "Pala", "N", "Palam"),
+            ("gam", [], "gataH", "grAma", "M", "grAmaH"),
+            ("viS", ["pra"], "pravizwam", "gfha", "N", "gfham"),
+        ])
+        kn_kp = make_synth_kriya_node(_did(kr_r), d_vocab, dhatu_meta, upasargas=kr_u, krt_class="KTA", abhihita="KARMA", vibhakti=1, vacana=1, linga=ob_lg, surf=kr_sf, p_vocab=p_vocab, ont_map=ont_map)
+        n_ka3 = make_synth_nom_node(rng.choice(["tad", "rAma", "Sizya", "nara"]), 3, "M", 1, p_vocab, ont_map)
+        n_ob1 = make_synth_nom_node(ob_st, 1, ob_lg, 1, p_vocab, ont_map, surf=ob_sf)
+        _add_h1(kn_kp, n_ka3, "KARTA", 1.0, "KARTA", wt=5.0)
+        _add_h1(kn_kp, n_ob1, "KARMA", 1.0, "KARMA", wt=5.0)
+
+    print(f"  Built Open-Vocab Paninian Contrastive Banks (v7.5): H1={len(h1_y):,} | H2={len(h2_att):,} | H3={len(h3_bank):,}!", flush=True)
     return (
         (h1_k_i, h1_k_f, h1_a_i, h1_a_f, h1_role, h1_y, h1_gold_role, h1_wt),
         (h2_h_i, h2_h_f, h2_m_i, h2_m_f, h2_flags, h2_bok_i, h2_bok_f, h2_att, h2_rel, h2_wt),

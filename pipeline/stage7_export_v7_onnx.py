@@ -102,11 +102,15 @@ def _export_hybrid_fp16_int8(
     quantize_gather: bool,
     fp16_gather_keys: tuple = (),
     w8a32_keys: tuple = (),
+    w8a32_gather_keys: tuple = (),
+    w8a32_group_keys: tuple = (),
+    w8a32_group_size: int = 32,
 ) -> tuple:
     """
-    Hybrid INT8 + W8A32 (per-channel weight-only INT8 / FP32 activation) + FP16-weight/FP32-activation
-    ONNX quantization. Uses ONLY standard opset-9+ `Cast`/`Mul`/`MatMul`/`Gemm`/`Gather` (ZERO new ops,
-    ZERO `DequantizeLinear`, exact 37-op WASM/WebGPU-safe op set). ORT constant-folds `Cast`/`Mul`
+    Hybrid INT8 + W8A32 (per-channel & group-32 weight-only INT8 / FP32 activation) +
+    FP16-weight/FP32-activation ONNX quantization. Uses ONLY standard opset-9+
+    `Cast`/`Mul`/`Reshape`/`MatMul`/`Gemm`/`Gather` (ZERO new ops, ZERO `DequantizeLinear`,
+    exact 37-op WASM/WebGPU-safe op set). ORT constant-folds `Cast`/`Mul`/`Reshape`
     at session init, eliminating dynamic uint8 activation quantization drift on sensitive SwiGLU & H3
     layers while keeping compact INT8 <= 35 MB and Web-INT8 <= 45 MB!
     """
@@ -135,35 +139,84 @@ def _export_hybrid_fp16_int8(
             fp16_done[inp_name] = cast_out
         return fp16_done[inp_name]
 
-    def to_w8a32_deq(inp_name: str, reduce_axis: int) -> str:
+    def to_w8a32_deq(inp_name: str, reduce_axis: int, group_size: int = 0) -> str:
         if inp_name not in w8_done:
             arr = numpy_helper.to_array(inits[inp_name]).astype(np.float32)
-            maxv = np.max(np.abs(arr), axis=reduce_axis, keepdims=True)
-            scale_safe = np.where(maxv > 0.0, maxv / 127.0, 1.0).astype(np.float32)
-            q = np.clip(np.round(arr / scale_safe), -127, 127).astype(np.int8)
-            scale = np.where(maxv > 0.0, scale_safe, 0.0).astype(np.float32)
-            q_name = inp_name + "__w8q"
-            s_name = inp_name + "__w8s"
-            cf_out = inp_name + "__w8f32"
-            deq_out = inp_name + "__w8deq"
-            m.graph.initializer.append(numpy_helper.from_array(q, name=q_name))
-            m.graph.initializer.append(numpy_helper.from_array(scale, name=s_name))
-            m.graph.initializer.remove(inits[inp_name])
-            del inits[inp_name]
-            new_nodes.append(
-                helper.make_node("Cast", inputs=[q_name], outputs=[cf_out], to=TensorProto.FLOAT, name=f"Cast_{q_name}")
-            )
-            new_nodes.append(
-                helper.make_node("Mul", inputs=[cf_out, s_name], outputs=[deq_out], name=f"Mul_{q_name}")
-            )
-            w8_done[inp_name] = deq_out
+            orig_shape = arr.shape
+            gshape = None
+            g_ax = None
+            if group_size > 0 and arr.ndim == 2:
+                if reduce_axis == 1 and orig_shape[1] % group_size == 0:
+                    gshape = (orig_shape[0], orig_shape[1] // group_size, group_size)
+                    g_ax = 2
+                elif reduce_axis == 0 and orig_shape[0] % group_size == 0:
+                    gshape = (orig_shape[0] // group_size, group_size, orig_shape[1])
+                    g_ax = 1
+            if gshape is not None:
+                a3 = arr.reshape(gshape)
+                maxv = np.max(np.abs(a3), axis=g_ax, keepdims=True)
+                sc16 = np.where(maxv > 0.0, maxv / 127.0, 1.0).astype(np.float16)
+                sc32 = sc16.astype(np.float32)
+                q = np.clip(np.round(a3 / sc32), -127, 127).astype(np.int8)
+                scale = np.where(maxv > 0.0, sc32, 0.0).astype(np.float16)
+                q_name = inp_name + "__w8q"
+                s_name = inp_name + "__w8s16"
+                s32_out = inp_name + "__w8s32"
+                cf_out = inp_name + "__w8f32"
+                mul_out = inp_name + "__w8mul"
+                deq_out = inp_name + "__w8deq"
+                sh_name = inp_name + "__w8sh"
+                m.graph.initializer.append(numpy_helper.from_array(q, name=q_name))
+                m.graph.initializer.append(numpy_helper.from_array(scale, name=s_name))
+                m.graph.initializer.append(numpy_helper.from_array(np.array(orig_shape, dtype=np.int64), name=sh_name))
+                m.graph.initializer.remove(inits[inp_name])
+                del inits[inp_name]
+                new_nodes.append(
+                    helper.make_node("Cast", inputs=[q_name], outputs=[cf_out], to=TensorProto.FLOAT, name=f"Cast_{q_name}")
+                )
+                new_nodes.append(
+                    helper.make_node("Cast", inputs=[s_name], outputs=[s32_out], to=TensorProto.FLOAT, name=f"Cast_{s_name}")
+                )
+                new_nodes.append(
+                    helper.make_node("Mul", inputs=[cf_out, s32_out], outputs=[mul_out], name=f"Mul_{q_name}")
+                )
+                new_nodes.append(
+                    helper.make_node("Reshape", inputs=[mul_out, sh_name], outputs=[deq_out], name=f"Reshape_{q_name}")
+                )
+                w8_done[inp_name] = deq_out
+            else:
+                maxv = np.max(np.abs(arr), axis=reduce_axis, keepdims=True)
+                scale_safe = np.where(maxv > 0.0, maxv / 127.0, 1.0).astype(np.float32)
+                q = np.clip(np.round(arr / scale_safe), -127, 127).astype(np.int8)
+                scale = np.where(maxv > 0.0, scale_safe, 0.0).astype(np.float32)
+                q_name = inp_name + "__w8q"
+                s_name = inp_name + "__w8s"
+                cf_out = inp_name + "__w8f32"
+                deq_out = inp_name + "__w8deq"
+                m.graph.initializer.append(numpy_helper.from_array(q, name=q_name))
+                m.graph.initializer.append(numpy_helper.from_array(scale, name=s_name))
+                m.graph.initializer.remove(inits[inp_name])
+                del inits[inp_name]
+                new_nodes.append(
+                    helper.make_node("Cast", inputs=[q_name], outputs=[cf_out], to=TensorProto.FLOAT, name=f"Cast_{q_name}")
+                )
+                new_nodes.append(
+                    helper.make_node("Mul", inputs=[cf_out, s_name], outputs=[deq_out], name=f"Mul_{q_name}")
+                )
+                w8_done[inp_name] = deq_out
         return w8_done[inp_name]
 
     for nd in m.graph.node:
         nm = (nd.name or "").lower()
         if nd.op_type == "Gather":
             inp0 = nd.input[0] if len(nd.input) > 0 else ""
-            if fp16_gather_keys and any(k in inp0.lower() for k in fp16_gather_keys):
+            if w8a32_gather_keys and any(k in inp0.lower() for k in w8a32_gather_keys):
+                if inp0 in inits and inits[inp0].data_type == TensorProto.FLOAT:
+                    nd.input[0] = to_w8a32_deq(inp0, reduce_axis=1, group_size=0)
+                elif inp0 in w8_done:
+                    nd.input[0] = w8_done[inp0]
+                excl.append(nd.name)
+            elif fp16_gather_keys and any(k in inp0.lower() for k in fp16_gather_keys):
                 if inp0 in inits and inits[inp0].data_type == TensorProto.FLOAT:
                     nd.input[0] = to_fp16_cast(inp0)
                 elif inp0 in fp16_done:
@@ -194,8 +247,11 @@ def _export_hybrid_fp16_int8(
                     elif inp in fp16_done:
                         nd.input[idx_i] = fp16_done[inp]
                 new_nodes.append(nd)
-            elif w8a32_keys and any(k in nm for k in w8a32_keys):
+            elif (w8a32_group_keys and any(k in nm for k in w8a32_group_keys)) or (
+                w8a32_keys and any(k in nm for k in w8a32_keys)
+            ):
                 n_w8_ops += 1
+                use_gs = w8a32_group_size if (w8a32_group_keys and any(k in nm for k in w8a32_group_keys)) else 0
                 for cand_name in (nd.name, f"{nd.name}_MatMul"):
                     excl.append(cand_name)
                 tb = any(a.name == "transB" and a.i == 1 for a in nd.attribute)
@@ -204,7 +260,7 @@ def _export_hybrid_fp16_int8(
                     if inp in inits and inits[inp].data_type == TensorProto.FLOAT:
                         arr = numpy_helper.to_array(inits[inp])
                         if arr.nbytes >= 4096:
-                            nd.input[idx_i] = to_w8a32_deq(inp, reduce_axis)
+                            nd.input[idx_i] = to_w8a32_deq(inp, reduce_axis, group_size=use_gs)
                     elif inp in w8_done:
                         nd.input[idx_i] = w8_done[inp]
                 new_nodes.append(nd)
@@ -237,61 +293,66 @@ def quantize_v7_pair(fp32_onnx: Path, int8_onnx: Path, web_int8_onnx: Path):
     prep_onnx = fp32_onnx.with_name(fp32_onnx.stem + "_prep.onnx")
     quant_pre_process(str(fp32_onnx), str(prep_onnx), skip_symbolic_shape=True)
 
-    # Tiny micro-heads (<0.1 MB total) stay full FP32; sensitive encoder/H1/H3 SwiGLU & attention
-    # layers stay W8A32 (INT8) or FP16-weight / FP32-activation (Web-INT8) so BOTH INT8 (<=35 MB)
-    # and Web-INT8 (<=45 MB) achieve <= 0.30% drift across ALL 35/35 locked 7-split metrics with
-    # exact 37-op WASM/WebGPU-safe op set and ZERO DequantizeLinear!
+    # Tiny micro-heads (<0.1 MB total) stay full FP32; LOO-verified sensitive encoder/H3 layers stay
+    # FP16-weight / FP32-activation, while remaining encoder/H3 layers use group-32 W8A32 (INT8) or
+    # per-channel W8A32 (Web-INT8) so BOTH INT8 (<=35 MB) and Web-INT8 (<=45 MB) achieve <= 0.25% drift
+    # across ALL 35/35 locked 7-split metrics with exact 37-op WASM/WebGPU-safe op set & 0 DequantizeLinear!
     fp32_micro = (
         "ont_proj", "vritti_proj",
         "h1_pair_to_role", "h1_role_head", "h1_yog_mlp.2",
         "h2_attach_head", "h2_mod_rel_head",
         "h3_score_head.3",
     )
-    fp16_heads = ("tail_gate", "h1_yog_mlp.0", "h3_score_head.1")
+    fp16_heads = (
+        "tail_gate", "h1_yog_mlp.0", "h3_score_head.1",
+        "kriya_out", "arg_out", "node_fuse",
+        "h3_kriya_tok_proj", "h3_slot_proj", "h3_clause_pool_proj",
+    )
 
     fp16_keys_i8 = fp16_heads + (
-        "kriya_in_proj", "kriya_out", "node_fuse",
-        "h3_kriya_tok_proj", "h3_slot_proj", "h3_clause_pool_proj",
-        "h3_cross_layers.1/ffn/w_down",
+        "kriya_in_proj", "arg_in_proj", "arg_blocks.1",
+        "h3_clause_layers.0/qkv", "h3_clause_layers.0/out_proj", "h3_clause_layers.0/ffn/w_down",
+        "h3_cross_layers.0/qkv", "h3_cross_layers.0/out_proj", "h3_cross_layers.0/ffn/w_down",
     )
-    w8a32_keys_i8 = (
-        "kriya_in_proj", "kriya_blocks",
-        "arg_in_proj", "arg_blocks", "arg_out",
-        "h1_in_proj", "h1_blocks",
+    w8a32_group_i8 = (
+        "kriya_blocks", "arg_blocks.0",
         "h3_clause_layers", "h3_cross_layers",
     )
+    w8a32_keys_i8 = (
+        "h1_in_proj", "h1_blocks",
+        "h2_in_proj", "h2_blocks",
+    )
+
     fp16_keys_web = fp16_heads + (
-        "kriya_in_proj", "kriya_blocks", "kriya_out",
-        "arg_in_proj", "arg_blocks.0/ffn/w_down", "arg_blocks.1/ffn/w_down", "arg_out",
-        "node_fuse",
-        "h3_kriya_tok_proj", "h3_slot_proj", "h3_clause_pool_proj",
-        "h3_clause_layers.0/qkv", "h3_clause_layers.0/out_proj", "h3_clause_layers.0/ffn/w_down",
-        "h3_clause_layers.1",
-        "h3_cross_layers.0", "h3_cross_layers.1",
+        "kriya_in_proj", "kriya_blocks.1",
+        "arg_in_proj", "arg_blocks",
+        "h3_clause_layers", "h3_cross_layers",
     )
     w8a32_keys_web = (
-        "arg_blocks",
+        "kriya_blocks.0",
         "h1_in_proj", "h1_blocks",
-        "h3_clause_layers.0",
+        "h2_in_proj", "h2_blocks",
     )
 
     f32_i8, f16_i8, w8_i8, ex_i8 = _export_hybrid_fp16_int8(
         prep_onnx, int8_onnx, fp16_keys_i8, fp32_micro,
-        quantize_gather=False, fp16_gather_keys=("e_prat", "e_dhatu"), w8a32_keys=w8a32_keys_i8,
+        quantize_gather=False, fp16_gather_keys=("e_dhatu",), w8a32_keys=w8a32_keys_i8,
+        w8a32_gather_keys=("e_prat",), w8a32_group_keys=w8a32_group_i8, w8a32_group_size=32,
     )
     f32_w, f16_w, w8_w, ex_w = _export_hybrid_fp16_int8(
         prep_onnx, web_int8_onnx, fp16_keys_web, fp32_micro,
-        quantize_gather=False, fp16_gather_keys=("e_prat", "e_dhatu"), w8a32_keys=w8a32_keys_web,
+        quantize_gather=False, fp16_gather_keys=("e_dhatu",), w8a32_keys=w8a32_keys_web,
+        w8a32_gather_keys=("e_prat",),
     )
     print(
-        f"  [V7.3 QUANT] INT8 FP32={f32_i8} FP16={f16_i8} W8A32={w8_i8} ({ex_i8} excl, Gather=FP16->FP32) | "
-        f"Web-INT8 FP32={f32_w} FP16={f16_w} W8A32={w8_w} ({ex_w} excl, Gather=FP16->FP32)",
+        f"  [V7.5 QUANT] INT8 FP32={f32_i8} FP16={f16_i8} W8A32={w8_i8} ({ex_i8} excl, e_prat=W8A32/e_dhatu=FP16) | "
+        f"Web-INT8 FP32={f32_w} FP16={f16_w} W8A32={w8_w} ({ex_w} excl, e_prat=W8A32/e_dhatu=FP16)",
         flush=True,
     )
 
     # Hard verification guard: ensure ZERO precision-critical scoring ops were silently quantized!
     for out_p, s_keys in (
-        (int8_onnx, fp32_micro + fp16_keys_i8 + w8a32_keys_i8),
+        (int8_onnx, fp32_micro + fp16_keys_i8 + w8a32_group_i8 + w8a32_keys_i8),
         (web_int8_onnx, fp32_micro + fp16_keys_web + w8a32_keys_web),
     ):
         qm = onnx.load(str(out_p), load_external_data=False)
@@ -514,7 +575,7 @@ def main():
     # Save compact FP16 PyTorch weights
     fp16_pt = out_dir / "paninigraph_v7_yogyata_fp16.pt"
     sd_fp16 = {k: (v.half() if v.is_floating_point() else v) for k, v in model.state_dict().items()}
-    torch.save({"arch_version": "v7.3", "model": sd_fp16, "val_metrics": ck.get("val_metrics", {})}, fp16_pt)
+    torch.save({"arch_version": "v7.5", "model": sd_fp16, "val_metrics": ck.get("val_metrics", {})}, fp16_pt)
 
     # Export FP32 ONNX
     fp32_onnx = out_dir / "paninigraph_v7_yogyata_fp32.onnx"
@@ -568,7 +629,7 @@ def main():
     print(f"Val Parity Web-INT8: {m_web} | delta={drift_web} (max_abs={max_abs_drift_web:.3f}%)", flush=True)
 
     manifest = {
-        "arch_version": "v7.4",
+        "arch_version": "v7.5",
         "checkpoint": str(args.checkpoint),
         "params": pstats,
         "sizes_mb": sizes,

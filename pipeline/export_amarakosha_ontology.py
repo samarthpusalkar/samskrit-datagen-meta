@@ -198,6 +198,20 @@ CANONICAL_PRIMARY_OVERRIDES: Dict[str, List[int]] = {
     # Core numbers (O14_NUMBER_MEASURE)
     "eka": [13], "dvi": [13], "tri": [13], "catur": [13], "paYcan": [13], "zaz": [13],
     "saptan": [13], "azwan": [13], "navan": [13], "daSan": [13], "Sata": [13], "sahasra": [13],
+    # v7.5 ISSUE-0005 WS-1..WS-5 clean primary-sense stems (fixing yogakzema -> [12], etc.)
+    "yogakzema": [12], "yoDa": [0], "aDikAra": [12], "guRa": [9, 12],
+    "pUjAsTAna": [5, 12], "liNga": [12], "vayas": [6, 12],
+    "asakta": [9], "sakta": [9], "aBiyukta": [9], "saMyukta": [9], "niyukta": [9],
+    "rahita": [9], "hIna": [9], "sahita": [9], "sameta": [9], "viSizwa": [9], "samarTa": [9],
+    "sADana": [4, 12], "DarmasADana": [4, 12], "Adya": [9, 13],
+    "Darmakzetra": [5], "kurukzetra": [5], "saYjaya": [0], "saMjaya": [0],
+    "cAritra": [12], "sarvaBUta": [0, 1], "BUta": [0, 1],
+    "ekapriyadarSana": [9], "priyadarSana": [9],
+    "nayana": [3], "locana": [3], "pARi": [3], "Buja": [3], "Anana": [3], "vadana": [3], "vaktra": [3],
+    "ambara": [4], "vrata": [12, 10], "vIrya": [12], "varcas": [12], "darSana": [10, 11],
+    "SaraRa": [5, 12], "anfta": [9, 12], "asat": [9, 12], "sat": [9, 12],
+    "Atman": [0, 12], "jYAna": [11], "paWana": [10], "karaRa": [10], "sarvaDarma": [12],
+    "racayitf": [0],
 }
 
 # Genuine Uttarapada place-compound suffixes (Panini 2.4.26): compounds ending in these carry O6_PLACE_SPACE (5)

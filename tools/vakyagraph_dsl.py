@@ -191,7 +191,7 @@ EDGE_SCHEMAS: Dict[str, Dict[str, Set[str]]] = {
     "prayojana":       {"src": {"kriya.primary", "kriya.sub"}, "tgt": {"kriya.sub", "entity"}},
     "samanadhikarana": {"src": {"kriya.visheshana"}, "tgt": ENTITY_ONLY},
     "sambandha":       {"src": {"entity"} | ALL_KRIYA_KINDS, "tgt": ENTITY_ONLY},
-    "visheshana":      {"src": {"entity"} | ALL_KRIYA_KINDS, "tgt": ENTITY_ONLY},
+    "visheshana":      {"src": {"entity"} | ALL_KRIYA_KINDS, "tgt": {"entity", "kriya.visheshana"}},
     "upapada":         {"src": ALL_KRIYA_KINDS | ENTITY_OR_AVYAYA, "tgt": ENTITY_OR_AVYAYA},
     "avyaya":          {"src": ALL_KRIYA_KINDS | ENTITY_ONLY, "tgt": {"avyaya"}},
 }
@@ -1088,6 +1088,10 @@ def _infer_manifest_from_v7_cand(cand: dict, is_primary: bool) -> Tuple[str, str
             return "kriya.sub", f"sub_{krt_norm}"
         return "avyaya", ""
 
+    _stem_rudha = _strip_id_prefix(sub.get("pratipadika_id") or sub.get("stem_slp1") or "", "PRAT:")
+    if _stem_rudha in ("hita", "ahita", "pavitra"):
+        return "entity", ""
+
     if vritti.get("is_kridanta") or sub.get("kridanta_spec"):
         vib = int(sub.get("pada_vibhakti", 1) or 1)
         if krt_norm in ("ktva", "lyap", "tumun"):
@@ -1157,21 +1161,30 @@ def from_v7_prediction(
         if isinstance(e["src"], int):
             out_counts[e["src"]] = out_counts.get(e["src"], 0) + 1
 
+    virtual_nodes_raw = list(pred.get("virtual_nodes") or [])
+    has_virtual_primary = any(str(vn.get("kind") or "") == "kriya.primary" for vn in virtual_nodes_raw)
+    subclause_kriya_indices = set((pred.get("v7_meta") or {}).get("subclause_kriya_indices") or [])
+
     primary_idx: Optional[int] = None
-    for idx, tok in enumerate(tokens):
-        cands = tok.get("candidates") or []
-        cand = cands[sel_indices[idx]] if idx < len(sel_indices) and sel_indices[idx] < len(cands) else (cands[0] if cands else {})
-        if cand.get("pada_kind") == "TINANTA" or cand.get("tinanta"):
-            if primary_idx is None or out_counts.get(idx, 0) >= out_counts.get(primary_idx, 0):
-                primary_idx = idx
-    if primary_idx is None:
+    if not has_virtual_primary:
         for idx, tok in enumerate(tokens):
+            if idx in subclause_kriya_indices:
+                continue
             cands = tok.get("candidates") or []
             cand = cands[sel_indices[idx]] if idx < len(sel_indices) and sel_indices[idx] < len(cands) else (cands[0] if cands else {})
-            kind, _ = _infer_manifest_from_v7_cand(cand, is_primary=True)
-            if kind == "kriya.primary":
-                primary_idx = idx
-                break
+            if cand.get("pada_kind") == "TINANTA" or cand.get("tinanta"):
+                if primary_idx is None or out_counts.get(idx, 0) >= out_counts.get(primary_idx, 0):
+                    primary_idx = idx
+        if primary_idx is None:
+            for idx, tok in enumerate(tokens):
+                if idx in subclause_kriya_indices:
+                    continue
+                cands = tok.get("candidates") or []
+                cand = cands[sel_indices[idx]] if idx < len(sel_indices) and sel_indices[idx] < len(cands) else (cands[0] if cands else {})
+                kind, _ = _infer_manifest_from_v7_cand(cand, is_primary=True)
+                if kind == "kriya.primary":
+                    primary_idx = idx
+                    break
 
     nodes: List[VakyaNode] = []
     idx_to_nid: Dict[Any, str] = {}
@@ -1181,6 +1194,8 @@ def from_v7_prediction(
         cands = tok.get("candidates") or []
         cand = cands[sel_indices[idx]] if idx < len(sel_indices) and sel_indices[idx] < len(cands) else (cands[0] if cands else {})
         kind, mf = _infer_manifest_from_v7_cand(cand, is_primary=(idx == primary_idx))
+        if idx in subclause_kriya_indices and kind == "kriya.visheshana":
+            kind = "kriya.sub"
         if kind in ("kriya.primary", "kriya.sub"):
             nid = f"k{ki}"
             ki += 1
@@ -1210,6 +1225,8 @@ def from_v7_prediction(
             if upasargas:
                 props["prefix"] = "+".join(upasargas) if isinstance(upasargas, list) else str(upasargas)
             props["manifest"] = mf
+            if kind == "kriya.sub" and idx in subclause_kriya_indices:
+                props["clause"] = "sub"
             if mf.startswith("tin_") and kind != "kriya.visheshana":
                 lak_raw = str(tin.get("lakara") or "Lat").upper()
                 props["lakara"] = LAKARA_UPPER_TO_CANON.get(lak_raw, "Lat")
@@ -1245,9 +1262,38 @@ def from_v7_prediction(
 
         nodes.append(VakyaNode(id=nid, kind=kind, props=props))
 
-    # Optional v7.4 ISSUE-0004 virtual arthapatti entities (only present when emit_arthapatti=True!)
+    # Virtual nodes: v7.4 ISSUE-0004 virtual: arthapatti entities AND v7.5 WS-3D virtual: nitya_adhyahara [asti] kriyas!
     existing_ids = {n.id for n in nodes}
-    for vn in (pred.get("virtual_nodes") or []):
+    for vn in virtual_nodes_raw:
+        vkind = str(vn.get("kind") or "entity")
+        if vkind in ("kriya.primary", "kriya.sub"):
+            vid = str(vn.get("id") or f"k{ki}")
+            if vid in existing_ids:
+                vid = f"k{ki}"
+            ki += 1
+            while vid in existing_ids:
+                vid = f"k{ki}"
+                ki += 1
+            existing_ids.add(vid)
+            idx_to_nid[vn.get("id", vid)] = vid
+            _v_vac_raw = str(vn.get("vacana") or "sg").lower()
+            _v_vac_map = {"ekavacana": "sg", "dvivacana": "du", "bahuvacana": "pl", "1": "sg", "2": "du", "3": "pl"}
+            vprops: Dict[str, Any] = {
+                "dhatu": _strip_id_prefix(str(vn.get("dhatu") or "02.0060"), "DHATU:"),
+                "root": str(vn.get("root") or "as"),
+                "manifest": str(vn.get("manifest") or "tin_kartari"),
+                "lakara": str(vn.get("lakara") or "Lat"),
+                "purusha": str(vn.get("purusha") or "prathama"),
+                "vacana": _v_vac_map.get(_v_vac_raw, _v_vac_raw if _v_vac_raw in VACANA_TO_IDX else "sg"),
+                "virtual": str(vn.get("virtual") or "nitya_adhyahara"),
+            }
+            if vkind == "kriya.sub":
+                vprops["clause"] = str(vn.get("clause") or "sub")
+            if vn.get("gloss"):
+                vprops["meta"] = {"gloss": str(vn["gloss"])}
+            nodes.append(VakyaNode(id=vid, kind=vkind, props=vprops))
+            continue
+
         vid = str(vn.get("id") or f"e_{vn.get('stem', 'jana')}")
         base_vid = vid
         suffix_n = 2
@@ -1256,7 +1302,7 @@ def from_v7_prediction(
             suffix_n += 1
         existing_ids.add(vid)
         idx_to_nid[vn.get("id", vid)] = vid
-        vprops: Dict[str, Any] = {
+        vprops = {
             "stem": str(vn.get("stem") or "jana"),
             "linga": _normalize_linga(vn.get("linga") or "m"),
             "virtual": str(vn.get("virtual") or "arthapatti"),
@@ -1285,7 +1331,10 @@ def from_v7_prediction(
         if not s_id or not t_id or s_id == t_id:
             continue
         raw_lbl = str(e.get("label") or "").upper()
-        rel = V7_LABEL_TO_DSL_REL.get(raw_lbl, f"ext:{raw_lbl.lower()}" if raw_lbl else "ext:rel")
+        if raw_lbl == "SAMANADHIKARANA_SHARED_ENTITY" and kind_by_id[s_id] == "kriya.visheshana" and kind_by_id[t_id] == "entity":
+            rel = "samanadhikarana"
+        else:
+            rel = V7_LABEL_TO_DSL_REL.get(raw_lbl, f"ext:{raw_lbl.lower()}" if raw_lbl else "ext:rel")
         # Ensure emitted edge respects schema endpoint kinds (fallback to ext:<label> if v7 emits non-canonical direction)
         es = EDGE_SCHEMAS.get(rel)
         if es and (kind_by_id[s_id] not in es["src"] or kind_by_id[t_id] not in es["tgt"]):
@@ -1297,8 +1346,19 @@ def from_v7_prediction(
             eprops["shared"] = True
         else:
             src_node = node_by_id.get(s_id)
+            tgt_node = node_by_id.get(t_id)
             src_mf = str(src_node.props.get("manifest", "")) if src_node else ""
-            if (rel == "karta" and src_mf in KARTARI_MODES) or (rel == "karma" and src_mf in KARMANI_MODES) or rel == "samanadhikarana":
+            tgt_vib = tgt_node.props.get("vibhakti") if tgt_node else None
+            is_sati_src = src_mf.startswith("sati_")
+            # v7.5 Paninian Fix: In Karmani passive of Dvikarmaka verbs (e.g. SizyeRa guruH praSnaM pfcCyate),
+            # ONLY the V1 Karma (`guruH`) is @abhihita — NEVER the V2 Anukta Karma (`praSnam`) or VIDHEYA_KARMA!
+            # Likewise in Kartari, ONLY V1 (or V7 for Sati-Saptami) Karta is @abhihita!
+            abhi_vib_ok = (tgt_vib is None) or (tgt_vib == (7 if is_sati_src else 1))
+            if (
+                (rel == "karta" and src_mf in KARTARI_MODES and abhi_vib_ok)
+                or (rel == "karma" and src_mf in KARMANI_MODES and abhi_vib_ok and raw_lbl != "VIDHEYA_KARMA")
+                or rel == "samanadhikarana"
+            ):
                 eprops["abhihita"] = True
         if e.get("panini_rule"):
             eprops["sutra"] = str(e["panini_rule"])

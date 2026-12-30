@@ -559,6 +559,124 @@ edges:
         self.assertTrue(rcs[0]["validation"]["is_exact"], rcs[0])
         self.assertEqual(rcs[0]["validation"]["total"], 5)
 
+    def test_v75_issue_0005_dsl_and_bridge_guarantees(self) -> None:
+        from vakya_ai_bridge import VidyutBridgeEngine, PORTABLE_NATIVE_LINGA
+
+        ve = VidyutBridgeEngine(dhatu_meta={
+            "DHATU:01.1137": {"aupadeshika_slp1": "ga\\mx~", "root_slp1": "gam", "gana": 1, "padi": "P", "base_karmakatva": "SAKARMAKA", "tier": "TIER_A_CORE"},
+            "DHATU:06.0149": {"aupadeshika_slp1": "pra\\Ca~", "root_slp1": "pracC", "gana": 6, "padi": "P", "base_karmakatva": "DVIKARMAKA", "tier": "TIER_A_CORE"},
+        })
+
+        # 1. Panini 2.4.17 yogakzema stays neuter (N)
+        self.assertEqual(PORTABLE_NATIVE_LINGA.get("yogakzema"), "n")
+
+        # 2. WS-3C bridge hygiene: kaH -> kim M.1.1, mA -> AVY + asmad V2.1, te -> tad + yuzmad V4/V6, gurO -> guru M.7.1, -AnAm -> 6.3, -SaH -> AVY
+        c_kah = ve.get_candidates("kaH")
+        self.assertEqual(c_kah[0]["subanta"]["pratipadika_id"], "PRAT:kim:1")
+        self.assertEqual((c_kah[0]["subanta"]["pada_linga"], c_kah[0]["subanta"]["pada_vibhakti"], c_kah[0]["subanta"]["pada_vacana"]), ("M", 1, 1))
+
+        c_ma = ve.get_candidates("mA")
+        self.assertTrue(any(c["subanta"]["vritti_flags"]["is_avyaya"] for c in c_ma))
+        self.assertTrue(any(c["subanta"]["pratipadika_id"] == "PRAT:asmad:1" and c["subanta"]["pada_vibhakti"] == 2 for c in c_ma))
+
+        c_te = ve.get_candidates("te")
+        self.assertTrue(any(c["subanta"]["pratipadika_id"] == "PRAT:yuzmad:1" and c["subanta"]["pada_vibhakti"] == 6 for c in c_te))
+
+        c_guro = ve.get_candidates("gurO")
+        self.assertTrue(any(c["subanta"]["pratipadika_id"] == "PRAT:guru:1" and c["subanta"]["pada_vibhakti"] == 7 for c in c_guro))
+
+        c_nitya = ve.get_candidates("nityABiyuktAnAm")
+        self.assertTrue(all(c["subanta"]["pada_vibhakti"] == 6 and c["subanta"]["pada_vacana"] == 3 for c in c_nitya), c_nitya)
+
+        c_ekashah = ve.get_candidates("ekaSaH")
+        self.assertTrue(c_ekashah[0]["subanta"]["vritti_flags"]["is_avyaya"], c_ekashah)
+
+        # Zero-width strip & WS-3D sandhi splits (8.3.34 + 6.1.114)
+        rec_r113 = ve.build_vakya_record("cAritreRa\u200b ca ko yuktaH sarvaBUtezu ko hitaH | vidvAn kaH kaH samarTaSca kaScEkapriyadarSanaH ||")
+        surfs = [t["surface_slp1"] for t in rec_r113["tokens"]]
+        self.assertIn("kaH", surfs)
+        self.assertIn("samarTaH", surfs)
+        self.assertIn("ekapriyadarSanaH", surfs)
+
+        # 3. tin_karmani @abhihita guard: ONLY V1 Karma gets @abhihita (NEVER V2 Anukta Karma or VIDHEYA_KARMA!)
+        rec_dvik = {
+            "text_slp1": "SizyeRa guruH praSnam pfcCyate",
+            "tokens": [
+                {"token_id": "t0", "index": 0, "surface_slp1": "SizyeRa", "candidates": [{"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:Sizya:1", "pada_linga": "M", "pada_vibhakti": 3, "pada_vacana": 1, "vritti_flags": {"is_avyaya": False}}}]},
+                {"token_id": "t1", "index": 1, "surface_slp1": "guruH", "candidates": [{"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:guru:1", "pada_linga": "M", "pada_vibhakti": 1, "pada_vacana": 1, "vritti_flags": {"is_avyaya": False}}}]},
+                {"token_id": "t2", "index": 2, "surface_slp1": "praSnam", "candidates": [{"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:praSna:1", "pada_linga": "M", "pada_vibhakti": 2, "pada_vacana": 1, "vritti_flags": {"is_avyaya": False}}}]},
+                {"token_id": "t3", "index": 3, "surface_slp1": "pfcCyate", "candidates": [{"pada_kind": "TINANTA", "tinanta": {"dhatu_id": "DHATU:06.0149", "root_slp1": "pracC", "lakara": "LAT", "purusha": 1, "vacana": 1, "abhihita_slot": "KARMA"}}]},
+            ],
+        }
+        pred_dvik = {
+            "selected_cand_indices": [0, 0, 0, 0],
+            "dag_edges": [
+                {"src": 3, "dst": 0, "label": "KARTA", "rel_prob": 0.99},
+                {"src": 3, "dst": 1, "label": "GAUNA_KARMA", "rel_prob": 0.99},
+                {"src": 3, "dst": 2, "label": "PRADHANA_KARMA", "rel_prob": 0.99},
+            ],
+        }
+        doc_dvik = from_v7_prediction(rec_dvik, pred_dvik)
+        self.assertTrue(validate_vkg(dump_vkg(doc_dvik)).ok)
+        edge_by_tgt = {e.target_id: e for e in doc_dvik.edges}
+        self.assertTrue(edge_by_tgt["e2"].props.get("abhihita"), "V1 karma guruH MUST be @abhihita")
+        self.assertFalse(edge_by_tgt["e3"].props.get("abhihita"), "V2 anukta karma praSnam MUST NOT be @abhihita")
+
+        # 4. Panini 3.4.67 sati_shatr keeps @abhihita on V7 karta
+        rec_sati = {
+            "text_slp1": "gurO AgacCati SizyAH uttizWanti",
+            "tokens": [
+                {"token_id": "t0", "index": 0, "surface_slp1": "gurO", "candidates": [{"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:guru:1", "pada_linga": "M", "pada_vibhakti": 7, "pada_vacana": 1, "vritti_flags": {"is_avyaya": False}}}]},
+                {"token_id": "t1", "index": 1, "surface_slp1": "AgacCati", "candidates": [{"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:Agam:1", "pada_linga": "M", "pada_vibhakti": 7, "pada_vacana": 1, "vritti_flags": {"is_avyaya": False, "is_kridanta": True}, "kridanta_spec": {"dhatu_id": "DHATU:01.1137", "root_slp1": "gam", "upasargas_slp1": ["A"], "krt_class": "shatr", "kridanta_class": "SHATRI"}}}]},
+                {"token_id": "t2", "index": 2, "surface_slp1": "SizyAH", "candidates": [{"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:Sizya:1", "pada_linga": "M", "pada_vibhakti": 1, "pada_vacana": 3, "vritti_flags": {"is_avyaya": False}}}]},
+                {"token_id": "t3", "index": 3, "surface_slp1": "uttizWanti", "candidates": [{"pada_kind": "TINANTA", "tinanta": {"dhatu_id": "DHATU:01.1077", "root_slp1": "sTA", "upasargas_slp1": ["ud"], "lakara": "LAT", "purusha": 1, "vacana": 3, "abhihita_slot": "KARTA"}}]},
+            ],
+        }
+        pred_sati = {
+            "selected_cand_indices": [0, 0, 0, 0],
+            "dag_edges": [
+                {"src": 3, "dst": 2, "label": "KARTA", "rel_prob": 0.99},
+                {"src": 3, "dst": 1, "label": "SATI_SAPTAMI_FRAME", "rel_prob": 0.99},
+                {"src": 1, "dst": 0, "label": "KARTA", "rel_prob": 0.99},
+            ],
+        }
+        doc_sati = from_v7_prediction(rec_sati, pred_sati)
+        self.assertTrue(validate_vkg(dump_vkg(doc_sati)).ok)
+        sati_karta = [e for e in doc_sati.edges if e.source_id == "k1" and e.target_id == "e1"][0]
+        self.assertTrue(sati_karta.props.get("abhihita"), "3.4.67 sati_shatr karta MUST carry @abhihita")
+
+        # 5. WS-3D Single-Vakya Mahavakya virtual [asti] + ext:samuccaya + Rudha hita
+        rec_maha = {
+            "text_slp1": "kaH hitaH kaH samarTaH",
+            "tokens": [
+                {"token_id": "t0", "index": 0, "surface_slp1": "kaH", "candidates": [{"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:kim:1", "pada_linga": "M", "pada_vibhakti": 1, "pada_vacana": 1, "vritti_flags": {"is_avyaya": False}}}]},
+                {"token_id": "t1", "index": 1, "surface_slp1": "hitaH", "candidates": [{"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:hita:1", "pada_linga": "M", "pada_vibhakti": 1, "pada_vacana": 1, "vritti_flags": {"is_avyaya": False, "is_kridanta": True}, "kridanta_spec": {"dhatu_id": "DHATU:03.0011", "root_slp1": "DA", "krt_class": "kta", "kridanta_class": "KTA"}}}]},
+                {"token_id": "t2", "index": 2, "surface_slp1": "kaH", "candidates": [{"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:kim:1", "pada_linga": "M", "pada_vibhakti": 1, "pada_vacana": 1, "vritti_flags": {"is_avyaya": False}}}]},
+                {"token_id": "t3", "index": 3, "surface_slp1": "samarTaH", "candidates": [{"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:samarTa:1", "pada_linga": "M", "pada_vibhakti": 1, "pada_vacana": 1, "vritti_flags": {"is_avyaya": False}}}]},
+            ],
+        }
+        pred_maha = {
+            "selected_cand_indices": [0, 0, 0, 0],
+            "virtual_nodes": [
+                {"id": "vk_asti_1", "kind": "kriya.sub", "clause": "sub", "dhatu": "02.0060", "root": "as", "manifest": "tin_kartari", "lakara": "Lat", "purusha": "prathama", "vacana": "sg", "virtual": "nitya_adhyahara"},
+                {"id": "vk_asti_2", "kind": "kriya.primary", "dhatu": "02.0060", "root": "as", "manifest": "tin_kartari", "lakara": "Lat", "purusha": "prathama", "vacana": "sg", "virtual": "nitya_adhyahara"},
+            ],
+            "dag_edges": [
+                {"src": "vk_asti_1", "dst": 0, "label": "KARTA", "rel_prob": 0.99},
+                {"src": "vk_asti_1", "dst": 1, "label": "VIDHEYA_VISHESHANA", "rel_prob": 0.99},
+                {"src": "vk_asti_2", "dst": 2, "label": "KARTA", "rel_prob": 0.99},
+                {"src": "vk_asti_2", "dst": 3, "label": "VIDHEYA_VISHESHANA", "rel_prob": 0.99},
+                {"src": "vk_asti_2", "dst": "vk_asti_1", "label": "SAMUCCAYA", "rel_prob": 1.0},
+            ],
+        }
+        doc_maha = from_v7_prediction(rec_maha, pred_maha)
+        vkg_maha = dump_vkg(doc_maha)
+        val_maha = validate_vkg(vkg_maha)
+        self.assertTrue(val_maha.ok, [str(e) for e in val_maha.errors])
+        self.assertEqual(sum(1 for n in doc_maha.nodes if n.kind == "kriya.primary"), 1)
+        self.assertTrue(any(n.props.get("stem") == "hita" and n.kind == "entity" for n in doc_maha.nodes), "AMB-30 Rudha hita must be entity")
+        self.assertTrue(any(e.relation == "ext:samuccaya" for e in doc_maha.edges), vkg_maha)
+
 
 if __name__ == "__main__":
     unittest.main()

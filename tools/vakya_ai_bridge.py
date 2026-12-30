@@ -152,32 +152,39 @@ COMMON_AVYAYAS: Dict[str, str] = {
     "tu": "but", "kintu": "but", "parantu": "but", "yadi": "if", "tarhi": "then",
     "yadA": "when", "tadA": "then", "yatra": "where", "tatra": "there", "atra": "here",
     "kutra": "where?", "sarvatra": "everywhere", "kadA": "when?", "sadA": "always",
+    "kadAcana": "ever/at any time", "kadAcid": "sometimes", "sarvaTA": "in every way",
     "aDunA": "now", "adya": "today", "SvaH": "tomorrow", "hyaH": "yesterday",
     "saha": "with (upapada V3)", "sArDam": "with", "sAkam": "with", "samam": "with",
     "vinA": "without", "namaH": "salutation (upapada V4)", "svasti": "blessing",
     "alam": "enough", "aBitaH": "around", "paritaH": "around", "prati": "towards",
     "BUyaH": "again", "punaH": "again", "SIram": "quickly", "SIGram": "quickly",
     "SanEH": "slowly", "uccEH": "loudly", "tUzRIm": "silently", "nIcEH": "lowly",
-    "kila": "indeed", "Kalu": "indeed", "nanu": "surely", "aho": "oh",
+    "kila": "indeed", "Kalu": "indeed", "nanu": "surely", "aho": "oh", "nUnam": "surely",
     "kutaH": "whence?", "ataH": "therefore", "tataH": "thence", "yataH": "whence",
-    "sarvadA": "always", "evam": "thus", "kila": "indeed", "yaTA": "as", "taTA": "so",
+    "sarvadA": "always", "evam": "thus", "samyak": "properly", "yaTA": "as", "taTA": "so",
 }
 
-# High-frequency pronouns for portable fallback when vidyut-kosha binary is not mounted
+# High-frequency pronouns + 8.1.20-23 enclitics (mA, me, tvA, te, naH, vaH)
 PRONOUN_TABLE: Dict[str, List[Tuple[str, str, int, int]]] = {
     "aham": [("asmad", "m", 1, 1)], "mAm": [("asmad", "m", 2, 1)], "mayA": [("asmad", "m", 3, 1)],
     "mahyam": [("asmad", "m", 4, 1)], "mat": [("asmad", "m", 5, 1)], "mama": [("asmad", "m", 6, 1)],
     "mayi": [("asmad", "m", 7, 1)], "vayam": [("asmad", "m", 1, 3)], "asmAn": [("asmad", "m", 2, 3)],
     "asmABiH": [("asmad", "m", 3, 3)], "asmAkam": [("asmad", "m", 6, 3)],
+    "mA": [("asmad", "m", 2, 1)],
+    "me": [("asmad", "m", 4, 1), ("asmad", "m", 6, 1)],
+    "naH": [("asmad", "m", 2, 3), ("asmad", "m", 4, 3), ("asmad", "m", 6, 3)],
     "tvam": [("yuzmad", "m", 1, 1)], "tvAm": [("yuzmad", "m", 2, 1)], "tvayA": [("yuzmad", "m", 3, 1)],
     "tuByam": [("yuzmad", "m", 4, 1)], "tava": [("yuzmad", "m", 6, 1)], "tvayi": [("yuzmad", "m", 7, 1)],
     "yUyam": [("yuzmad", "m", 1, 3)], "yuzmAkam": [("yuzmad", "m", 6, 3)],
+    "tvA": [("yuzmad", "m", 2, 1)],
+    "vaH": [("yuzmad", "m", 2, 3), ("yuzmad", "m", 4, 3), ("yuzmad", "m", 6, 3)],
     "saH": [("tad", "m", 1, 1)], "sa": [("tad", "m", 1, 1)], "tam": [("tad", "m", 2, 1)],
     "tena": [("tad", "m", 3, 1)], "tasmE": [("tad", "m", 4, 1)], "tasmAt": [("tad", "m", 5, 1)],
     "tasya": [("tad", "m", 6, 1)], "tasmin": [("tad", "m", 7, 1)],
     "sA": [("tad", "f", 1, 1)], "tAm": [("tad", "f", 2, 1)], "tayA": [("tad", "f", 3, 1)],
     "tasyAH": [("tad", "f", 6, 1)], "tat": [("tad", "n", 1, 1), ("tad", "n", 2, 1)],
-    "te": [("tad", "m", 1, 3), ("tad", "f", 1, 2)], "tAn": [("tad", "m", 2, 3)], "tEH": [("tad", "m", 3, 3)],
+    "te": [("tad", "m", 1, 3), ("yuzmad", "m", 4, 1), ("yuzmad", "m", 6, 1), ("tad", "f", 1, 2)],
+    "tAn": [("tad", "m", 2, 3)], "tEH": [("tad", "m", 3, 3)],
     "tezAm": [("tad", "m", 6, 3)],
     "ayam": [("idam", "m", 1, 1)], "iyam": [("idam", "f", 1, 1)], "idam": [("idam", "n", 1, 1), ("idam", "n", 2, 1)],
     "kaH": [("kim", "m", 1, 1)], "kA": [("kim", "f", 1, 1)], "kim": [("kim", "n", 1, 1), ("kim", "n", 2, 1)],
@@ -194,8 +201,8 @@ UPASARGA_LIST_SLP1: List[str] = [
 PORTABLE_SUBANTA_PATTERNS: List[Tuple[str, str, str, int, int]] = [
     # (suffix, stem_replace, linga, vibhakti, vacana)
     ("AByAm", "a", "m", 3, 2), ("AByAm", "a", "m", 4, 2), ("AByAm", "a", "m", 5, 2),
-    ("eByaH", "a", "m", 4, 3), ("eByaH", "a", "m", 5, 3),
-    ("AnAm", "a", "m", 6, 3), ("ARAm", "a", "m", 6, 3),
+    ("eByaH", "a", "m", 4, 3), ("eByaH", "a", "m", 5, 3), ("eByaH", "a", "n", 4, 3), ("eByaH", "a", "n", 5, 3),
+    ("AnAm", "a", "m", 6, 3), ("AnAm", "a", "n", 6, 3), ("ARAm", "a", "m", 6, 3), ("ARAm", "a", "n", 6, 3),
     ("InAm", "i", "m", 6, 3), ("InAm", "i", "f", 6, 3), ("IRAm", "i", "m", 6, 3),
     ("UnAm", "u", "m", 6, 3), ("UnAm", "u", "n", 6, 3), ("URAm", "u", "m", 6, 3),
     ("fRAm", "f", "m", 6, 3), ("fRAm", "f", "f", 6, 3),
@@ -212,12 +219,14 @@ PORTABLE_SUBANTA_PATTERNS: List[Tuple[str, str, str, int, int]] = [
     ("ayA", "A", "f", 3, 1), ("AyE", "A", "f", 4, 1), ("AyAH", "A", "f", 5, 1), ("AyAH", "A", "f", 6, 1),
     ("AyAm", "A", "f", 7, 1), ("Am", "A", "f", 2, 1), ("A", "A", "f", 1, 1), ("ABiH", "A", "f", 3, 3),
     ("In", "i", "m", 2, 3), ("iH", "i", "m", 1, 1), ("im", "i", "m", 2, 1), ("inA", "i", "m", 3, 1),
-    ("aye", "i", "m", 4, 1), ("eH", "i", "m", 5, 1), ("eH", "i", "m", 6, 1), ("eH", "i", "f", 5, 1), ("eH", "i", "f", 6, 1), ("O", "i", "m", 7, 1),
+    ("aye", "i", "m", 4, 1), ("eH", "i", "m", 5, 1), ("eH", "i", "m", 6, 1), ("eH", "i", "f", 5, 1), ("eH", "i", "f", 6, 1),
+    ("O", "u", "m", 7, 1), ("O", "u", "f", 7, 1), ("O", "i", "m", 7, 1),
     ("RA", "i", "n", 3, 1), ("nA", "i", "n", 3, 1), ("zRA", "zi", "n", 3, 1),
     ("uH", "u", "m", 1, 1), ("um", "u", "m", 2, 1), ("unA", "u", "m", 3, 1), ("ave", "u", "m", 4, 1),
     ("oH", "u", "m", 5, 1), ("oH", "u", "m", 6, 1),
     ("uH", "f", "m", 5, 1), ("uH", "f", "m", 6, 1), ("uH", "f", "f", 5, 1), ("uH", "f", "f", 6, 1),
     ("yAH", "I", "f", 5, 1), ("yAH", "I", "f", 6, 1), ("yAm", "I", "f", 7, 1), ("Im", "I", "f", 2, 1), ("I", "I", "f", 1, 1),
+    ("vAn", "vas", "m", 1, 1), ("vAn", "vat", "m", 1, 1),
     ("I", "in", "m", 1, 1), ("inam", "in", "m", 2, 1), ("inA", "in", "m", 3, 1),
     ("jYaH", "jan", "m", 5, 1), ("jYaH", "jan", "m", 6, 1), ("jYAm", "jan", "m", 6, 3),
     ("aH", "an", "m", 5, 1), ("aH", "an", "m", 6, 1), ("A", "an", "m", 1, 1),
@@ -225,15 +234,21 @@ PORTABLE_SUBANTA_PATTERNS: List[Tuple[str, str, str, int, int]] = [
     ("Am", "", "m", 6, 3), ("Am", "", "f", 6, 3),
 ]
 
-# Native grammatical gender grounding for portable mode (when Kosha is not mounted)
+# Native grammatical gender grounding (Kosha-verified; used in both server & portable modes!)
 PORTABLE_NATIVE_LINGA: Dict[str, str] = {
-    # Neuter (N)
+    # Neuter (N) — includes Panini 2.4.17 Samahara Dvandva yogakzema!
     "muKa": "n", "sasya": "n", "paritrARa": "n", "yuga": "n", "kAvya": "n", "vacana": "n",
     "gIta": "n", "Dana": "n", "suKa": "n", "duHKa": "n", "akzi": "n", "nagara": "n",
     "vana": "n", "gfha": "n", "pustaka": "n", "vastra": "n", "jala": "n", "Bojana": "n",
     "Pala": "n", "puzpa": "n", "patra": "n", "SAstra": "n", "vAkya": "n", "rAjya": "n",
     "tIrTa": "n", "kzetra": "n", "mitra": "n", "OzaDa": "n", "Arogya": "n", "rakzaRa": "n",
-    "pAlana": "n", "dAna": "n", "kArya": "n", "satya": "n", "Baya": "n", "anna": "n",
+    "pAlana": "n", "dAna": "n", "kArya": "n", "satya": "n", "anfta": "n", "Baya": "n", "anna": "n",
+    "utpala": "n", "kamala": "n", "padma": "n", "SarIra": "n", "SaraRa": "n", "karman": "n",
+    "sADana": "n", "DarmasADana": "n", "jYAna": "n", "amfta": "n", "yogakzema": "n",
+    "Darmakzetra": "n", "kurukzetra": "n", "cAritra": "n", "liNga": "n", "vayas": "n",
+    "pUjAsTAna": "n", "paWana": "n", "karaRa": "n", "darSana": "n", "netra": "n",
+    "nayana": "n", "locana": "n", "ambara": "n", "vrata": "n", "yaSas": "n", "bala": "n",
+    "manas": "n", "cetas": "n", "asat": "n", "sat": "n", "sarvaBUta": "n", "BUta": "n",
     # Masculine (M)
     "vinaya": "m", "vinASa": "m", "meGa": "m", "sADu": "m", "duzkft": "m", "siMha": "m",
     "mfga": "m", "pAda": "m", "hasta": "m", "grAma": "m", "granTa": "m", "Darma": "m",
@@ -243,11 +258,14 @@ PORTABLE_NATIVE_LINGA: Dict[str, str] = {
     "putra": "m", "gAyaka": "m", "Bikzuka": "m", "devadatta": "m", "kAlidAsa": "m",
     "alasa": "m", "avidya": "m", "supta": "m", "pAWa": "m", "yajYa": "m", "daRqa": "m",
     "pitf": "m", "BrAtf": "m", "jAmAtf": "m", "kartf": "m", "dAtf": "m", "netf": "m",
+    "praSna": "m", "yoDa": "m", "guRa": "m", "aDikAra": "m", "deSa": "m", "sarvaDarma": "m",
+    "saYjaya": "m", "saMjaya": "m", "Atman": "m", "bAhu": "m", "pARi": "m", "kaRWa": "m",
+    "racayitf": "m", "bAlaka": "m", "nfpa": "m", "Sizya": "m",
     # Feminine (F)
     "vidyA": "f", "pAtratA": "f", "saBA": "f", "nadI": "f", "devI": "f", "sItA": "f",
     "kanyA": "f", "mAlA": "f", "kaTA": "f", "pUjA": "f", "sevA": "f", "dayA": "f",
     "kfpA": "f", "kzuDA": "f", "prajA": "f", "latA": "f", "gaNgA": "f", "ayoDyA": "f",
-    "mAtf": "f", "duhitf": "f", "svasf": "f",
+    "mAtf": "f", "duhitf": "f", "svasf": "f", "bAlikA": "f",
 }
 
 _BRIDGE_UPAPADA_KVIP_STEMS = {
@@ -304,7 +322,16 @@ TRILINGA_BRIDGE_STEMS = {
     "mahat", "vIra", "SUra", "sADu", "SAnta", "pavitra", "nIla", "Sukla", "rakta",
     "supta", "alasa", "avidya", "KaYja", "kARa", "baDira", "anDa",
     "vAgvid", "vedavid", "Darmavid", "tattvavid", "sarvavid", "duzkft", "vidvas",
+    "samarTa", "asakta", "sakta", "aBiyukta", "hita", "ahita", "Adya", "ekapriyadarSana",
+    "maDura", "eka", "priya", "pIta", "svAdu", "pakva", "cAru", "sarva",
 }
+
+_ZERO_WIDTH_RE = re.compile(r"[\u200B-\u200D\u2060\uFEFF]+")
+
+
+def strip_zero_width(text: str) -> str:
+    """Strip invisible Unicode zero-width format characters (WS-3C)."""
+    return _ZERO_WIDTH_RE.sub("", text or "")
 
 
 def has_devanagari(text: str) -> bool:
@@ -312,7 +339,7 @@ def has_devanagari(text: str) -> bool:
 
 
 def to_slp1(text: str) -> str:
-    s = (text or "").strip()
+    s = strip_zero_width(text).strip()
     if not s:
         return ""
     if has_devanagari(s):
@@ -323,7 +350,7 @@ def to_slp1(text: str) -> str:
 
 
 def to_deva(text: str) -> str:
-    s = (text or "").strip()
+    s = strip_zero_width(text).strip()
     if not s or has_devanagari(s):
         return s
     return vlipi.transliterate(s, vlipi.Scheme.Slp1, vlipi.Scheme.Devanagari)
@@ -331,7 +358,7 @@ def to_deva(text: str) -> str:
 
 def normalize_final_anusvara_slp1(tok: str) -> str:
     """Normalize final anusvara M -> m for Vidyut Kosha/Prakriya lookup (e.g. vanaM -> vanam)."""
-    s = re.sub(r"[|।॥,.!?;:\"'\(\)\[\]]+", "", (tok or "").strip())
+    s = re.sub(r"[|।॥,.!?;:\"'\(\)\[\]]+", "", strip_zero_width(tok).strip())
     if s.endswith("M"):
         s = s[:-1] + "m"
     return s
@@ -342,7 +369,7 @@ def split_into_vakyas(text: str) -> List[str]:
     Split prose multi-sentence input into independent vakyas while keeping
     2-hemistich shlokas (`... । ... ॥` or `... | ... ||`) together as one vakya!
     """
-    raw = (text or "").strip()
+    raw = strip_zero_width(text).strip()
     if not raw:
         return []
     # Keep shloka half-verse `। ... ॥` or `| ... ||` intact; split on `॥`, `||`, `.`, `?`, `!`
@@ -563,12 +590,16 @@ class VidyutBridgeEngine:
         for did, meta in tier_a:
             base_karm = meta.get("base_karmakatva", "SAKARMAKA")
             padi = meta.get("padi", "P")
-            for lak in ("Lat", "Lan", "Lot", "Lrt", "Lit", "VidhiLin"):
+            for lak in ("Lat", "Lan", "Lot", "Lrt", "Lit", "VidhiLin", "Lun"):
                 for abhi in ("KARTA", "KARMA"):
                     if abhi == "KARMA" and (lak != "Lat" or base_karm == "AKARMAKA"):
                         continue
                     for pur, vac in ((1, 1), (1, 3), (2, 1), (3, 1)):
-                        if lak not in ("Lat", "Lit") and (pur, vac) != (1, 1):
+                        if lak == "Lot" and (pur, vac) not in ((1, 1), (2, 1)):
+                            continue
+                        if lak == "Lun" and (pur, vac) not in ((1, 1), (1, 3)):
+                            continue
+                        if lak not in ("Lat", "Lit", "Lot", "Lun") and (pur, vac) != (1, 1):
                             continue
                         for form in self.derive_tinanta(did, abhi, lak, pur, vac):
                             idx.setdefault(form, []).append({
@@ -877,6 +908,160 @@ class VidyutBridgeEngine:
                     })
                     has_basic_in_ont = True
 
+        # v7.5 WS-3D (AMB-30): On `yukta*`, prefer Sakarmaka 07.0007 (yujir yoge) over Akarmaka 04.0074 (yujA samADO)
+        if key.startswith("yukta"):
+            for c in normed:
+                ks = ((c.get("subanta") or {}).get("kridanta_spec") or {})
+                if ks.get("dhatu_id") == "DHATU:04.0074" and "DHATU:07.0007" in self.dhatu_meta:
+                    ks["dhatu_id"] = "DHATU:07.0007"
+                    ks["karmakatva"] = "SAKARMAKA"
+
+        # v7.5 WS-5B: Upgrade bare AVYAYA prefixed -ya forms (e.g. parityajya) to Vidyut-verified KTVA_LYAP!
+        if (
+            key.endswith("ya")
+            and len(key) >= 6
+            and not any(
+                c.get("pada_kind") == "TINANTA"
+                or ((c.get("subanta") or {}).get("kridanta_spec") or {}).get("kridanta_class") == "KTVA_LYAP"
+                for c in normed
+            )
+            and all(((c.get("subanta") or {}).get("vritti_flags") or {}).get("is_avyaya") for c in normed)
+        ):
+            lyap_found = False
+            for upa in UPASARGA_LIST_SLP1:
+                if not key.startswith(upa) or len(key) <= len(upa) + 2:
+                    continue
+                rem = key[len(upa):]
+                for did, meta in self.dhatu_meta.items():
+                    if meta.get("tier") != "TIER_A_CORE":
+                        continue
+                    r = meta.get("root_slp1", "")
+                    if r and (rem.startswith(r[:2]) or rem.startswith(r[0])):
+                        if key in self.derive_kridanta(did, "sub_lyap", upasargas=[upa]):
+                            normed = [{
+                                "candidate_id": "c_lyap",
+                                "pada_kind": "SUBANTA",
+                                "subanta": {
+                                    "pratipadika_id": f"PRAT:{r}:1",
+                                    "vritti_flags": {"is_avyaya": True, "is_kridanta": True, "is_taddhitanta": False, "is_samasta_pada": False},
+                                    "pratipadika_linga": "AVY",
+                                    "pada_linga": "AVY",
+                                    "pada_vibhakti": 0,
+                                    "pada_vacana": 0,
+                                    "ontology_classes": [],
+                                    "kridanta_spec": {
+                                        "dhatu_id": did,
+                                        "root_slp1": r,
+                                        "upasargas_slp1": [upa],
+                                        "krt_class": "lyap",
+                                        "kridanta_class": "KTVA_LYAP",
+                                    },
+                                },
+                            }]
+                            lyap_found = True
+                            break
+                if lyap_found:
+                    break
+
+        # v7.5 WS-3B: Synthesize Vidyut-verified SHATRI M/N.7.1 candidates on Class-1/4/6/10 -ti Lat 3SG verbs
+        if key.endswith("ti") and len(key) >= 4:
+            has_shatri_v7 = any(
+                c.get("pada_kind") == "SUBANTA"
+                and ((c.get("subanta") or {}).get("kridanta_spec") or {}).get("kridanta_class") == "SHATRI"
+                and int((c.get("subanta") or {}).get("pada_vibhakti") or 0) == 7
+                and int((c.get("subanta") or {}).get("pada_vacana") or 0) == 1
+                for c in normed
+            )
+            if not has_shatri_v7:
+                for c in list(normed):
+                    if c.get("pada_kind") != "TINANTA":
+                        continue
+                    tin = c.get("tinanta") or {}
+                    if str(tin.get("lakara") or "").upper() == "LAT" and int(tin.get("purusha") or 1) == 1 and int(tin.get("vacana") or 1) == 1:
+                        did = tin.get("dhatu_id", "")
+                        upas = [u if u != "AN" else "A" for u in (tin.get("upasargas_slp1") or [])]
+                        if did and key in self.derive_kridanta(did, "sati_shatr", "m", 7, 1, upasargas=upas):
+                            root_s = tin.get("root_slp1") or (self.dhatu_meta.get(did) or {}).get("root_slp1", "")
+                            for lg_s in ("M", "N"):
+                                normed.append({
+                                    "candidate_id": "c_shatri_v7",
+                                    "pada_kind": "SUBANTA",
+                                    "subanta": {
+                                        "pratipadika_id": f"PRAT:{''.join(upas)}{root_s}:1",
+                                        "vritti_flags": {"is_avyaya": False, "is_kridanta": True, "is_taddhitanta": False, "is_samasta_pada": False},
+                                        "pratipadika_linga": "TRI",
+                                        "pada_linga": lg_s,
+                                        "pada_vibhakti": 7,
+                                        "pada_vacana": 1,
+                                        "ontology_classes": [],
+                                        "kridanta_spec": {
+                                            "dhatu_id": did,
+                                            "root_slp1": root_s,
+                                            "upasargas_slp1": upas,
+                                            "krt_class": "shatr",
+                                            "kridanta_class": "SHATRI",
+                                        },
+                                    },
+                                })
+                            break
+
+        # v7.5 WS-5C: Classical Atmanepada -ate (e.g. jayate <- ji 01.0642) when Kosha only lists Parasmaipada
+        if (
+            key.endswith("ate")
+            and len(key) >= 5
+            and not any(c.get("pada_kind") == "TINANTA" for c in normed)
+            and self._server_engine is not None
+        ):
+            par_key = key[:-2] + "ti"
+            par_cands = self._server_engine.get_candidates(par_key, max_cands=8)
+            for pc in par_cands:
+                if pc.get("pada_kind") == "TINANTA":
+                    pt = pc.get("tinanta") or {}
+                    if str(pt.get("lakara") or "").upper() == "LAT" and int(pt.get("purusha") or 1) == 1 and int(pt.get("vacana") or 1) == 1:
+                        pc_a = json.loads(json.dumps(pc))
+                        pc_a["tinanta"]["padi"] = "A"
+                        pc_a["tinanta"]["abhihita_slot"] = "KARTA"
+                        pc_a["tinanta"]["yak_flag"] = False
+                        normed.append(pc_a)
+                        break
+
+        # v7.5 WS-3C: Expose basic nominal asat V5/V6 on asataH & neuter vayas V1/V2 on vayaH
+        if key == "asataH":
+            ont_as = self._ont_names_for_stem("asat")
+            for lg_s in ("N", "M"):
+                for vb_s in (5, 6):
+                    normed.append({
+                        "candidate_id": "c_asat",
+                        "pada_kind": "SUBANTA",
+                        "subanta": {
+                            "pratipadika_id": "PRAT:asat:1",
+                            "vritti_flags": {"is_avyaya": False, "is_kridanta": False, "is_taddhitanta": False, "is_samasta_pada": False},
+                            "pratipadika_linga": "N",
+                            "pada_linga": lg_s,
+                            "pada_vibhakti": vb_s,
+                            "pada_vacana": 1,
+                            "ontology_classes": ont_as,
+                        },
+                    })
+            has_basic_in_ont = True
+        elif key == "vayaH":
+            ont_vy = self._ont_names_for_stem("vayas")
+            for vb_s in (1, 2):
+                normed.append({
+                    "candidate_id": "c_vayas",
+                    "pada_kind": "SUBANTA",
+                    "subanta": {
+                        "pratipadika_id": "PRAT:vayas:1",
+                        "vritti_flags": {"is_avyaya": False, "is_kridanta": False, "is_taddhitanta": False, "is_samasta_pada": False},
+                        "pratipadika_linga": "N",
+                        "pada_linga": "N",
+                        "pada_vibhakti": vb_s,
+                        "pada_vacana": 1,
+                        "ontology_classes": ont_vy,
+                    },
+                })
+            has_basic_in_ont = True
+
         # Detect consonant-stem -aH with both V2/3 plural and V5/6 singular (e.g. rAjYaH: rAjan m.2.3 vs m.5.1/6.1)
         has_cons_v56_sg = key.endswith("H") and any(
             c.get("pada_kind") == "SUBANTA"
@@ -908,12 +1093,6 @@ class VidyutBridgeEngine:
                 in_ont = bool(stem and stem in self.ont_map)
                 lg = str(sub.get("pada_linga") or "M").upper()
                 plg = orig_plg or str(sub.get("pratipadika_linga") or lg).upper()
-                # Priority:
-                #   0 = 3rd-person finite TINANTA (paWati/gacCati/dadAti/yAti/praviSanti) or uncontested TINANTA
-                #   1 = true clause-taking verbal krdantas (ktvA/lyap/tumun/V7-kta/shatri/shanac/unlexicalized kritya)
-                #   2 = basic Amarakosha-grounded stems (rAma/vidyA/kavi/Sizya/kAvya/gIta/supta/akzi/vinASa)
-                #   3 = competing rare TINANTA (LUT mAtA, VidhiLin vidyAm/kaveH, 1p/2p rAmaH) / lexicalized KRITYA or non-V7 KTA / TRIN_NVUL
-                #   4 = OTHER_KRIT / LYUT
                 if is_clause_krt:
                     if krt_cls == "SHATRI" and len(stem) <= 2 and has_basic_o1:
                         krt_tier = 3
@@ -940,6 +1119,8 @@ class VidyutBridgeEngine:
                     lg_rank = 3
                 else:
                     lg_rank = 4
+                # v7.5 WS-3C: Never prefer V8 Sambodhana over V1/V2/other cases on same stem!
+                v8_rank = 1 if vib_c == 8 else 0
                 # Consonant-stem -aH (rAjYaH, AtmanaH, mahataH): prefer singular V6/V5 ahead of plural V2!
                 v56_rank = 0
                 if has_cons_v56_sg:
@@ -952,6 +1133,7 @@ class VidyutBridgeEngine:
                 rank = (
                     krt_tier,
                     0 if (is_clause_krt or in_ont) else 1,
+                    v8_rank,
                     lg_rank,
                     v56_rank,
                     idx_c,
@@ -961,11 +1143,18 @@ class VidyutBridgeEngine:
                 tin = c.get("tinanta") or {}
                 lak = str(tin.get("lakara") or "").upper()
                 pur = int(tin.get("purusha") or 1)
-                # Obscure homophonous TINANTAs (LUT mAtA/pitA, VidhiLin vidyAm/kaveH, 1p/2p rAmaH)
-                # rank behind >=3-char basic Amarakosha nouns; true 3p LAT/LAN/LIT/LRT/LOT verbs (dadAti/yAti) stay tier 0!
-                is_rare_homograph_tin = (lak in ("LUT", "VIDHILIN", "ASHIRLIN", "LRN") or pur in (2, 3))
-                tin_tier = 3 if (has_basic_in_ont and is_rare_homograph_tin) else 0
-                ranked.append(((tin_tier, 0, 0, 0, idx_c), c))
+                did_t = tin.get("dhatu_id", "")
+                tier_rank = 0 if (self.dhatu_meta.get(did_t) or {}).get("tier") == "TIER_A_CORE" else 1
+                # v7.5 WS-3C: Keep LOT 2SG imperatives (vraja, samAcara, cara, vada, gamaya) tier 0/1;
+                # demote rare homophonous LUT/VidhiLin/AshirLin/Lrn or non-LOT 2p/3p when basic noun exists.
+                is_rare_homograph_tin = (lak in ("LUT", "VIDHILIN", "ASHIRLIN", "LRN") or (lak != "LOT" and pur in (2, 3)))
+                if has_basic_in_ont and lak == "LOT" and pur == 2:
+                    tin_tier = 1
+                elif has_basic_in_ont and is_rare_homograph_tin:
+                    tin_tier = 3
+                else:
+                    tin_tier = 0
+                ranked.append(((tin_tier, tier_rank, 0, 0, 0, idx_c), c))
 
         ranked.sort(key=lambda x: x[0])
         # Cap redundant TINANTA entries when basic in-ont Subantas exist so they never evict nouns
@@ -985,11 +1174,22 @@ class VidyutBridgeEngine:
         return out
 
     _PURE_AVYAYA_PARTICLES = {
-        "na", "mA", "hi", "ca", "vA", "iti", "yadi", "tarhi",
+        "na", "hi", "ca", "vA", "iti", "yadi", "tarhi",
         "yadA", "tadA", "yatra", "tatra", "yaTA", "taTA", "yAvat", "tAvat",
-        "kutaH", "kutra", "kadA", "uccEH", "nIcEH", "SanEH",
-        "eva", "api", "tu", "aTa", "punaH", "sadA", "sarvadA",
+        "kutaH", "kutra", "kadA", "kadAcana", "kadAcid", "uccEH", "nIcEH", "SanEH",
+        "eva", "api", "tu", "aTa", "punaH", "sadA", "sarvadA", "sarvaTA",
         "adya", "SvaH", "hyaH", "saha", "vinA", "namas", "svasti",
+        "Kalu", "kila", "evam", "nUnam", "samyak",
+    }
+
+    _CANONICAL_PRONOUN_FASTPATH = {
+        "kaH", "kA", "kam", "kena", "kasya",
+        "te", "me", "tvA", "naH", "vaH",
+        "aham", "mAm", "mayA", "mahyam", "mama", "mayi", "vayam", "asmAn", "asmABiH", "asmAkam",
+        "tvam", "tvAm", "tvayA", "tuByam", "tava", "tvayi", "yUyam", "yuzmAkam",
+        "saH", "tam", "tena", "tasmE", "tasmAt", "tasya", "tasmin",
+        "sA", "tAm", "tayA", "tasyAH", "tat", "tAn", "tEH", "tezAm",
+        "ayam", "iyam", "idam", "yaH", "yA", "yat",
     }
 
     def get_candidates(self, surface_slp1: str, max_cands: int = 12) -> List[dict]:
@@ -1000,14 +1200,53 @@ class VidyutBridgeEngine:
         if key in self._cand_cache:
             return json.loads(json.dumps(self._cand_cache[key][:max_cands]))
 
-        # Fast path 0: Canonical Ganapatha Avyaya particles (never let Kosha single-letter nouns hijack na/vA/uccEH!)
-        if key in self._PURE_AVYAYA_PARTICLES:
+        # Fast path 0a: Enclitic/Prohibitive `mA` (WS-3C 8.1.23): expose BOTH prohibitive AVYAYA and enclitic asmad M.2.1!
+        if key == "mA":
+            ma_c = [
+                {
+                    "candidate_id": "c_0",
+                    "pada_kind": "SUBANTA",
+                    "subanta": {
+                        "pratipadika_id": "PRAT:mA:1",
+                        "vritti_flags": {"is_avyaya": True, "is_kridanta": False, "is_taddhitanta": False, "is_samasta_pada": False},
+                        "pratipadika_linga": "AVY",
+                        "pada_linga": "AVY",
+                        "pada_vibhakti": 0,
+                        "pada_vacana": 0,
+                        "ontology_classes": [],
+                    },
+                },
+                {
+                    "candidate_id": "c_1",
+                    "pada_kind": "SUBANTA",
+                    "subanta": {
+                        "pratipadika_id": "PRAT:asmad:1",
+                        "vritti_flags": {"is_avyaya": False, "is_kridanta": False, "is_taddhitanta": False, "is_samasta_pada": False},
+                        "pratipadika_linga": "M",
+                        "pada_linga": "M",
+                        "pada_vibhakti": 2,
+                        "pada_vacana": 1,
+                        "ontology_classes": ["O1_HUMAN_DEVA"],
+                    },
+                },
+            ]
+            self._cand_cache[key] = ma_c
+            return json.loads(json.dumps(ma_c))
+
+        # Fast path 0b: Canonical Ganapatha Avyaya particles & productive 5.4.43 -SaH Taddhita-Avyayas
+        is_shah = False
+        try:
+            from v7_node_featurizer import is_shah_taddhita_avyaya  # type: ignore
+            is_shah = bool(is_shah_taddhita_avyaya(key, key, self.ont_map))
+        except Exception:
+            is_shah = key in ("ekaSaH", "dviSaH", "kramaSaH", "sarvaSaH", "SataSaH", "sahasraSaH", "BAgaSaH")
+        if key in self._PURE_AVYAYA_PARTICLES or is_shah:
             avy_c = [{
                 "candidate_id": "c_0",
                 "pada_kind": "SUBANTA",
                 "subanta": {
                     "pratipadika_id": f"PRAT:{key}:1",
-                    "vritti_flags": {"is_avyaya": True, "is_kridanta": False, "is_taddhitanta": False, "is_samasta_pada": False},
+                    "vritti_flags": {"is_avyaya": True, "is_kridanta": False, "is_taddhitanta": bool(is_shah), "is_samasta_pada": False},
                     "pratipadika_linga": "AVY",
                     "pada_linga": "AVY",
                     "pada_vibhakti": 0,
@@ -1017,6 +1256,29 @@ class VidyutBridgeEngine:
             }]
             self._cand_cache[key] = avy_c
             return json.loads(json.dumps(avy_c))
+
+        # Fast path 0c: Canonical pronouns & 8.1.20-23 enclitics (fixes kaH -> kim M.1.1, te -> tad/yuzmad, mAm -> asmad!)
+        if key in self._CANONICAL_PRONOUN_FASTPATH and key in PRONOUN_TABLE:
+            pron_c = []
+            for ci, (stem, lg, vib, vac) in enumerate(PRONOUN_TABLE[key]):
+                ont_p = self._ont_names_for_stem(stem)
+                if not ont_p and stem in ("asmad", "yuzmad"):
+                    ont_p = ["O1_HUMAN_DEVA"]
+                pron_c.append({
+                    "candidate_id": f"c_{ci}",
+                    "pada_kind": "SUBANTA",
+                    "subanta": {
+                        "pratipadika_id": f"PRAT:{stem}:1",
+                        "vritti_flags": {"is_avyaya": False, "is_kridanta": False, "is_taddhitanta": False, "is_samasta_pada": False},
+                        "pratipadika_linga": lg.upper(),
+                        "pada_linga": lg.upper(),
+                        "pada_vibhakti": vib,
+                        "pada_vacana": vac,
+                        "ontology_classes": ont_p,
+                    },
+                })
+            self._cand_cache[key] = pron_c
+            return json.loads(json.dumps(pron_c[:max_cands]))
 
         # Fast path 1: full server PaniniEngine with Rust Vidyut Kosha
         cache_cap = max(max_cands, 12)
@@ -1047,8 +1309,7 @@ class VidyutBridgeEngine:
                 if pref_hits:
                     break
             if pref_hits:
-                for ci, c in enumerate(pref_hits[:max_cands]):
-                    c["candidate_id"] = f"c_{ci}"
+                pref_hits = self._normalize_kosha_candidates(key, pref_hits, max_cands=cache_cap)
                 self._cand_cache[key] = pref_hits[:max_cands]
                 return json.loads(json.dumps(pref_hits[:max_cands]))
 
@@ -1097,16 +1358,51 @@ class VidyutBridgeEngine:
 
         # 3. Verbs & Krdantas via Vidyut-verified portable index
         vidx = self._ensure_portable_verb_index()
-        for h in vidx.get(key, []):
+        verb_hits = list(vidx.get(key, []))
+        if not verb_hits:
+            verb_hits = list(self._lookup_prefixed_verb(key, vidx))
+        for h in verb_hits:
             push(h)
-        if not vidx.get(key):
-            for h in self._lookup_prefixed_verb(key, vidx):
-                push(h)
+        # v7.5 WS-3B: Also inject Vidyut-verified SHATRI M/N.7.1 on -ti Lat 3SG verbs in portable mode
+        if key.endswith("ti") and verb_hits:
+            for h in verb_hits:
+                if h.get("pada_kind") == "TINANTA":
+                    tin = h.get("tinanta") or {}
+                    if str(tin.get("lakara") or "").upper() == "LAT" and int(tin.get("purusha") or 1) == 1 and int(tin.get("vacana") or 1) == 1:
+                        did = tin.get("dhatu_id", "")
+                        upas = list(tin.get("upasargas_slp1") or [])
+                        if did and key in self.derive_kridanta(did, "sati_shatr", "m", 7, 1, upasargas=upas):
+                            root_s = tin.get("root_slp1") or (self.dhatu_meta.get(did) or {}).get("root_slp1", "")
+                            for lg_s in ("M", "N"):
+                                push({
+                                    "pada_kind": "SUBANTA",
+                                    "subanta": {
+                                        "pratipadika_id": f"PRAT:{''.join(upas)}{root_s}:1",
+                                        "vritti_flags": {"is_avyaya": False, "is_kridanta": True, "is_taddhitanta": False, "is_samasta_pada": False},
+                                        "pratipadika_linga": "TRI",
+                                        "pada_linga": lg_s,
+                                        "pada_vibhakti": 7,
+                                        "pada_vacana": 1,
+                                        "ontology_classes": [],
+                                        "kridanta_spec": {
+                                            "dhatu_id": did,
+                                            "root_slp1": root_s,
+                                            "upasargas_slp1": upas,
+                                            "krt_class": "shatr",
+                                            "kridanta_class": "SHATRI",
+                                        },
+                                    },
+                                })
+                            break
 
-        # 4. Subantas via Vidyut-verified stem recovery (prefer Amarakosha-grounded stems!)
+        # 4. Subantas via Vidyut-verified stem recovery (prefer Amarakosha-grounded stems & longer suffixes!)
         sub_hits: List[Tuple[tuple, dict]] = []
+        is_gen_pl_nam = key.endswith(("AnAm", "ARAm", "InAm", "IRAm", "UnAm", "URAm", "fRAm"))
         for suf, rep, lg, vib, vac in PORTABLE_SUBANTA_PATTERNS:
             if not key.endswith(suf) or len(key) <= len(suf):
+                continue
+            # v7.5 WS-1B: NEVER strip -Am as bogus f.2.1 on -AnAm/-ARAm/-InAm/-UnAm genitive plurals!
+            if is_gen_pl_nam and suf == "Am":
                 continue
             stem = key[:-len(suf)] + rep
             if not stem:
@@ -1136,7 +1432,7 @@ class VidyutBridgeEngine:
                     lg_pref = 0
                 else:
                     lg_pref = 1
-                rank = (0 if in_ont else 1, lg_pref, vib)
+                rank = (0 if in_ont else 1, -len(suf), lg_pref, vib)
                 sub_hits.append((rank, {
                     "pada_kind": "SUBANTA",
                     "subanta": {
@@ -1158,24 +1454,41 @@ class VidyutBridgeEngine:
         for _, cand_obj in sub_hits:
             push(cand_obj)
 
-        # 5. Graceful OOV fallback
+        # 5. Graceful OOV fallback (v7.5 WS-1B: explicit -AnAm/-ARAm -> m/n.6.3!)
         if not cands:
-            stem = re.sub(r"(H|am|ena|Aya|At|asya|e|m)$", "a", key) if len(key) > 3 else key
-            vib = 2 if key.endswith("m") else (1 if key.endswith("H") else 1)
-            ont_tags = self._ont_names_for_stem(stem)
-            is_tri_adj = (stem in TRILINGA_BRIDGE_STEMS) or ("O10_QUALITY_GUNA" in ont_tags and "O1_HUMAN_DEVA" not in ont_tags)
-            push({
-                "pada_kind": "SUBANTA",
-                "subanta": {
-                    "pratipadika_id": f"PRAT:{stem}:1",
-                    "vritti_flags": {"is_avyaya": False, "is_kridanta": False, "is_taddhitanta": False, "is_samasta_pada": ("H" in stem[:-1] or len(stem) >= 10)},
-                    "pratipadika_linga": "TRI" if is_tri_adj else "M",
-                    "pada_linga": "M",
-                    "pada_vibhakti": vib,
-                    "pada_vacana": 1,
-                    "ontology_classes": ont_tags,
-                },
-            })
+            if len(key) >= 6 and key.endswith(("AnAm", "ARAm")):
+                stem = key[:-4] + "a"
+                ont_tags = self._ont_names_for_stem(stem)
+                for lg_s in ("M", "N"):
+                    push({
+                        "pada_kind": "SUBANTA",
+                        "subanta": {
+                            "pratipadika_id": f"PRAT:{stem}:1",
+                            "vritti_flags": {"is_avyaya": False, "is_kridanta": False, "is_taddhitanta": False, "is_samasta_pada": (len(stem) >= 8)},
+                            "pratipadika_linga": "TRI" if "O10_QUALITY_GUNA" in ont_tags else lg_s,
+                            "pada_linga": lg_s,
+                            "pada_vibhakti": 6,
+                            "pada_vacana": 3,
+                            "ontology_classes": ont_tags,
+                        },
+                    })
+            else:
+                stem = re.sub(r"(H|am|ena|Aya|At|asya|e|m)$", "a", key) if len(key) > 3 else key
+                vib = 2 if key.endswith("m") else (1 if key.endswith("H") else 1)
+                ont_tags = self._ont_names_for_stem(stem)
+                is_tri_adj = (stem in TRILINGA_BRIDGE_STEMS) or ("O10_QUALITY_GUNA" in ont_tags and "O1_HUMAN_DEVA" not in ont_tags)
+                push({
+                    "pada_kind": "SUBANTA",
+                    "subanta": {
+                        "pratipadika_id": f"PRAT:{stem}:1",
+                        "vritti_flags": {"is_avyaya": False, "is_kridanta": False, "is_taddhitanta": False, "is_samasta_pada": ("H" in stem[:-1] or len(stem) >= 10)},
+                        "pratipadika_linga": "TRI" if is_tri_adj else "M",
+                        "pada_linga": "M",
+                        "pada_vibhakti": vib,
+                        "pada_vacana": 1,
+                        "ontology_classes": ont_tags,
+                    },
+                })
 
         self._cand_cache[key] = cands
         return json.loads(json.dumps(cands))
@@ -1193,7 +1506,7 @@ class VidyutBridgeEngine:
             if not key.endswith(suf) or len(key) <= len(suf):
                 continue
             stem = key[:-len(suf)] + rep
-            if stem in self.ont_map:
+            if stem in self.ont_map or stem in PORTABLE_NATIVE_LINGA or stem in TRILINGA_BRIDGE_STEMS:
                 derived = self.derive_subanta(stem, lg, vib, vac)
                 if key in derived or (key.endswith("m") and (key[:-1] + "M") in derived):
                     return True
@@ -1219,6 +1532,28 @@ class VidyutBridgeEngine:
             right = key[idx + 1:]
             if self._has_grounded_analysis(left) and self._has_grounded_analysis(right):
                 return left, right
+        return None
+
+    def _try_sandhi_split_8_3_34_ca(self, tok: str) -> Optional[List[str]]:
+        """
+        v7.5 WS-3D L0 External Visarga+ca Sandhi Split (Panini 8.3.34 + 8.4.40 + 6.1.88):
+          - `samarTaSca` -> `['samarTaH', 'ca']`
+          - `kaScEkapriyadarSanaH` -> `['kaH', 'ca', 'ekapriyadarSanaH']`
+        Strictly fires ONLY when the whole token has no grounded analysis!
+        """
+        key = normalize_final_anusvara_slp1(tok)
+        if len(key) < 5 or self._has_grounded_analysis(key):
+            return None
+        if key.endswith("Sca"):
+            left = key[:-3] + "H"
+            if self._has_grounded_analysis(left):
+                return [left, "ca"]
+        m = re.match(r"^([a-zA-Z]{1,16})ScE([a-zA-Z]{3,})$", key)
+        if m:
+            left = m.group(1) + "H"
+            right = "e" + m.group(2)
+            if self._has_grounded_analysis(left) and (self._has_grounded_analysis(right) or len(right) >= 6):
+                return [left, "ca", right]
         return None
 
     def _is_verbal_or_avyaya_tok(self, tok: str) -> bool:
@@ -1304,9 +1639,19 @@ class VidyutBridgeEngine:
         raw_toks = [t for t in raw_toks if t]
 
         sandhi_ops: List[dict] = []
-        # Step 1: L0 External Visarga-to-`r` Sandhi Split (Panini 8.2.66 sasajuzo ruH)
+        # Step 1: L0 External Visarga Sandhi Splits (8.2.66 r-split + 8.3.34 Sca / ScE split)
         split_toks: List[str] = []
         for tok in raw_toks:
+            sp_ca = self._try_sandhi_split_8_3_34_ca(tok)
+            if sp_ca is not None:
+                split_toks.extend(sp_ca)
+                sandhi_ops.append({
+                    "op": "sandhi_split",
+                    "sutra": "8.3.34",
+                    "from": tok,
+                    "to": sp_ca,
+                })
+                continue
             sp = self._try_sandhi_split_8_2_66(tok)
             if sp is not None:
                 left, right = sp
@@ -1332,10 +1677,26 @@ class VidyutBridgeEngine:
         else:
             final_toks = split_toks
 
-        # Step 3: L0 External Voicing Sandhi Normalization (Panini 8.2.39 jhalAM jaSo'nte: vinayAd yAti -> vinayAt yAti)
+        # Step 3: L0 External Voicing & Visarga-o Sandhi Normalization (8.2.39 -Ad -> -At; 6.1.114 ko/so/yo -> kaH/saH/yaH)
         _VOICED_INITIALS = set("aAiIuUfFxXeEoOgGjJqQdDbBnmyrlvh")
+        _O_TO_H_PRONS = {"ko": "kaH", "so": "saH", "yo": "yaH"}
         norm_toks: List[str] = []
         for idx_t, tok in enumerate(final_toks):
+            if (
+                tok in _O_TO_H_PRONS
+                and idx_t + 1 < len(final_toks)
+                and final_toks[idx_t + 1]
+                and final_toks[idx_t + 1][0] in _VOICED_INITIALS
+            ):
+                cand_h = _O_TO_H_PRONS[tok]
+                norm_toks.append(cand_h)
+                sandhi_ops.append({
+                    "op": "sandhi_normalize",
+                    "sutra": "6.1.114",
+                    "from": tok,
+                    "to": cand_h,
+                })
+                continue
             if (
                 tok.endswith("Ad")
                 and len(tok) >= 4
@@ -1634,7 +1995,7 @@ class VakyaAIBridge:
         v7_runner: Any = None,
         v6_pipeline: Any = None,
         vidyut_engine: Optional[VidyutBridgeEngine] = None,
-        v7_revision: str = "v7.4",
+        v7_revision: str = "v7.5",
     ):
         self.v7_runner = v7_runner
         self.v6_pipeline = v6_pipeline
@@ -1650,7 +2011,7 @@ class VakyaAIBridge:
     def from_pretrained(
         cls,
         repo_id: str = "CodeIsAbstract/PaniniGraph-70M",
-        v7_revision: str = "v7.4",
+        v7_revision: str = "v7.5",
         backend: str = "onnx_int8",
         enable_v6_samasa: bool = False,
         kosha_dir: Optional[Union[str, Path]] = None,
@@ -1808,7 +2169,7 @@ def _cli(argv: Optional[List[str]] = None) -> int:
 
     p_parse = sub.add_parser("parse", help="Parse Sanskrit text via Vidyut + PaniniGraph AI -> .vkg")
     p_parse.add_argument("text", help="Sanskrit text (Devanagari, SLP1, or IAST)")
-    p_parse.add_argument("--revision", default="v7.4", help="HF tag/revision (default: v7.4)")
+    p_parse.add_argument("--revision", default="v7.5", help="HF tag/revision (default: v7.5)")
     p_parse.add_argument("--backend", default="onnx_int8", choices=["onnx_int8", "onnx_web_int8", "onnx_fp32"])
     p_parse.add_argument("--engine", default="v7", choices=["v7", "v6"])
     p_parse.add_argument("--mode", default="dag", choices=["dag", "full", "raw"])
@@ -1822,7 +2183,7 @@ def _cli(argv: Optional[List[str]] = None) -> int:
 
     p_rec = sub.add_parser("recompile", help="Synthesize Sanskrit sentence(s) from a .vkg file via Python Vidyut")
     p_rec.add_argument("vkg_file", type=Path)
-    p_rec.add_argument("--revision", default="v7.4")
+    p_rec.add_argument("--revision", default="v7.5")
     p_rec.add_argument("--script", default="deva", choices=["deva", "slp1"])
     p_rec.add_argument("--trace", action="store_true")
 
