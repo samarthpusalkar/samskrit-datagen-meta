@@ -64,10 +64,16 @@ VERBAL_KRT_CLASSES = {
 
 # Panini 2.3.41 (yataSca nirDAraRam): superlative / comparative / selectional O10 adjective heads
 SUPERLATIVE_ADJ_STEMS = {
-    "SrezWa", "uttama", "varizWa", "pramuKa", "aDama", "jyezWa", "kanizWa",
+    "vara", "pravara", "sattama", "SrezWa", "uttama", "varizWa", "pramuKa", "aDama", "jyezWa", "kanizWa",
     "garizWa", "laGizWa", "balizWa", "pavitratama", "unnatatama", "mahattama",
     "priyatama", "SrezWatama", "uttamatama", "prADAnyA", "pramuKatama", "agrya",
     "muKya", "viSizwa", "nikfzwa", "praveka", "uttara", "para", "parama",
+}
+
+# Concrete non-adjective nouns ending in -in/-min/-mat/-vat that must NOT trigger possessive Taddhita flag
+POSSESSIVE_TADDHITA_NOUN_EXCLUSIONS = {
+    "pakzin", "hastin", "karin", "mantrin", "svAmin", "Silpin", "paTin",
+    "grAmin", "hanumat", "marut", "parvata", "padmin", "saKin", "aSvin",
 }
 
 
@@ -81,9 +87,29 @@ def is_superlative_adj_node(node: dict) -> bool:
     return False
 
 
+def is_possessive_taddhita_adj_node(node: dict) -> bool:
+    """
+    Detects productive Paninian possessive Taddhita adjectives (5.2.94 matup, 5.2.102 vini, 5.2.115 ini):
+    -vin (tapasvin, yaSasvin, tejasvin, meDAvin), -min, -mat (budDimat, SrImat),
+    -vat (guRavat, balavat, Danavat), and non-animal/non-noun -in (yogin, jYAnin, vratin, Danin).
+    """
+    st = node.get("stem_slp1") or ""
+    if len(st) < 5 or st in POSSESSIVE_TADDHITA_NOUN_EXCLUSIONS:
+        return False
+    ont = node.get("node_ont_mh")
+    if ont is not None and (ont[ONTOLOGY_TO_ID["O2_ANIMAL_PRANI"]] > 0.5 or ont[ONTOLOGY_TO_ID["O8_PATH_ADHVA"]] > 0.5):
+        return False
+    if st.endswith(("vin", "min", "mat", "vat")):
+        return True
+    if st.endswith("in") and not st.endswith(("din", "pin")):
+        return True
+    return False
+
+
 # High-frequency Trilinga / quality / Bahuvrihi adjective stems for compat flag 3
 TRILINGA_ADJ_STEMS = {
-    "nIla", "sundara", "maDura", "satya", "priya", "uttama", "SrezWa", "varizWa", "pramuKa", "aDama",
+    "vara", "pravara", "sattama", "nIla", "sundara", "maDura", "satya", "priya", "uttama", "SrezWa", "varizWa", "pramuKa", "aDama",
+    "agrya", "muKya", "jyezWa", "kanizWa", "nirata", "rata", "yukta", "parAyaRa", "tatpara", "Asakta", "anvita", "upeta", "sampanna", "tapasvin",
     "mahat", "mahAn", "vIra", "SUra", "sADu", "dIrGa", "hrasva", "kfzRa", "Sukla", "rakta", "pIta",
     "harita", "navIna", "purARa", "nUtana", "uttara", "pUrva", "dakziRa", "paScima",
     "sarva", "viSva", "anya", "eka", "dvi", "tri", "catur", "bahu", "alpa",
@@ -212,6 +238,7 @@ def resolve_compound_tail(
         st_c = canonicalize_slp1_surface(stem)
         in_ont = bool(ont_map and (stem in ont_map or st_c in ont_map))
         if not in_ont and len(st_c) >= 7:
+            ont_only_tail = ""
             for cut in range(2, len(st_c) - 2):
                 cand_tail = st_c[cut:]
                 if len(cand_tail) < 3:
@@ -220,6 +247,10 @@ def resolve_compound_tail(
                 if pid_t in p_vocab and (not ont_map or cand_tail in ont_map):
                     tail_str = cand_tail
                     break
+                if not ont_only_tail and ont_map and cand_tail in ont_map and len(cand_tail) >= 4:
+                    ont_only_tail = cand_tail
+            if not tail_str and ont_only_tail:
+                tail_str = ont_only_tail
 
     if not tail_str:
         return 0, []
@@ -463,6 +494,8 @@ def compute_h2_compat_flags(head_node: dict, mod_node: dict) -> np.ndarray:
         mod_node["node_linga_base"] == LINGA_BASE_TO_ID["TRI"]
         or mod_ont[ONTOLOGY_TO_ID["O10_QUALITY_GUNA"]] > 0.5
         or mod_node["stem_slp1"] in TRILINGA_ADJ_STEMS
+        or is_superlative_adj_node(mod_node)
+        or is_possessive_taddhita_adj_node(mod_node)
         or mod_node["node_krt_class_id"] in (
             KRT_CLASS_TO_ID["KTA"], KRT_CLASS_TO_ID["KTAVATU"],
             KRT_CLASS_TO_ID["SHATRI"], KRT_CLASS_TO_ID["SHANAC"],

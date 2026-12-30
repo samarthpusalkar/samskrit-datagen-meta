@@ -506,7 +506,159 @@ def main():
     )
     total += 2; passed += int(ok_adv4a) + int(ok_adv4b)
 
-    print(f"BLIND OOV & v7.2 GAP A/B/C SUITE ({Path(args.onnx).name}): {passed}/{total} PASSED!", flush=True)
+    # --- v7.3 ISSUE-0001 VERIFICATION SUITE (Valmiki 1.1.1, OOV Multi-Epithet Star, krI Symmetry, 300 OOD DAG Acyclicity) ---
+    # 1. Valmiki Ramayana 1.1.1 Canonical Unspaced (8 padas, 7 edges, 2.3.41 NIRDHARANA, RAW H1 ranking, H2 positive logits, 20-perm)
+    spec_valmiki = [
+        {"surf": "tapaHsvADyAyaniratam", "stem": "tapaHsvADyAyanirata", "vib": 2, "linga": "M", "linga_base": "TRI"},
+        {"surf": "tapasvI", "stem": "tapasvin", "vib": 1, "linga": "M"},
+        {"surf": "vAgvidAm", "stem": "vAgvid", "vib": 6, "linga": "M", "vac": 3},
+        {"surf": "varam", "stem": "vara", "vib": 2, "linga": "M", "linga_base": "TRI"},
+        {"surf": "nAradam", "stem": "nArada", "vib": 2, "linga": "M"},
+        _make_tinanta_tok("paripapracCa", "DHATU:06.0149", "DVIKARMAKA", "KARTA", upas=["pari"]),
+        {"surf": "vAlmIkiH", "stem": "vAlmIki", "vib": 1, "linga": "M"},
+        {"surf": "munipuNgavam", "stem": "munipuNgava", "vib": 2, "linga": "M"},
+    ]
+    rec_val = build_clean_v7_record(eng, "V73_ISSUE_0001_VALMIKI", spec_valmiki, use_fixed_amarakosha=True)
+    p_val_full = runner.parse_record(rec_val, mode="full")
+    sig_val = _edge_signature(p_val_full)
+    perm20_ok = True
+    for _ in range(20):
+        pi = list(range(len(spec_valmiki)))
+        rng.shuffle(pi)
+        p_sh = runner.parse_record(_permute_record(rec_val, pi), mode="full")
+        if _edge_signature(p_sh) != sig_val:
+            perm20_ok = False
+    # Check exact H2 positive logits & RAW H1 KARMA ranking directly
+    def _edge_obj(p_d, s, d, lb=None):
+        for e in p_d["edges"]:
+            if e["src_surface_slp1"] == s and e["dst_surface_slp1"] == d and (lb is None or e["label"] == lb):
+                return e
+        return None
+    e_val_tap = _edge_obj(p_val_full, "vAlmIkiH", "tapasvI", "VISHESHANA_ATTRIBUTIVE")
+    e_nar_tap = _edge_obj(p_val_full, "nAradam", "tapaHsvADyAyaniratam", "VISHESHANA_ATTRIBUTIVE")
+    e_nar_var = _edge_obj(p_val_full, "nAradam", "varam", "VISHESHANA_ATTRIBUTIVE")
+    e_nar_mun = _edge_obj(p_val_full, "nAradam", "munipuNgavam", "VISHESHANA_ATTRIBUTIVE")
+    e_var_vag = _edge_obj(p_val_full, "varam", "vAgvidAm", "NIRDHARANA")
+    e_k_nar = _edge_obj(p_val_full, "paripapracCa", "nAradam", "KARMA")
+    e_k_val = _edge_obj(p_val_full, "paripapracCa", "vAlmIkiH", "KARTA")
+    # Inspect RAW H1 KARMA scores for nAradam vs tapaHsvADyAyaniratam using direct neural pass
+    from v7_factorizer_solver import _select_best_morph_candidates
+    from v7_node_featurizer import pack_node_list_to_tensors
+    from paninigraph_model import EDGE_LABEL_TO_ID
+    _, rnodes_val = _select_best_morph_candidates(rec_val, dv, pv, om, dm)
+    nt_val = pack_node_list_to_tensors(rnodes_val)
+    import numpy as np, math as _m
+    dk, da, dr = np.zeros((1, 1), dtype=np.int64), np.zeros((1, 1, 1), dtype=np.int64), np.zeros((1, 1, 1), dtype=np.int64)
+    dsm, dcm = np.zeros((1, 1, 1), dtype=bool), np.zeros((1, 1), dtype=bool)
+    h1_y_val, _, _, _, _ = runner._run_neural(
+        nt_val, [5, 5, 5, 5], [4, 0, 3, 7], [EDGE_LABEL_TO_ID["KARMA"]] * 4,
+        [0], [0], [np.zeros(8, dtype=np.float32)], dk, da, dr, dsm, dcm,
+    )
+    h1_p_nar = 1.0 / (1.0 + _m.exp(-float(h1_y_val[0])))
+    h1_p_tapa = 1.0 / (1.0 + _m.exp(-float(h1_y_val[1])))
+    h1_p_vara = 1.0 / (1.0 + _m.exp(-float(h1_y_val[2])))
+    h1_p_muni = 1.0 / (1.0 + _m.exp(-float(h1_y_val[3])))
+    raw_h1_rank_ok = (float(h1_y_val[0]) > float(h1_y_val[1])) and (float(h1_y_val[0]) > float(h1_y_val[2]))
+    h2_pos_ok = bool(
+        e_val_tap and e_val_tap["v7_score"] > 0 and e_val_tap["rel_prob"] > 0.50
+        and e_nar_tap and e_nar_tap["v7_score"] > 0 and e_nar_tap["rel_prob"] > 0.50
+    )
+    ok_valmiki = bool(
+        perm20_ok and len(p_val_full["edges"]) == 7
+        and all(x is not None for x in (e_val_tap, e_nar_tap, e_nar_var, e_nar_mun, e_var_vag, e_k_nar, e_k_val))
+        and raw_h1_rank_ok and h2_pos_ok
+    )
+    total += 1; passed += int(ok_valmiki)
+    print(
+        f"  [{'PASS' if ok_valmiki else 'FAIL'}] {'V73_ISSUE_0001_VALMIKI_1_1_1':30s} perm20={perm20_ok} "
+        f"RAW_H1(nArada={h1_p_nar:.3f} > tapaH..={h1_p_tapa:.3f}, vara={h1_p_vara:.3f}, muni={h1_p_muni:.3f}) "
+        f"H2(vAl->tap={e_val_tap['v7_score'] if e_val_tap else None}/{e_val_tap['rel_prob'] if e_val_tap else None}, "
+        f"nAr->tap={e_nar_tap['v7_score'] if e_nar_tap else None}/{e_nar_tap['rel_prob'] if e_nar_tap else None}, "
+        f"nAr->var={e_nar_var['v7_score'] if e_nar_var else None}/{e_nar_var['rel_prob'] if e_nar_var else None}) "
+        f"2.3.41={e_var_vag['label'] if e_var_vag else None}",
+        flush=True,
+    )
+
+    # 2. Unseen Open-Vocab Multi-Epithet Star + Possessive -vin + 2.3.41 + Dvikarmaka pracC
+    spec_oov_star = [
+        {"surf": "yaSasvI", "stem": "yaSasvin", "vib": 1, "linga": "M"},
+        {"surf": "kaviH", "stem": "kavi", "vib": 1, "linga": "M"},
+        {"surf": "dvijAnAm", "stem": "dvija", "vib": 6, "linga": "M", "vac": 3},
+        {"surf": "varizWam", "stem": "varizWa", "vib": 2, "linga": "M", "linga_base": "TRI"},
+        {"surf": "DarmaparAyaRam", "stem": "DarmaparAyaRa", "vib": 2, "linga": "M", "linga_base": "TRI"},
+        {"surf": "vasizWam", "stem": "vasizWa", "vib": 2, "linga": "M"},
+        {"surf": "praSnam", "stem": "praSna", "vib": 2, "linga": "M"},
+        _make_tinanta_tok("pfcCati", "DHATU:06.0149", "DVIKARMAKA", "KARTA"),
+    ]
+    ok_oov_star = _run_v72_case(
+        "V73_OOV_MULTI_EPITHET_STAR", spec_oov_star,
+        lambda p: (
+            _has(p, "pfcCati", "kaviH", "KARTA")
+            and _has(p, "kaviH", "yaSasvI", "VISHESHANA_ATTRIBUTIVE")
+            and _has(p, "vasizWam", "varizWam", "VISHESHANA_ATTRIBUTIVE")
+            and _has(p, "vasizWam", "DarmaparAyaRam", "VISHESHANA_ATTRIBUTIVE")
+            and _has(p, "varizWam", "dvijAnAm", "NIRDHARANA")
+            and any(e["src_surface_slp1"] == "pfcCati" and e["dst_surface_slp1"] == "vasizWam" and e["label"] in ("KARMA", "GAUNA_KARMA") for e in p["edges"])
+            and any(e["src_surface_slp1"] == "pfcCati" and e["dst_surface_slp1"] == "praSnam" and e["label"] in ("KARMA", "PRADHANA_KARMA") for e in p["edges"])
+        ),
+    )
+    total += 1; passed += int(ok_oov_star)
+
+    # 3. Bonus v7.2 Polish: P(Yogyata(krItvA, pustakaM/granTaM/mAlAm, KARMA)) > 0.85 + 3-Verb Shared-Karma DAG
+    spec_kri_3v = [
+        {"surf": "CAtraH", "stem": "CAtra", "vib": 1, "linga": "M"},
+        {"surf": "pustakaM", "stem": "pustaka", "vib": 2, "linga": "N"},
+        _make_kridanta_tok("krItvA", "krItvA", did("krI"), "KTVA_LYAP", "KARTA", 0, "AVY"),
+        _make_kridanta_tok("paWitvA", "paWitvA", did("paW"), "KTVA_LYAP", "KARTA", 0, "AVY"),
+        _make_tinanta_tok("dadAti", did("dA"), "SAKARMAKA", "KARTA"),
+    ]
+    rec_kri = build_clean_v7_record(eng, "V73_KRI_3VERB_DAG", spec_kri_3v, use_fixed_amarakosha=True)
+    _, rnodes_kri = _select_best_morph_candidates(rec_kri, dv, pv, om, dm)
+    nt_kri = pack_node_list_to_tensors(rnodes_kri)
+    h1_y_kri, _, _, _, _ = runner._run_neural(
+        nt_kri, [2], [1], [EDGE_LABEL_TO_ID["KARMA"]],
+        [0], [0], [np.zeros(8, dtype=np.float32)], dk, da, dr, dsm, dcm,
+    )
+    p_kri_pust = 1.0 / (1.0 + _m.exp(-float(h1_y_kri[0])))
+    ok_kri = _run_v72_case(
+        "V73_KRI_SHARED_KARMA_GT085", spec_kri_3v,
+        lambda p: (
+            p_kri_pust > 0.85
+            and _has_in(p["dag_edges"], "krItvA", "pustakaM", "KARMA")
+            and _has_in(p["dag_edges"], "paWitvA", "pustakaM", "KARMA")
+            and _has_in(p["dag_edges"], "dadAti", "pustakaM", "KARMA")
+            and _has_in(p["dag_edges"], "krItvA", "CAtraH", "KARTA")
+            and _has_in(p["dag_edges"], "paWitvA", "CAtraH", "KARTA")
+            and _has_in(p["dag_edges"], "dadAti", "CAtraH", "KARTA")
+        ),
+        mode_use="dag",
+    )
+    print(f"    -> P(Yogyata(krItvA, pustakaM, KARMA)) = {p_kri_pust:.4f} (gate > 0.85)", flush=True)
+    total += 1; passed += int(ok_kri)
+
+    # 4. 300-Sentence OOD DAG Acyclicity Stress Check (0/300 cycles!)
+    ood_cycles = 0
+    ood_checked = 0
+    for sp_fn in ("ood_shloka.jsonl", "ood_shastra.jsonl"):
+        sp_p = ROOT / "artifacts/datasets/splits" / sp_fn
+        if not sp_p.exists():
+            continue
+        with open(sp_p, "r", encoding="utf-8") as f:
+            for line in f:
+                if ood_checked >= 300:
+                    break
+                if not line.strip():
+                    continue
+                rec_o = json.loads(line)
+                p_o = runner.parse_record(rec_o, mode="dag")
+                ood_checked += 1
+                if not p_o["v7_meta"]["dag_is_acyclic"]:
+                    ood_cycles += 1
+    ok_ood_dag = (ood_checked == 300 and ood_cycles == 0)
+    total += 1; passed += int(ok_ood_dag)
+    print(f"  [{'PASS' if ok_ood_dag else 'FAIL'}] {'V73_OOD_300_DAG_ACYCLIC':30s} cycles={ood_cycles}/{ood_checked}", flush=True)
+
+    print(f"BLIND OOV & v7.2/v7.3 ISSUE-0001 SUITE ({Path(args.onnx).name}): {passed}/{total} PASSED!", flush=True)
     if passed < total:
         raise SystemExit(1)
 

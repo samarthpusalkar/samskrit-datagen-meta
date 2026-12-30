@@ -390,9 +390,36 @@ CANONICAL_AUDIT_STEMS: List[Tuple[str, Set[int], Set[int]]] = [
     ("pramuKa", {9}, {0, 3, 6, 7}),
     ("aDama", {9}, {0, 6, 7}),
     ("jawA", {3}, {0, 6, 7}),
+    # v7.3 ISSUE-0001 & clean lexicon purity checks
+    ("vAlmIki", {0}, {4, 6, 7}),
+    ("nArada", {0}, {4, 6, 7}),
+    ("vasizWa", {0}, {4, 6, 7, 9}),
+    ("dvija", {0}, {4, 6, 7, 13}),
+    ("munipuNgava", {0, 9}, {4, 6, 7}),
+    ("tapasvin", {0, 9}, {4, 6, 7}),
+    ("vAgvid", {0}, {4, 6, 7}),
+    ("vara", {9}, {0, 4, 6, 7}),
+    ("pravara", {9}, {0, 4, 6, 7}),
+    ("sattama", {9}, {0, 4, 6, 7}),
+    ("agrya", {9}, {0, 4, 6, 7}),
+    ("svADyAya", {11, 10}, {0, 6, 7}),
+    ("nirata", {9}, {0, 4, 6, 7}),
+    ("rata", {9}, {0, 4, 6, 7}),
+    ("yukta", {9}, {0, 4, 6, 7}),
+    ("parAyaRa", {9}, {0, 4, 6, 7}),
+    ("tatpara", {9}, {0, 4, 6, 7}),
+    ("Asakta", {9}, {0, 4, 6, 7}),
+    ("anvita", {9}, {0, 4, 6, 7}),
+    ("upeta", {9}, {0, 4, 6, 7}),
+    ("sampanna", {9}, {0, 4, 6, 7}),
+    ("tapaHsvADyAyanirata", {9}, {0, 4, 6, 7}),
+    ("praSna", {11, 12}, {0, 6, 7}),
+    ("vfttAnta", {11}, {0, 6, 7}),
+    ("kaTA", {11}, {0, 6, 7}),
+    ("mAlA", {4, 2}, {0, 6, 7}),
 ]
 
-# Strict v7.1 multi-tag / exact-set invariants (require ALL tags in required_all and ZERO in forbidden)
+# Strict v7.1/v7.3 multi-tag / exact-set invariants (require ALL tags in required_all and ZERO in forbidden)
 STRICT_V71_CHECKS: List[Tuple[str, Set[int], Set[int]]] = [
     ("vidyAlaya", {5}, {0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13}),
     ("mAMsa", {8}, {0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13}),
@@ -404,6 +431,14 @@ STRICT_V71_CHECKS: List[Tuple[str, Set[int], Set[int]]] = [
     ("samudra", {5, 8}, {0, 6, 7}),
     ("satya", {9, 12}, {0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 13}),
     ("kamala", {2}, {0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13}),
+    ("vara", {9}, {0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13}),
+    ("nirata", {9}, {0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13}),
+    ("vAgvid", {0}, {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13}),
+    ("vAlmIki", {0}, {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13}),
+    ("nArada", {0}, {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13}),
+    ("vasizWa", {0}, {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13}),
+    ("dvija", {0}, {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13}),
+    ("mAlA", {4, 2}, {0, 1, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13}),
 ]
 
 

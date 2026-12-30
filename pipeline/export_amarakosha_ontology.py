@@ -89,6 +89,10 @@ CANONICAL_PRIMARY_OVERRIDES: Dict[str, List[int]] = {
     "nirantara": [9], "laGu": [9], "gamBIra": [9], "suKa": [9, 12], "duHKa": [12, 9], "sADu": [9, 0], "vispazwa": [9],
     "cAru": [9], "cira": [9, 6], "nIla": [9], "rakta": [9], "Sveta": [9], "Sukla": [9], "pIta": [9], "harita": [9], "kfzRa": [9, 0],
     "mahat": [9], "uttama": [9], "SrezWa": [9], "varizWa": [9], "pramuKa": [9], "aDama": [9], "parama": [9],
+    "vara": [9], "pravara": [9], "sattama": [9], "agrya": [9], "muKya": [9], "jyezWa": [9], "kanizWa": [9],
+    "nirata": [9], "rata": [9], "yukta": [9], "yuta": [9], "sTa": [9], "parAyaRa": [9],
+    "tatpara": [9], "Asakta": [9], "anvita": [9], "upeta": [9], "sampanna": [9],
+    "svADyAyanirata": [9], "tapaHsvADyAyanirata": [9],
     "pavitratama": [9], "unnatatama": [9], "priya": [9], "uttara": [9, 11],
     "nUtana": [9], "navIna": [9], "pakva": [9], "SItala": [9], "uzRa": [9], "ramya": [9],
     "pavitra": [9], "divya": [9], "SuBra": [9], "sundara": [9], "DArmika": [9], "prAjYa": [9], "vidvas": [9, 0],
@@ -114,11 +118,12 @@ CANONICAL_PRIMARY_OVERRIDES: Dict[str, List[int]] = {
     # v7.2 Gap A: V7 KTA / participial quality modifiers (fixing sannihita/saMnihita wrong O4_BODY_PART!)
     "sannihita": [9], "saMnihita": [9], "samprApta": [9], "saMprApta": [9],
     "Asanna": [9], "upasTita": [9], "atIta": [9], "vyatIta": [9], "astamita": [9],
-    # Core Humans (O1_HUMAN_DEVA) including v7.1 Upgrade 1 & v7.2 Gap C additions
+    # Core Humans (O1_HUMAN_DEVA) including v7.1 Upgrade 1, v7.2 Gap C & v7.3 ISSUE-0001 additions
     "rAjan": [0], "nfpa": [0], "nfpati": [0], "mahArAja": [0], "rAma": [0], "sItA": [0], "rAvaRa": [0], "daSaraTa": [0],
     "lakzmaRa": [0], "hanumat": [0], "yuDizWira": [0], "arjuna": [0], "BIma": [0], "karRa": [0], "kAlidAsa": [0],
-    "vAlmIki": [0], "vyAsa": [0], "vAmana": [0], "bali": [0],
+    "vAlmIki": [0], "nArada": [0], "vyAsa": [0], "vasizWa": [0], "vAmana": [0], "bali": [0],
     "muni": [0], "fzi": [0], "guru": [0, 9], "AcArya": [0], "Sizya": [0], "CAtra": [0], "bAla": [0], "bAlaka": [0], "kanyA": [0],
+    "tapasvin": [0, 9], "munipuNgava": [0, 9], "munipuMgava": [0, 9], "vAgvid": [0], "dvija": [0],
     "paRqita": [0, 9], "brAhmaRa": [0], "kzatriya": [0], "sEnika": [0], "kavi": [0], "gAyaka": [0], "paTika": [0], "dUta": [0],
     "deva": [0], "devI": [0], "hari": [0], "Siva": [0], "vizRu": [0], "jana": [0], "prajA": [0], "nara": [0], "puruza": [0], "strI": [0],
     "mAtf": [0], "pitf": [0], "putra": [0], "suta": [0], "tanaya": [0], "BrAtf": [0], "janaka": [0],
@@ -131,6 +136,7 @@ CANONICAL_PRIMARY_OVERRIDES: Dict[str, List[int]] = {
     "DUma": [8], "vahni": [8], "agni": [8], "vAyu": [8], "sUrya": [8, 0], "candra": [8, 0], "meGa": [8],
     "Bojana": [8, 10], "anna": [8], "Pala": [2, 8], "puzpa": [2], "patra": [2], "vfkza": [2], "latA": [2],
     "vastra": [4], "bARa": [4], "Sastra": [4], "astra": [4], "pustaka": [4, 11], "granTa": [11, 4], "raTa": [4], "yAna": [4],
+    "mAlA": [4, 2],
     "ratna": [8], "suvarRa": [8], "Dana": [8, 12], "SilA": [8], "mft": [8], "kAzWa": [8], "loha": [8], "rajata": [8], "tAmra": [8],
     # Places (O6_PLACE_SPACE) including ALL v7.1 Upgrade 1 fixes & additions
     "gfha": [5], "grAma": [5], "nagara": [5], "nagarI": [5], "vana": [5], "ASrama": [5], "giri": [5], "nadI": [5],
@@ -143,6 +149,7 @@ CANONICAL_PRIMARY_OVERRIDES: Dict[str, List[int]] = {
     # Knowledge & Speech (O12)
     "SAstra": [11], "veda": [11], "kAvya": [11], "gIta": [11], "vAkya": [11], "vacana": [11], "mantra": [11],
     "vyAkaraRa": [11], "nyAya": [11], "Sloka": [11], "sUtra": [11], "BAzya": [11], "smfti": [11], "Sruti": [11], "vidyA": [11],
+    "svADyAya": [11, 10], "praSna": [11, 12], "vfttAnta": [11], "kaTA": [11],
     "pada": [11, 12],
     # Abstract / Value / Goal (O13) including ALL v7.1 Upgrade 1 fixes & additions
     "Darma": [12], "arTa": [12], "kAma": [12], "mokza": [12], "satya": [9, 12], "yaSas": [12],

@@ -355,6 +355,47 @@ edges:
         self.assertNotIn("janena", rcs[0]["sentence_slp1"])
         self.assertNotIn("janAnAm", rcs[0]["sentence_slp1"])
 
+    def test_l0_auto_samasa_collapse_and_sandhi_split(self) -> None:
+        from vakya_ai_bridge import VidyutBridgeEngine
+
+        mini_dhatus = {
+            "DHATU:06.0149": {"aupadeshika_slp1": "pra\\Ca~", "root_slp1": "pracC", "gana": 6, "padi": "P", "base_karmakatva": "DVIKARMAKA", "tier": "TIER_A_CORE"},
+            "DHATU:08.0010": {"aupadeshika_slp1": "qukf\\Y", "root_slp1": "kf", "gana": 8, "padi": "U", "base_karmakatva": "SAKARMAKA", "tier": "TIER_A_CORE"},
+            "DHATU:01.0381": {"aupadeshika_slp1": "paWa~", "root_slp1": "paW", "gana": 1, "padi": "P", "base_karmakatva": "SAKARMAKA", "tier": "TIER_A_CORE"},
+        }
+        mini_ont = {
+            "vAlmIki": [0], "nArada": [0], "munipuNgava": [0, 9], "tapasvin": [0, 9],
+            "vAgvid": [0, 11], "vara": [9], "nirata": [9], "tapaHsvADyAyanirata": [9],
+            "tapas": [10, 12], "muni": [0], "rAma": [0], "pustaka": [4, 11],
+        }
+        ve = VidyutBridgeEngine(dhatu_meta=mini_dhatus, ont_map=mini_ont)
+
+        # Case A (spaced): collapses tapaH + svADyAyanirataM (8.3.36) AND splits vAlmIkirmunipuNgavam (8.2.66)
+        rec_a = ve.build_vakya_record("tapaH svADyAyanirataM tapasvI vAgvidAM varam | nAradaM paripapracCa vAlmIkirmunipuNgavam ||")
+        surfs_a = [t["surface_slp1"] for t in rec_a["tokens"]]
+        self.assertEqual(len(surfs_a), 8, surfs_a)
+        self.assertIn("tapaHsvADyAyaniratam", surfs_a)
+        self.assertIn("vAlmIkiH", surfs_a)
+        self.assertIn("munipuNgavam", surfs_a)
+        sutras = {op["sutra"] for op in rec_a["meta"].get("sandhi_ops", [])}
+        self.assertIn("8.3.36", sutras)
+        self.assertIn("8.2.66", sutras)
+
+        # Ablation toggle disables 8.3.36 collapse while keeping 8.2.66 split
+        rec_ab = ve.build_vakya_record("tapaH svADyAyanirataM tapasvI vAgvidAM varam | nAradaM paripapracCa vAlmIkirmunipuNgavam ||", disable_auto_samasa_collapse=True)
+        surfs_ab = [t["surface_slp1"] for t in rec_ab["tokens"]]
+        self.assertEqual(len(surfs_ab), 9, surfs_ab)
+        self.assertIn("tapaH", surfs_ab)
+        self.assertIn("svADyAyaniratam", surfs_ab)
+        self.assertNotIn("8.3.36", {op["sutra"] for op in rec_ab["meta"].get("sandhi_ops", [])})
+
+        # Safety: NEVER merge standalone tapaH before finite verb karoti, or punaH before pustakaM paWati!
+        rec_safe1 = ve.build_vakya_record("muniH tapaH karoti")
+        self.assertEqual([t["surface_slp1"] for t in rec_safe1["tokens"]], ["muniH", "tapaH", "karoti"])
+        rec_safe2 = ve.build_vakya_record("rAmaH punaH pustakaM paWati")
+        self.assertEqual([t["surface_slp1"] for t in rec_safe2["tokens"]], ["rAmaH", "punaH", "pustakam", "paWati"])
+
+
 
 if __name__ == "__main__":
     unittest.main()

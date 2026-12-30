@@ -1,10 +1,46 @@
-# Usage Team Update — PaniniGraph `v7.2` LIVE Release + `v7.1` / `v7.0` / `v6.0` Untouched Baselines
+# Usage Team Update — PaniniGraph `v7.3` LIVE Release (`ISSUE-0001` Resolved) + `v7.2` / `v7.1` / `v7.0` / `v6.0` Untouched Baselines
+
+> **[2026-12-30 `v7.3` LIVE RELEASE — DROP-IN UPGRADE OVER `v7.2` | `ISSUE-0001` AI-SIDE RESOLVED]**  
+> **`PaniniGraph v7.3`** (`ISSUE-0001` Valmiki Ramayana 1.1.1: Star-on-Visheshya, `2.3.41` `vara` Nirdharana, Taddhita `-vin`/`-in`/`-mat`/`-vat` & Compound-Tail Grounding, Bank 14 Multi-Epithet Shloka Training, `27,150,755` params, **exact 28-in / 6-out ONNX contract & 12-class `MOD_REL_LABELS` unchanged from `v7.0`/`v7.1`/`v7.2`**) is **LIVE** on GitHub (`samarthpusalkar/samskrit-datagen-meta`, tag `v7.3`), HF Model (`CodeIsAbstract/PaniniGraph-70M`, tag `v7.3`), and HF Dataset (`CodeIsAbstract/PaniniGraph-Vakya`, tag `v7.3`).  
+> **`v6.0` (`paninigraph_70m_*`) and ALL immutable earlier tags (`v3.0..v7.2`) remain 100% live and untouched.**
+
+## Live `v7.3` Release — Quick Pull & Verified Ship Gates
+
+- **Locked ONNX Contract (28-in / 6-out, unchanged):** [`V7_DESIGN_CONFIRMATION.md`](./V7_DESIGN_CONFIRMATION.md)
+- **Full Technical Report, Release JSON & Audits:** [`reports/v7.3/PANINIGRAPH_V7_3_TECHNICAL_REPORT.md`](./reports/v7.3/PANINIGRAPH_V7_3_TECHNICAL_REPORT.md) | [`reports/v7.3/release_report.json`](./reports/v7.3/release_report.json) | [`issues/ISSUE-0001`](./issues/ISSUE-0001_valmiki_1_1_samasa_collapse_and_visheshana_chaining.md)
+
+```python
+from pipeline.v7_factorizer_solver import PaniniGraphV7Runner
+
+# Server/CPU compact INT8 (32.59 MB @ 0.654 ms 1-Kriya / 1.555 ms 3-Kriya, <=0.294% 35/35 7-split drift, 0 DequantizeLinear, exact 37 ops):
+runner = PaniniGraphV7Runner.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_int8", revision="v7.3")
+# Browser WASM / WebGPU-Safe (44.86 MB @ 0.552 ms 1-Kriya / 1.329 ms 3-Kriya, <=0.285% 35/35 7-split drift, exact 37 ops, 0 DequantizeLinear):
+# runner = PaniniGraphV7Runner.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_web_int8", revision="v7.3")
+```
+
+### What `v7.3` Fixed Over `v7.2` (`ISSUE-0001` — Identical Across FP32, INT8, and Web-INT8 ONNX)
+1. **`ISSUE-0001` Valmiki 1.1.1 (`tools/ssl_diff.py`):** **`Exact Match: PASS` (`8/8` nodes, `7/7` LAS F1 = `1.0000`, `0` `ADJ_ON_ADJ_VISHESHANA_CHAINING`)** on BOTH `onnx_int8` and `onnx_web_int8`, with **`20/20` random word-order permutations 100% identical**!
+   - `varam -[sambandha]-> vAgvidAm` now predicts **`NIRDHARANA_SHASHTHI`** (`sub: nirdharana`, `sutra: "2.3.41"`, `p=0.8669 / +3.0461` INT8, `p=0.8653 / +3.0216` Web-INT8).
+   - **RAW H1 `KARMA`:** `nAradam` (`p=0.7679, s=+1.1963`) cleanly outranks `tapaHsvADyAyaniratam` (`0.6304 / +0.5340`), `munipuNgavam` (`0.6038 / +0.4214`), and `varam` (`0.2189 / -1.2723`).
+   - **H2 Attributive Logits:** `vAlmIkiH -> tapasvI` jumped from `-2.978 (0.144)` -> **`+8.2662 (0.9961)`**; `nAradam -> tapaHsvADyAyaniratam` jumped from `-0.796 (0.382)` -> **`+3.7866 (0.9128)`**; `nAradam -> varam` flat star **`+3.5628 (0.8989)`**; `nAradam -> munipuNgavam` **`+2.1914 (0.7894)`**.
+2. **Audited Ontology (`332 / 332 = 100.0% PASS`, `28,259` stems):** Added `vara/pravara/sattama/agrya/muKya/jyezWa/kanizWa`, compound-tail `nirata/rata/yukta/yuta/sTa/parAyaRa/tatpara/Asakta/anvita/upeta/sampanna -> [9]`, `tapasvin/munipuNgava -> [0, 9]`, `nArada/vAgvid/vasizWa/dvija -> [0]`, and general `-vin`/`-min`/`-mat`/`-vat`/`-in` possessive Taddhita detection in `h2_compat_flags[3]`.
+3. **Zero Regression Across ALL `v7.2` Gates + Smaller INT8 (`32.59 MB`, `-2.09 MB`!):**
+   - **13-Family Unmasked Audit (Fixed Ont, 130 tests):** **`97.7% RAW` / `100.0% FULL` (130/130)** (`PermViol = 0`).
+   - **204-Perm Live Regression:** **`204 / 204 (100.0%) FULL`** (`94.1%` RAW, `0` AI-Degraded).
+   - **Unseen Ashtadhyayi + 5-Kriya Scaling:** **`52 / 52 (100.0%) FULL`** (`94.2%` RAW).
+   - **Blind OOV + Gap A/B/C + `ISSUE-0001` & Adversarial Suite:** **`25 / 25 (100.0%)`** on both INT8 & Web-INT8 (`0/300` OOD DAG cycles, `P(krItvA, pustakaM, KARMA) = 0.8997 / 0.8978`).
+   - **Sizes, Latency & Full 35/35 Quantization Parity (`<= 0.30%` EVERYWHERE):** INT8 **`32.59 MB`** @ **`0.654 / 1.555 ms`** (`0.040%` Val / **`<= 0.294%` 35/35 7-split**, exact 37 ops, 0 `DequantizeLinear`); Web-INT8 **`44.86 MB`** @ **`0.552 / 1.329 ms`** (`0.145%` Val / **`<= 0.285%` 35/35 7-split**, exact 37 ops, 0 `DequantizeLinear`); **`0.00e+00`** bitwise perm diff; **`0.0000%`** `disjoint_vocab_eval` Canon vs Scram drop.
+4. **Tiny JS Mirror Checklist for `/vakya/` Web Team (to close `ISSUE-0001` in `SamskritLearning`):**
+   - Point `vakya/paninigraph_v7_client.js` to tag **`v7.3`** (`paninigraph_v7_yogyata_web_int8.onnx` `44.86 MB` + `amarakosha_ontology.json` `28,259` stems — zero ONNX I/O changes!).
+   - Mirror `v7_node_featurizer.py` L1 additions (`vara/pravara/sattama/agrya/muKya/jyezWa/kanizWa` in `SUPERLATIVE_ADJ_STEMS` + `-vin`/`-min`/`-mat`/`-vat`/`-in` possessive Taddhita flag in `h2_compat_flags[3]`).
+   - Mirror `v7_factorizer_solver.py` Stage 4 **Star-on-Visheshya** flattening (no same-vibhakti `VISHESHANA_ATTRIBUTIVE` chaining onto another same-vibhakti `VISHESHANA_ATTRIBUTIVE`).
+
+---
+
+## Previous `v7.2` Release (Immutable Archive Tag `v7.2`)
 
 > **[2026-12-30 `v7.2` LIVE RELEASE — DROP-IN UPGRADE OVER `v7.1`]**  
-> **`PaniniGraph v7.2`** (V7-KTA Attributive Visheshana, Stage 5 Shared-Akanksha DAG & `N02`/Copula Parity, `27,150,755` params, **exact 28-in / 6-out ONNX contract & 12-class `MOD_REL_LABELS` unchanged from `v7.0`/`v7.1`**) is **LIVE** on GitHub (`samarthpusalkar/samskrit-datagen-meta`, tag `v7.2`), HF Model (`CodeIsAbstract/PaniniGraph-70M`, tag `v7.2`), and HF Dataset (`CodeIsAbstract/PaniniGraph-Vakya`, tag `v7.2`).  
-> **`v6.0` (`paninigraph_70m_*`) and ALL immutable earlier tags (`v3.0..v7.1`) remain 100% live and untouched.**
-
-## Live `v7.2` Release — Quick Pull & Verified Ship Gates
+> **`PaniniGraph v7.2`** (V7-KTA Attributive Visheshana, Stage 5 Shared-Akanksha DAG & `N02`/Copula Parity, `27,150,755` params, **exact 28-in / 6-out ONNX contract & 12-class `MOD_REL_LABELS` unchanged from `v7.0`/`v7.1`**) is archived at GitHub tag `v7.2`, HF Model tag `v7.2`, and HF Dataset tag `v7.2`.
 
 - **Locked ONNX Contract (28-in / 6-out, unchanged):** [`V7_DESIGN_CONFIRMATION.md`](./V7_DESIGN_CONFIRMATION.md)
 - **Full Technical Report & JSON Audits:** [`reports/v7.2/PANINIGRAPH_V7_2_TECHNICAL_REPORT.md`](./reports/v7.2/PANINIGRAPH_V7_2_TECHNICAL_REPORT.md) | [`reports/v7.2/`](./reports/v7.2/)

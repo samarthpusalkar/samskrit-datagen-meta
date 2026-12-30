@@ -80,15 +80,21 @@ V7_LABEL_TO_DSL_SUB: Dict[str, str] = {
     "ANGAVIKARA": "angavikara",
     "ITTHAMBHUTA_LAKSHANA": "itthambhuta_lakshana",
     "KALA_ADHVA_ATYANTASAMYOGA": "kala_adhva",
+    "NIRDHARANA": "nirdharana",
     "NIRDHARANA_SAPTAMI": "nirdharana",
     "NIRDHARANA_SHASHTHI": "nirdharana",
     "POSSESSION_SVASVAMI": "sva_svami",
+    "SHESHA_SHASHTHI_SVASVAMI": "sva_svami",
     "KINSHIP_JANYAJANAKA": "janya_janaka",
+    "SHESHA_SHASHTHI_JANYAJANAKA": "janya_janaka",
     "PART_WHOLE_AVAYAVA": "avayava_avayavi",
+    "SHESHA_SHASHTHI_AVAYAVA": "avayava_avayavi",
+    "SHESHA_SHASHTHI_VIKARA": "karyakarana",
     "SHESHA_SHASHTHI_OTHER": "shesha",
     "SHESHA_SHASHTHI": "shesha",
     "VISHESHANA_ATTRIBUTIVE": "bhedaka",
     "VIDHEYA_VISHESHANA": "vidheya",
+    "SAMANADHIKARANA_SHARED_ENTITY": "samana_adhikarana",
     "SAHAYUKTA": "sahayukta",
 }
 VACANA_TO_IDX: Dict[str, int] = {
@@ -227,10 +233,16 @@ V7_LABEL_TO_DSL_REL: Dict[str, str] = {
     "KRIYA_SUBORDINATION_SATI_SAPTAMI": "bhavalakshana",
     "KRIYA_SUBORDINATION_BHAVALAKSHANA": "bhavalakshana",
     "SAMANADHIKARANA": "samanadhikarana",
+    "SAMANADHIKARANA_SHARED_ENTITY": "visheshana",
     "SAMBANDHA": "sambandha",
     "SHASHTHI_SAMBANDHA": "sambandha",
+    "SHESHA_SHASHTHI_SVASVAMI": "sambandha",
+    "SHESHA_SHASHTHI_AVAYAVA": "sambandha",
+    "SHESHA_SHASHTHI_JANYAJANAKA": "sambandha",
+    "SHESHA_SHASHTHI_VIKARA": "sambandha",
     "SHESHA_SHASHTHI_OTHER": "sambandha",
     "SHESHA_SHASHTHI": "sambandha",
+    "NIRDHARANA": "sambandha",
     "NIRDHARANA_SHASHTHI": "sambandha",
     "VISHESHANA": "visheshana",
     "VISHESHANA_ATTRIBUTIVE": "visheshana",
@@ -1114,7 +1126,7 @@ def from_v7_prediction(
     rec: dict,
     pred: dict,
     include_shared: bool = True,
-    ai_model: str = "PaniniGraph-v7.2",
+    ai_model: str = "PaniniGraph-v7.3",
 ) -> VakyaGraphDoc:
     """Convert a PaniniGraphV7Runner (rec, pred) pair directly into a validated VakyaGraphDoc."""
     tokens = rec.get("tokens") or []
@@ -1247,12 +1259,18 @@ def from_v7_prediction(
         if sub_auto and sub_auto in EDGE_SUB_SCHEMAS.get(rel, set()):
             eprops["sub"] = sub_auto
         emeta: Dict[str, Any] = {}
+        if raw_lbl in ("NIRDHARANA", "NIRDHARANA_SHASHTHI", "NIRDHARANA_SAPTAMI"):
+            if "sutra" not in eprops:
+                eprops["sutra"] = "2.3.41"
+            tgt_node = node_by_id.get(t_id)
+            tgt_vib = tgt_node.props.get("vibhakti") if tgt_node else None
+            emeta["sub_relation"] = "nirdharana_saptami" if (raw_lbl == "NIRDHARANA_SAPTAMI" or tgt_vib == 7) else "nirdharana_shashthi"
         if e.get("rel_prob") is not None:
             emeta["prob"] = e["rel_prob"]
         if e.get("v7_score") is not None:
             emeta["v7_score"] = e["v7_score"]
         if raw_lbl and DSL_REL_TO_V7_LABEL.get(rel) != raw_lbl:
-            emeta["v7_label"] = raw_lbl
+            emeta["v7_label"] = "NIRDHARANA_SHASHTHI" if (raw_lbl == "NIRDHARANA" and emeta.get("sub_relation") == "nirdharana_shashthi") else raw_lbl
         if emeta:
             eprops["meta"] = emeta
         edges.append(VakyaEdge(source_id=s_id, target_id=t_id, relation=rel, props=eprops))
@@ -1263,6 +1281,8 @@ def from_v7_prediction(
         meta["ai_model"] = ai_model
     if rec.get("meta", {}).get("sample_id"):
         meta["sample_id"] = rec["meta"]["sample_id"]
+    if rec.get("meta", {}).get("sandhi_ops"):
+        meta["sandhi_ops"] = list(rec["meta"]["sandhi_ops"])
     if pred.get("v7_meta"):
         meta["v7_meta"] = pred["v7_meta"]
 

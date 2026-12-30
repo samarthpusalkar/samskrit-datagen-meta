@@ -194,6 +194,43 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
 
     V1_M_PRONOUNS = {"aham", "ahaM", "tvam", "tvaM", "vayam", "vayaM", "yUyam", "yUyaM", "ayam", "ayaM", "iyam", "iyaM", "idam", "idaM", "svayam", "svayaM"}
 
+    # Detect 1st/2nd person pronouns for Panini 1.4.105-108 syncretic Tinanta purusha disambiguation (e.g. Lit papracCa)
+    has_asmad_v1 = any(
+        any(cn["stem_slp1"] == "asmad" and cn["node_vibhakti"] == 1 for cn in cl)
+        for cl in cand_nodes
+    )
+    has_yuzmad_v1 = any(
+        any(cn["stem_slp1"] == "yuzmad" and cn["node_vibhakti"] == 1 for cn in cl)
+        for cl in cand_nodes
+    )
+    # Detect concrete masculine vs neuter nominal (vibhakti, vacana) slots for Trilinga/O10 adjective gender agreement
+    O1_ID = ONTOLOGY_TO_ID["O1_HUMAN_DEVA"]
+    O10_ID = ONTOLOGY_TO_ID["O10_QUALITY_GUNA"]
+    TRI_ID = LINGA_BASE_TO_ID["TRI"]
+    concrete_m_vibs = set()
+    concrete_n_vibs = set()
+    for cl in cand_nodes:
+        for cn in cl:
+            if cn["is_tinanta"] or cn["node_pada_kind"] == 4:
+                continue
+            is_adj_like = (
+                cn["node_linga_base"] == TRI_ID
+                or is_superlative_adj_node(cn)
+                or cn["stem_slp1"] in TRILINGA_ADJ_STEMS
+                or (cn["node_ont_mh"][O10_ID] > 0.5 and cn["node_ont_mh"][O1_ID] < 0.5)
+            )
+            if is_adj_like:
+                continue
+            vb_c, vac_c = cn["node_vibhakti"], cn["node_vacana"]
+            if vb_c <= 0:
+                continue
+            if cn["node_ont_mh"][O1_ID] > 0.5 and cn["node_linga_used"] == 1:
+                concrete_m_vibs.add((vb_c, vac_c))
+            elif cn["node_linga_used"] == 1 and not any(x["node_linga_used"] == 3 and x["node_vibhakti"] == vb_c for x in cl):
+                concrete_m_vibs.add((vb_c, vac_c))
+            elif cn["node_linga_used"] == 3 and cn["node_ont_mh"][O1_ID] < 0.5 and not any(x["node_linga_used"] == 1 and x["node_vibhakti"] == vb_c for x in cl):
+                concrete_n_vibs.add((vb_c, vac_c))
+
     sel_idx = [0] * T
     sel_nodes: List[dict] = []
     for ti, cl in enumerate(cand_nodes):
@@ -206,6 +243,7 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
         has_v1_agree = bool(verb_vacs and any(x["node_vibhakti"] == 1 and x["node_vacana"] in verb_vacs for x in cl))
         has_v7_1 = any(x["node_vibhakti"] == 7 and x["node_vacana"] == 1 for x in cl)
         has_v1_2 = any(x["node_vibhakti"] == 1 and x["node_vacana"] == 2 for x in cl)
+        has_multi_tin = sum(1 for x in cl if x["is_tinanta"]) >= 2
 
         best_i = 0
         best_sc = -1e9
@@ -217,6 +255,14 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
                 sc += 8.0
             if cn["is_tinanta"]:
                 sc += 4.5
+                if has_multi_tin:
+                    pur_t = cn.get("purusha", 1)
+                    if pur_t == 3:
+                        sc += 2.5 if has_asmad_v1 else -2.5
+                    elif pur_t == 2:
+                        sc += 2.5 if has_yuzmad_v1 else -2.5
+                    elif pur_t == 1 and not has_asmad_v1 and not has_yuzmad_v1:
+                        sc += 1.5
             elif cn["krt_class_str"] in ("KTVA_LYAP", "TUMUN", "KTAVATU", "TRIN_NVUL"):
                 sc += 2.5
             elif cn["krt_class_str"] in ("KTA", "SHATRI", "SHANAC", "KRITYA_TAVYAT_ANIYAR_YAT"):
@@ -250,7 +296,7 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
                     sc -= 2.0
                 elif surf not in V1_M_PRONOUNS and surf_m.endswith(("am", "Am", "im", "um")) and cn["node_linga_used"] in (1, 2):
                     if vb == 2:
-                        sc += 3.0
+                        sc += 3.5
                     elif vb == 1:
                         sc -= 2.5
                 elif surf_m.endswith("ayA") and vb == 3 and vac == 1:
@@ -278,6 +324,30 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
                         sc += 3.0
                     elif vb == 1 and vac == 2:
                         sc -= 2.0
+
+                # v7.3 Paninian Linga Grounding:
+                # (1) O1_HUMAN_DEVA stems prefer Masculine/Feminine over Neuter when same (vib, vac) exists!
+                if cn["node_ont_mh"][O1_ID] > 0.5:
+                    if cn["node_linga_used"] == 1:
+                        sc += 2.0
+                    elif cn["node_linga_used"] == 3:
+                        sc -= 2.0
+                # (2) Trilinga / O10 adjectives agree in gender (M vs N) with a concrete noun of same (vib, vac)!
+                elif (
+                    cn["node_linga_base"] == TRI_ID
+                    or is_superlative_adj_node(cn)
+                    or st_c in TRILINGA_ADJ_STEMS
+                    or cn["node_ont_mh"][O10_ID] > 0.5
+                ):
+                    has_m_same = any(x["node_linga_used"] == 1 and x["node_vibhakti"] == vb and x["node_vacana"] == vac for x in cl)
+                    has_n_same = any(x["node_linga_used"] == 3 and x["node_vibhakti"] == vb and x["node_vacana"] == vac for x in cl)
+                    if has_m_same and has_n_same:
+                        in_m = (vb, vac) in concrete_m_vibs
+                        in_n = (vb, vac) in concrete_n_vibs
+                        if in_m and not in_n:
+                            sc += 2.2 if cn["node_linga_used"] == 1 else -1.2
+                        elif in_n and not in_m:
+                            sc += 2.2 if cn["node_linga_used"] == 3 else -1.2
 
             # Neuter V1/V2 syncretism disambiguation (Panini 2.3.46 / 3.4.69 + Upgrade 4 kamalaM / vanam)
             if cn["node_linga_used"] == 3 and cn["node_vibhakti"] in (1, 2):
@@ -346,7 +416,7 @@ class PaniniGraphV7Runner:
         cls,
         repo_id: str = "CodeIsAbstract/PaniniGraph-70M",
         backend: str = "onnx_int8",
-        revision: str = "v7.2",
+        revision: str = "v7.3",
         lambda_h3: float = 0.85,
         cache_dir: Optional[str] = None,
     ):
@@ -806,9 +876,9 @@ class PaniniGraphV7Runner:
         # Sort assignable tokens so constrained/V6/V7 tokens go cleanly, beam width handles exact search
         # Order is strictly position-free (canonical index order!)
         assign_order = sorted(assignable)
-        # Keep top-6 options per token for speed (< 0.2 ms!)
+        # Keep top-8 options per token for speed (< 0.25 ms!) while retaining all heads in multi-adj clusters
         pruned_opts = {
-            a_i: sorted(options_per_tok[a_i], key=lambda x: -x[3])[:6]
+            a_i: sorted(options_per_tok[a_i], key=lambda x: -x[3])[:8]
             for a_i in assign_order if options_per_tok.get(a_i)
         }
         active_assign = [a_i for a_i in assign_order if a_i in pruned_opts]
@@ -818,6 +888,37 @@ class PaniniGraphV7Runner:
         beam: List[Tuple[float, Dict[int, Tuple[str, int, str, float, float]]]] = [(0.0, {})]
 
         fixed_parent_map = {d_c: s_c for s_c, d_c, _, _ in fixed_edges}
+        SAME_CASE_VISH_RELS = {
+            "VISHESHANA_ATTRIBUTIVE", "APPOSITION", "SAMANADHIKARANA_SHARED_ENTITY",
+        }
+        O1_ID_S = ONTOLOGY_TO_ID["O1_HUMAN_DEVA"]
+        O2_ID_S = ONTOLOGY_TO_ID["O2_ANIMAL_PRANI"]
+        O3_ID_S = ONTOLOGY_TO_ID["O3_PLANT_NATURAL"]
+        O5_ID_S = ONTOLOGY_TO_ID["O5_TOOL_WEAPON_ARTIFACT"]
+        O6_ID_S = ONTOLOGY_TO_ID["O6_PLACE_SPACE"]
+        O10_ID_S = ONTOLOGY_TO_ID["O10_QUALITY_GUNA"]
+
+        def _is_same_case_vish(parent_idx: int, child_idx: int, lbl: str) -> bool:
+            """True iff (parent -> child) is a same-vibhakti agreeing Visheshana/Apposition edge.
+            Strictly False for cross-vibhakti edges like 2.3.41 Nirdharana Shashthi (V6 -> V2)
+            or V7/3 Nirdharana (V7 -> V1/V2) or Shashthi chains (SHESHA_SHASHTHI_*)."""
+            if lbl not in SAME_CASE_VISH_RELS or parent_idx < 0 or child_idx < 0:
+                return False
+            pv = nodes[parent_idx]["node_vibhakti"]
+            cv = nodes[child_idx]["node_vibhakti"]
+            return pv > 0 and pv == cv
+
+        def _is_pure_superlative_adj(nd: dict) -> bool:
+            return is_superlative_adj_node(nd) and nd["node_ont_mh"][O1_ID_S] < 0.5
+
+        def _is_concrete_visheshya_noun(nd: dict) -> bool:
+            if is_superlative_adj_node(nd) or nd["node_ont_mh"][O10_ID_S] > 0.5:
+                return False
+            ont_m = nd["node_ont_mh"]
+            return bool(
+                ont_m[O1_ID_S] > 0.5 or ont_m[O2_ID_S] > 0.5
+                or ont_m[O3_ID_S] > 0.5 or ont_m[O5_ID_S] > 0.5 or ont_m[O6_ID_S] > 0.5
+            )
 
         def _creates_cycle(asgn: dict, child: int, parent: int) -> bool:
             cur = parent
@@ -885,6 +986,21 @@ class PaniniGraphV7Runner:
                         # Panini 2.3.71 / INV-02: at most 1 KARTA per KRITYA/Kridanta head across V6 MOD & V3 KRIYA edges!
                         elif label == "KARTA":
                             if not has_coord and any(v[1] == parent and v[2] in ("KARTA", "PRAYOJAKA_KARTA") for v in asgn.values()):
+                                continue
+                        # v7.3 ISSUE-0001 L2 Star-on-Visheshya Anti-Chaining Invariant:
+                        # Forbid 2-hop same-vibhakti Visheshana chains V -> H -> M in EITHER beam assignment order!
+                        # Cross-vibhakti modifiers (e.g. 2.3.41 vAgvidAm V6 -> varam V2) are strictly untouched!
+                        if _is_same_case_vish(parent, a_i, label):
+                            if (
+                                parent in asgn
+                                and asgn[parent][0] == "MOD"
+                                and _is_same_case_vish(asgn[parent][1], parent, asgn[parent][2])
+                            ):
+                                continue
+                            if any(
+                                c_opt[0] == "MOD" and c_opt[1] == a_i and _is_same_case_vish(a_i, c_i, c_opt[2])
+                                for c_i, c_opt in asgn.items()
+                            ):
                                 continue
                     new_asgn = dict(asgn)
                     new_asgn[a_i] = opt
@@ -973,6 +1089,16 @@ class PaniniGraphV7Runner:
             for kr_i in kritya_heads:
                 if any(v[0] == "MOD" and v[1] == kr_i and v[2] == "KARTA" for v in asgn.values()):
                     ak_bonus += 1.5
+            # v7.3 ISSUE-0001 L2 Visheshya Priority & Star-on-Visheshya Guard:
+            # Prefer concrete nouns (O1/O2/O3/O5/O6) over pure superlative adjectives (vara/SrezWa/uttama)
+            # as the Visheshya head of a same-vibhakti adjective cluster, and penalize any fallback-leaked chain!
+            for a_i, opt in asgn.items():
+                if opt[0] == "MOD" and _is_same_case_vish(opt[1], a_i, opt[2]):
+                    h_i = opt[1]
+                    if _is_pure_superlative_adj(nodes[h_i]) and _is_concrete_visheshya_noun(nodes[a_i]):
+                        ak_bonus -= 6.0
+                    if h_i in asgn and asgn[h_i][0] == "MOD" and _is_same_case_vish(asgn[h_i][1], h_i, asgn[h_i][2]):
+                        ak_bonus -= 15.0
             scored_cands.append((raw_sc + ak_bonus, asgn))
 
         if not scored_cands:
@@ -1082,6 +1208,33 @@ class PaniniGraphV7Runner:
                     old = best_asgn[best_va]
                     best_asgn = dict(best_asgn)
                     best_asgn[best_va] = ("KRIYA", k_i, "KARTA", old[3], h1_prob_map.get((k_i, best_va, "KARTA"), old[4]))
+
+        # Final v7.3 ISSUE-0001 Star-on-Visheshya Post-Pass Guarantee:
+        # Flatten any fallback-leaked same-vibhakti Visheshana chain V -> H -> M into flat star V -> H, V -> M.
+        # Strictly preserves cross-vibhakti edges (e.g. 2.3.41 vAgvidAm V6 -> varam V2)!
+        best_asgn = dict(best_asgn)
+        for a_i in sorted(best_asgn.keys()):
+            opt = best_asgn[a_i]
+            if opt[0] == "MOD" and _is_same_case_vish(opt[1], a_i, opt[2]):
+                cur = opt[1]
+                seen_v = {a_i, cur}
+                while (
+                    cur in best_asgn
+                    and best_asgn[cur][0] == "MOD"
+                    and _is_same_case_vish(best_asgn[cur][1], cur, best_asgn[cur][2])
+                ):
+                    nxt = best_asgn[cur][1]
+                    if nxt in seen_v:
+                        break
+                    seen_v.add(nxt)
+                    cur = nxt
+                if cur != opt[1]:
+                    # Re-attach directly to root Visheshya `cur` using its H2 score if available
+                    direct = next(
+                        (o for o in options_per_tok.get(a_i, ()) if o[0] == "MOD" and o[1] == cur and o[2] in SAME_CASE_VISH_RELS),
+                        ("MOD", cur, opt[2], opt[3], opt[4]),
+                    )
+                    best_asgn[a_i] = direct
 
         # --- STAGE 5 (v7.2 Gap B): UNIFIED SHARED-AKANKSHA DAG POST-PASS (0 ONNX CHANGES, 0 CYCLES!) ---
         shared_edges_c, dag_acyclic = self._compute_stage5_shared_dag(

@@ -2081,13 +2081,13 @@ def build_paninian_contrastive_banks(
     # ------------------------------------------------------------------
     # Gap B: Chained Sakarmaka shared-KARMA Yogyata calibration (krItvA+paWati, paWati+liKati vs kftvA+gacCati!)
     SHARED_KARMA_CHAINS = [
-        ("krI", "krItvA", "paW", "paWati", ["pustaka", "granTa", "kAvya", "SAstra", "veda"], ["vana", "nagara", "gfha", "Bojana"]),
-        ("krI", "krItvA", "KAd", "KAdati", ["Pala", "modaka", "anna", "Bojana"], ["vana", "nagara", "pustaka"]),
-        ("krI", "krItvA", "dA", "dadAti", ["pustaka", "vastra", "Pala", "puzpa", "ratna", "modaka"], ["vana", "nagara"]),
+        ("krI", "krItvA", "paW", "paWati", ["pustaka", "granTa", "kAvya", "SAstra", "veda"], ["vana", "nagara", "gfha"]),
+        ("krI", "krItvA", "KAd", "KAdati", ["Pala", "modaka", "anna", "Bojana"], ["vana", "nagara", "gfha"]),
+        ("krI", "krItvA", "dA", "dadAti", ["pustaka", "vastra", "Pala", "puzpa", "ratna", "modaka", "mAlA"], ["vana", "nagara"]),
         ("paW", "paWati", "liK", "liKati", ["pustaka", "granTa", "kAvya", "Sloka", "SAstra", "vAkya"], ["vana", "Bojana", "jala"]),
-        ("grah", "gfhItvA", "paW", "paWati", ["pustaka", "granTa", "kAvya", "SAstra"], ["vana", "nagara", "Bojana"]),
-        ("grah", "gfhItvA", "KAd", "KAdati", ["Pala", "modaka", "anna", "Bojana"], ["vana", "nagara", "pustaka"]),
-        ("nI", "AnIya", "dA", "dadAti", ["pustaka", "Pala", "puzpa", "vastra", "anna", "jala"], ["vana", "nagara"]),
+        ("grah", "gfhItvA", "paW", "paWati", ["pustaka", "granTa", "kAvya", "SAstra"], ["vana", "nagara", "gfha"]),
+        ("grah", "gfhItvA", "KAd", "KAdati", ["Pala", "modaka", "anna", "Bojana"], ["vana", "nagara", "gfha"]),
+        ("nI", "AnIya", "dA", "dadAti", ["pustaka", "Pala", "puzpa", "vastra", "anna", "jala", "mAlA"], ["vana", "nagara"]),
     ]
     for _ in range(9000):
         r1, sf1, r2, sf2, shared_objs, bad_objs = rng.choice(SHARED_KARMA_CHAINS)
@@ -2186,7 +2186,257 @@ def build_paninian_contrastive_banks(
                 "gold_idx": 0,
             })
 
-    print(f"  Built Open-Vocab Paninian Contrastive Banks (v7.2): H1={len(h1_y):,} | H2={len(h2_att):,} | H3={len(h3_bank):,}!", flush=True)
+    # v7.3 Bonus Polish: Strengthen krI + text/artifact/garland Yogyata (P(krItvA, pustakaM/granTaM/mAlAm, KARMA) > 0.90!)
+    KRI_GOOD_OBJS = [
+        ("pustaka", "N", "pustakam"), ("granTa", "M", "granTam"), ("mAlA", "F", "mAlAm"),
+        ("vastra", "N", "vastram"), ("Pala", "N", "Palam"), ("puzpa", "N", "puzpam"),
+        ("ratna", "N", "ratnam"), ("modaka", "M", "modakam"), ("kAvya", "N", "kAvyam"),
+        ("SAstra", "N", "SAstram"), ("OzaDa", "N", "OzaDam"), ("patra", "N", "patram"),
+    ]
+    KRI_BAD_OBJS = [("vana", "N", "vanam"), ("nagara", "N", "nagaram"), ("grAma", "M", "grAmam"), ("nadI", "F", "nadIm")]
+    d_kri = _did("krI")
+    for _ in range(4500):
+        o_st, o_lg, o_sf = rng.choice(KRI_GOOD_OBJS)
+        k_form_choice = rng.random()
+        if k_form_choice < 0.55:
+            kn_kri = make_synth_kriya_node(d_kri, d_vocab, dhatu_meta, krt_class="KTVA_LYAP", abhihita="KARTA", surf="krItvA", p_vocab=p_vocab, ont_map=ont_map)
+        elif k_form_choice < 0.80:
+            kn_kri = make_synth_kriya_node(d_kri, d_vocab, dhatu_meta, krt_class="NONE_TINANTA", abhihita="KARTA", surf="krIRAti", p_vocab=p_vocab, ont_map=ont_map)
+        else:
+            kn_kri = make_synth_kriya_node(d_kri, d_vocab, dhatu_meta, krt_class="TUMUN", abhihita="KARTA", surf="kretum", p_vocab=p_vocab, ont_map=ont_map)
+        an_good = make_synth_nom_node(o_st, 2, o_lg, 1, p_vocab, ont_map, surf=o_sf)
+        _add_h1(kn_kri, an_good, "KARMA", 1.0, "KARMA", wt=4.8)
+        b_st, b_lg, b_sf = rng.choice(KRI_BAD_OBJS)
+        an_bad = make_synth_nom_node(b_st, 2, b_lg, 1, p_vocab, ont_map, surf=b_sf)
+        _add_h1(kn_kri, an_bad, "KARMA", 0.0, None, wt=3.6)
+
+    # ------------------------------------------------------------------
+    # BANK 14 (v7.3 ISSUE-0001): Superlative Anti-Inversion, Stacked Multi-Adj Star Clusters,
+    # Proper-Noun->Epithet Priority & Dvikarmaka 1.4.51 (pracC / brU / yAc) Grounding!
+    # ------------------------------------------------------------------
+    V73_SUPERLATIVES = [
+        ("vara", "varam", "varaH"), ("SrezWa", "SrezWam", "SrezWaH"), ("uttama", "uttamam", "uttamaH"),
+        ("varizWa", "varizWam", "varizWaH"), ("pramuKa", "pramuKam", "pramuKaH"), ("aDama", "aDamam", "aDamaH"),
+        ("agrya", "agryam", "agryaH"), ("muKya", "muKyam", "muKyaH"), ("jyezWa", "jyezWam", "jyezWaH"),
+        ("kanizWa", "kanizWam", "kanizWaH"), ("parama", "paramam", "paramaH"), ("pavitratama", "pavitratamam", "pavitratamaH"),
+    ]
+    V73_CONCRETE_HUMANS = [
+        ("nArada", "M", "nAradam", "nAradaH"), ("vAlmIki", "M", "vAlmIkim", "vAlmIkiH"),
+        ("kAlidAsa", "M", "kAlidAsam", "kAlidAsaH"), ("vasizWa", "M", "vasizWam", "vasizWaH"),
+        ("rAma", "M", "rAmam", "rAmaH"), ("vyAsa", "M", "vyAsam", "vyAsaH"),
+        ("arjuna", "M", "arjunam", "arjunaH"), ("yuDizWira", "M", "yuDizWiram", "yuDizWiraH"),
+        ("muni", "M", "munim", "muniH"), ("fzi", "M", "fzim", "fziH"),
+        ("kavi", "M", "kavim", "kaviH"), ("rAjan", "M", "rAjAnam", "rAjA"),
+        ("nfpa", "M", "nfpam", "nfpaH"), ("brAhmaRa", "M", "brAhmaRam", "brAhmaRaH"),
+        ("dvija", "M", "dvijam", "dvijaH"), ("CAtra", "M", "CAtram", "CAtraH"),
+        ("Sizya", "M", "Sizyam", "SizyaH"), ("AcArya", "M", "AcAryam", "AcAryaH"),
+        ("bAlaka", "M", "bAlakam", "bAlakaH"), ("senApati", "M", "senApatim", "senApatiH"),
+    ]
+    V73_CONCRETE_ANIMALS = [
+        ("siMha", "M", "siMham", "siMhaH"), ("gaja", "M", "gajam", "gajaH"),
+        ("aSva", "M", "aSvam", "aSvaH"), ("vyAGra", "M", "vyAGram", "vyAGraH"),
+        ("haMsa", "M", "haMsam", "haMsaH"), ("mayUra", "M", "mayUram", "mayUraH"),
+    ]
+    V73_NIRDHARANA_V6_PL = [
+        ("vAgvid", "M", "vAgvidAm"), ("kavi", "M", "kavInAm"), ("muni", "M", "munInAm"),
+        ("fzi", "M", "fzIRAm"), ("mfga", "M", "mfgARAm"), ("dvija", "M", "dvijAnAm"),
+        ("nara", "M", "narARAm"), ("rAjan", "M", "rAjYAm"), ("CAtra", "M", "CAtrARAm"),
+        ("deva", "M", "devAnAm"), ("vIra", "M", "vIrARAm"), ("paRqita", "M", "paRqitAnAm"),
+    ]
+    V73_EPITHETS_AND_ADJS = [
+        # Compound & quality adjectives + O1/O10 epithets + 5.2.94/102 possessive Taddhita (-vin/-mat/-vat/-in)
+        ("tapaHsvADyAyanirata", "tapaHsvADyAyaniratam", "tapaHsvADyAyanirataH", "TRI"),
+        ("svADyAyanirata", "svADyAyaniratam", "svADyAyanirataH", "TRI"),
+        ("DarmaSAstranirata", "DarmaSAstraniratam", "DarmaSAstranirataH", "TRI"),
+        ("vedADyayananirata", "vedADyayananiratam", "vedADyayananirataH", "TRI"),
+        ("satyanirata", "satyaniratam", "satyanirataH", "TRI"),
+        ("DarmaparAyaRa", "DarmaparAyaRam", "DarmaparAyaRaH", "TRI"),
+        ("satyaparAyaRa", "satyaparAyaRam", "satyaparAyaRaH", "TRI"),
+        ("vidyAsampanna", "vidyAsampannam", "vidyAsampannaH", "TRI"),
+        ("guRayukta", "guRayuktam", "guRayuktaH", "TRI"),
+        ("vinayAnvita", "vinayAnvitam", "vinayAnvitaH", "TRI"),
+        ("SradDopeta", "SradDopetam", "SradDopetaH", "TRI"),
+        ("karmatatpara", "karmatatparam", "karmatatparaH", "TRI"),
+        ("nirata", "niratam", "nirataH", "TRI"),
+        ("munipuNgava", "munipuNgavam", "munipuNgavaH", "M"),
+        ("narapuNgava", "narapuNgavam", "narapuNgavaH", "M"),
+        ("tapasvin", "tapasvinam", "tapasvI", "M"),
+        ("yaSasvin", "yaSasvinam", "yaSasvI", "M"),
+        ("tejasvin", "tejasvinam", "tejasvI", "M"),
+        ("meDAvin", "meDAvinam", "meDAvI", "M"),
+        ("budDimat", "budDimantam", "budDimAn", "TRI"),
+        ("guRavat", "guRavantam", "guRavAn", "TRI"),
+        ("balavat", "balavantam", "balavAn", "TRI"),
+        ("SrImat", "SrImantam", "SrImAn", "TRI"),
+        ("yogin", "yoginam", "yogI", "M"),
+        ("jYAnin", "jYAninam", "jYAnI", "M"),
+        ("paRqita", "paRqitam", "paRqitaH", "TRI"),
+        ("vIra", "vIram", "vIraH", "TRI"),
+        ("SUra", "SUram", "SUraH", "TRI"),
+        ("SAnta", "SAntam", "SAntaH", "TRI"),
+        ("pavitra", "pavitram", "pavitraH", "TRI"),
+        ("DArmika", "DArmikam", "DArmikaH", "TRI"),
+        ("prAjYa", "prAjYam", "prAjYaH", "TRI"),
+        ("udAra", "udAram", "udAraH", "TRI"),
+        ("DIra", "DIram", "DIraH", "TRI"),
+        ("sundara", "sundaram", "sundaraH", "TRI"),
+        ("mahAtman", "mahAtmAnam", "mahAtmA", "TRI"),
+        ("DarmAtman", "DarmAtmAnam", "DarmAtmA", "TRI"),
+        ("jitendriya", "jitendriyam", "jitendriyaH", "TRI"),
+        ("mahAbAhu", "mahAbAhum", "mahAbAhuH", "TRI"),
+    ]
+    V73_DVIK_VERBS = [
+        ("pracC", ["pari"], "paripapracCa"),
+        ("pracC", [], "pfcCati"),
+        ("pracC", [], "papracCa"),
+        ("pracC", ["A"], "ApfcCati"),
+        ("brU", [], "bravIti"),
+        ("brU", ["pra"], "prabravIti"),
+        ("yAc", [], "yAcate"),
+    ]
+    V73_TOPICS_O12 = [
+        ("praSna", "M", "praSnam"), ("vfttAnta", "M", "vfttAntam"), ("Darma", "M", "Darmam"),
+        ("kaTA", "F", "kaTAm"), ("mArga", "M", "mArgam"), ("SAstra", "N", "SAstram"),
+        ("veda", "M", "vedam"), ("vacana", "N", "vacanam"), ("vAkya", "N", "vAkyam"),
+        ("satya", "N", "satyam"), ("nyAya", "M", "nyAyam"), ("arTa", "M", "arTam"),
+    ]
+    V73_STRAY_O11_O13 = [
+        ("tapas", "N", "tapaH"), ("manas", "N", "manaH"), ("yaSas", "N", "yaSaH"),
+        ("yajYa", "M", "yajYam"), ("yudDa", "N", "yudDam"), ("gamana", "N", "gamanam"),
+        ("pUjA", "F", "pUjAm"), ("karman", "N", "karma"), ("Siras", "N", "SiraH"),
+    ]
+    d_prac = _did("pracC")
+    d_dfS = _did("dfS")
+    d_nam = _did("nam")
+
+    # 14A: Superlative Anti-Inversion + 2.3.41 Nirdharana Shashthi Co-Existence (4,500 samples)
+    for _ in range(4500):
+        sup_st, sup_v2, sup_v1 = rng.choice(V73_SUPERLATIVES)
+        if rng.random() < 0.80:
+            h_st, h_lg, h_v2, h_v1 = rng.choice(V73_CONCRETE_HUMANS)
+        else:
+            h_st, h_lg, h_v2, h_v1 = rng.choice(V73_CONCRETE_ANIMALS)
+        nv_st, nv_lg, nv_sf = rng.choice(V73_NIRDHARANA_V6_PL)
+        vb = 2 if rng.random() < 0.65 else 1
+        sup_sf = sup_v2 if vb == 2 else sup_v1
+        h_sf = h_v2 if vb == 2 else h_v1
+        sup_lb = "TRI" if rng.random() < 0.70 else h_lg
+
+        dv_r, dv_u, dv_sf = rng.choice(V73_DVIK_VERBS) if rng.random() < 0.60 else (rng.choice(["dfS", "nam", "as", "BU", "gam"]), [], "")
+        kn_ctx = make_synth_kriya_node(_did(dv_r), d_vocab, dhatu_meta, upasargas=dv_u, krt_class="NONE_TINANTA", abhihita="KARTA", surf=dv_sf)
+
+        n_head = make_synth_nom_node(h_st, vb, h_lg, 1, p_vocab, ont_map, surf=h_sf)
+        n_sup = make_synth_nom_node(sup_st, vb, h_lg, 1, p_vocab, ont_map, linga_base=sup_lb, surf=sup_sf)
+        n_nird = make_synth_nom_node(nv_st, 6, nv_lg, 3, p_vocab, ont_map, surf=nv_sf)
+
+        # Concrete noun -> Superlative (POSITIVE), NEVER Superlative -> Concrete noun!
+        _add_h2(n_head, n_sup, [kn_ctx], 1.0, "VISHESHANA_ATTRIBUTIVE", wt=4.4)
+        _add_h2(n_sup, n_head, [kn_ctx], 0.0, "NO_LINK", wt=5.0)
+        # 2.3.41 Nirdharana Shashthi stays attached to Superlative, NOT to concrete noun!
+        _add_h2(n_sup, n_nird, [kn_ctx], 1.0, "SHESHA_SHASHTHI_OTHER", wt=4.0)
+        _add_h2(n_nird, n_sup, [kn_ctx], 0.0, "NO_LINK", wt=3.2)
+        _add_h2(n_head, n_nird, [kn_ctx], 0.0, "NO_LINK", wt=3.4)
+
+    # 14B: Stacked 2- & 3-Adjective Star Clusters + Proper-Noun -> Epithet Priority (4,500 samples)
+    for _ in range(4500):
+        h_st, h_lg, h_v2, h_v1 = rng.choice(V73_CONCRETE_HUMANS)
+        vb = 2 if rng.random() < 0.65 else 1
+        h_sf = h_v2 if vb == 2 else h_v1
+        dv_r, dv_u, dv_sf = rng.choice(V73_DVIK_VERBS) if rng.random() < 0.55 else (rng.choice(["dfS", "nam", "vad", "gam", "as"]), [], "")
+        kn_ctx = make_synth_kriya_node(_did(dv_r), d_vocab, dhatu_meta, upasargas=dv_u, krt_class="NONE_TINANTA", abhihita="KARTA", surf=dv_sf)
+        n_head = make_synth_nom_node(h_st, vb, h_lg, 1, p_vocab, ont_map, surf=h_sf)
+
+        # Sample 2 or 3 distinct agreeing modifiers (mixing superlatives, compound adjs & epithets)
+        mod_pool = []
+        for s_st, s_v2, s_v1 in V73_SUPERLATIVES[:6]:
+            mod_pool.append((s_st, s_v2, s_v1, "TRI"))
+        mod_pool.extend(V73_EPITHETS_AND_ADJS)
+        k_mods = 3 if rng.random() < 0.55 else 2
+        chosen_mods = rng.sample(mod_pool, k_mods)
+        mod_nodes = []
+        for m_st, m_v2, m_v1, m_lb in chosen_mods:
+            m_sf = m_v2 if vb == 2 else m_v1
+            use_lb = m_lb if rng.random() < 0.75 else h_lg
+            mod_nodes.append(make_synth_nom_node(m_st, vb, h_lg, 1, p_vocab, ont_map, linga_base=use_lb, surf=m_sf))
+
+        # Star-on-Visheshya positives & anti-inversion negatives
+        for mn in mod_nodes:
+            _add_h2(n_head, mn, [kn_ctx], 1.0, "VISHESHANA_ATTRIBUTIVE", wt=4.4)
+            _add_h2(mn, n_head, [kn_ctx], 0.0, "NO_LINK", wt=4.6)
+        # Anti-chaining hard negatives between co-modifiers (A_i -> A_j = NO_LINK!)
+        for ii in range(len(mod_nodes)):
+            for jj in range(len(mod_nodes)):
+                if ii != jj:
+                    _add_h2(mod_nodes[ii], mod_nodes[jj], [kn_ctx], 0.0, "NO_LINK", wt=4.8)
+
+    # 14B.2: General Panini 2.2.24 Bahuvrihi / 2.1.56 Upamita-Karmadharaya Compound Epithets ([0] -> [0] Visheshana, 2,500 samples)
+    V73_BAHUVRIHI_PAIRS = [
+        ("hari", "pItAmbara", ["pIta", "ambara"]),
+        ("vizRu", "caturBuja", ["catur", "Buja"]),
+        ("Siva", "nIlakaRWa", ["nIla", "kaRWa"]),
+        ("rAvaRa", "daSAnana", ["daSan", "Anana"]),
+        ("rAma", "kamalanayana", ["kamala", "nayana"]),
+        ("kfzRa", "pItAmbara", ["pIta", "ambara"]),
+        ("nArada", "munipuNgava", ["muni", "puNgava"]),
+        ("vAlmIki", "mahAmuni", ["mahat", "muni"]),
+        ("janaka", "rAjarzi", ["rAjan", "fzi"]),
+        ("rAma", "mahAbAhu", ["mahat", "bAhu"]),
+        ("arjuna", "mahAratha", ["mahat", "ratha"]),
+        ("hanumat", "mahAbala", ["mahat", "bala"]),
+    ]
+    for _ in range(2500):
+        h_st, b_st, b_sp = rng.choice(V73_BAHUVRIHI_PAIRS)
+        vb = 1 if rng.random() < 0.65 else 2
+        kn_ctx = make_synth_kriya_node(
+            _did(rng.choice(["rakz", "pAl", "dfS", "nam", "gam", "han", "vad"])),
+            d_vocab, dhatu_meta, krt_class="NONE_TINANTA", abhihita="KARTA",
+        )
+        n_h = make_synth_nom_node(h_st, vb, "M", 1, p_vocab, ont_map)
+        n_b = make_synth_nom_node(b_st, vb, "M", 1, p_vocab, ont_map, compound_split=b_sp)
+        _add_h2(n_h, n_b, [kn_ctx], 1.0, "VISHESHANA_ATTRIBUTIVE", wt=4.6)
+        _add_h2(n_b, n_h, [kn_ctx], 0.0, "NO_LINK", wt=3.8)
+
+    # 14C: Dvikarmaka 1.4.51 (pracC / pari+pracC / A+pracC / brU / yAc) H1 Grounding (4,500 samples; H3 bank kept pure v7.2!)
+    for idx_dv in range(4500):
+        dv_r, dv_u, dv_sf = rng.choice(V73_DVIK_VERBS)
+        kn_dv = make_synth_kriya_node(
+            _did(dv_r), d_vocab, dhatu_meta, upasargas=dv_u,
+            krt_class="NONE_TINANTA", abhihita="KARTA", surf=dv_sf,
+            p_vocab=p_vocab, ont_map=ont_map,
+        )
+        ag_st, ag_lg, _, ag_v1 = rng.choice(V73_CONCRETE_HUMANS)
+        ad_st, ad_lg, ad_v2, _ = rng.choice([x for x in V73_CONCRETE_HUMANS if x[0] != ag_st])
+        tp_st, tp_lg, tp_v2 = rng.choice(V73_TOPICS_O12)
+        st_st, st_lg, st_v2 = rng.choice(V73_STRAY_O11_O13)
+        sup_st, sup_v2, _ = rng.choice(V73_SUPERLATIVES)
+        adj_st, adj_v2, _, adj_lb = rng.choice(V73_EPITHETS_AND_ADJS[:10])
+
+        n_ag = make_synth_nom_node(ag_st, 1, ag_lg, 1, p_vocab, ont_map, surf=ag_v1)
+        n_ad = make_synth_nom_node(ad_st, 2, ad_lg, 1, p_vocab, ont_map, surf=ad_v2)
+        n_tp = make_synth_nom_node(tp_st, 2, tp_lg, 1, p_vocab, ont_map, surf=tp_v2)
+        n_stray = make_synth_nom_node(st_st, 2, st_lg, 1, p_vocab, ont_map, surf=st_v2)
+        n_sup = make_synth_nom_node(sup_st, 2, "M", 1, p_vocab, ont_map, linga_base="TRI", surf=sup_v2)
+        n_adj = make_synth_nom_node(adj_st, 2, "M", 1, p_vocab, ont_map, linga_base=adj_lb, surf=adj_v2)
+
+        # Positive KARTA, GAUNA_KARMA / KARMA (animate addressee), PRADHANA_KARMA / KARMA (O12 topic)
+        _add_h1(kn_dv, n_ag, "KARTA", 1.0, "KARTA", wt=3.6)
+        _add_h1(kn_dv, n_ad, "KARMA", 1.0, "KARMA", wt=4.4)
+        _add_h1(kn_dv, n_ad, "GAUNA_KARMA", 1.0, "GAUNA_KARMA", wt=4.0)
+        _add_h1(kn_dv, n_tp, "PRADHANA_KARMA", 1.0, "PRADHANA_KARMA", wt=3.2)
+        _add_h1(kn_dv, n_tp, "KARMA", 1.0, "KARMA", wt=3.2)
+
+        # Hard negatives: stray O11/O13 neuter (tapaH/manaH/yaSaH) NEVER Karma of pracC/brU/yAc!
+        _add_h1(kn_dv, n_stray, "KARMA", 0.0, None, wt=4.6)
+        _add_h1(kn_dv, n_stray, "PRADHANA_KARMA", 0.0, None, wt=4.8)
+        _add_h1(kn_dv, n_stray, "GAUNA_KARMA", 0.0, None, wt=4.2)
+        # Hard negatives: bare superlative / quality adjective (varam/SrezWam/tapaHsvADyAyaniratam) NEVER steals Karma!
+        _add_h1(kn_dv, n_sup, "KARMA", 0.0, None, wt=5.0)
+        _add_h1(kn_dv, n_sup, "GAUNA_KARMA", 0.0, None, wt=4.8)
+        _add_h1(kn_dv, n_sup, "PRADHANA_KARMA", 0.0, None, wt=4.6)
+        _add_h1(kn_dv, n_adj, "KARMA", 0.0, None, wt=4.6)
+        _add_h1(kn_dv, n_adj, "GAUNA_KARMA", 0.0, None, wt=4.4)
+
+    print(f"  Built Open-Vocab Paninian Contrastive Banks (v7.3): H1={len(h1_y):,} | H2={len(h2_att):,} | H3={len(h3_bank):,}!", flush=True)
     return (
         (h1_k_i, h1_k_f, h1_a_i, h1_a_f, h1_role, h1_y, h1_gold_role, h1_wt),
         (h2_h_i, h2_h_f, h2_m_i, h2_m_f, h2_flags, h2_bok_i, h2_bok_f, h2_att, h2_rel, h2_wt),

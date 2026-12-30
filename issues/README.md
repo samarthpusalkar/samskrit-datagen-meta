@@ -22,4 +22,4 @@ Every issue uses the canonical **Sanskrit Specific Language (`.ssl`)** format (`
 
 | Issue | Status | Severity | Layers | Summary |
 |---|---|---|---|---|
-| [`ISSUE-0001`](./ISSUE-0001_valmiki_1_1_samasa_collapse_and_visheshana_chaining.md) | `OPEN` | `P1` | `L1`, `L2`, `L3` | Valmiki Ramayana 1.1.1 (canonical unspaced): `adj->adj` Visheshana chaining (`nAradaM -> varam`), `vara` missing from `SUPERLATIVE_ADJ_STEMS` (`2.3.41`), `nirata`/`vAgvid`/`tapasvin` ontology & H1/H2 confidence |
+| [`ISSUE-0001`](./ISSUE-0001_valmiki_1_1_samasa_collapse_and_visheshana_chaining.md) | `FIXED_AI_PENDING_WEB_PORT` | `P1` | `L1`, `L2`, `L3` | Valmiki Ramayana 1.1.1 (canonical unspaced): **FIXED in `v7.3`** (`7/7 LAS=1.0000`, `sub: nirdharana` `2.3.41`, positive H2 & RAW H1 `nAradam > tapaH..`, `20/20` perms); pending 3 tiny JS mirror items in `/vakya/` |

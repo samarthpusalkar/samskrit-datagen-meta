@@ -1,0 +1,35 @@
+ssl: 1
+meta:
+  text: "tapaHsvADyAyanirataM tapasvI vAgvidAM varam | nAradaM paripapracCa vAlmIkirmunipuNgavam ||"
+  script: slp1
+  shloka_ref: "Valmiki Ramayana 1.1.1"
+  meter: anushtubh
+  dhatu_valency: dvikarmaka_1.4.51
+  note: "Pradhana Karma (the question itself) unfolds in verses 1.1.2-1.1.5; nAradam is the Gauna Karma (addressee)."
+
+nodes:
+  k1: kriya.primary { dhatu: "06.0149", root: pracC, prefix: pari, manifest: tin_kartari, lakara: Lit, purusha: prathama, vacana: sg, surface: paripapracCa }
+    meta: { gloss: "inquired thoroughly (Lit remote past, 3.2.115)", valency: dvikarmaka }
+  e1: entity { stem: vAlmIki, linga: m, vacana: sg, vibhakti: 1, surface: vAlmIkiH }
+    meta: { gloss: "Sage Valmiki", sandhi: "vAlmIkiH + munipuNgavam -> vAlmIkirmunipuNgavam (8.2.66)" }
+  e2: entity { stem: tapasvin, linga: m, vacana: sg, vibhakti: 1, surface: tapasvI }
+    meta: { gloss: "ascetic, endowed with tapas", taddhita: "tapas + vini (5.2.102)" }
+  e3: entity { stem: nArada, linga: m, vacana: sg, vibhakti: 2, surface: nAradam }
+    meta: { gloss: "Sage Narada (Gauna Karma of Dvikarmaka pracC)" }
+  e4: entity { stem: tapaHsvADyAyanirata, linga: m, vacana: sg, vibhakti: 2, surface: tapaHsvADyAyaniratam }
+    meta: { gloss: "ever-devoted to austerity and Vedic self-study", samasa: "Saptami-Tatpurusha (tapasi ca svADyAye ca nirataH)", sandhi_note: "8.3.36 keeps internal visarga before sva" }
+  e5: entity { stem: vara, linga: m, vacana: sg, vibhakti: 2, surface: varam }
+    meta: { gloss: "the foremost / best", superlative: true }
+  e6: entity { stem: vAgvid, linga: m, vacana: pl, vibhakti: 6, surface: vAgvidAm }
+    meta: { gloss: "among the knowers of speech", samasa: "Upapada-Tatpurusha (vAcaM vetti -> vAc + vid + kvip 3.2.61)", sandhi: "c->k->g (8.2.30, 8.2.39)" }
+  e7: entity { stem: munipuNgava, linga: m, vacana: sg, vibhakti: 2, surface: munipuNgavam }
+    meta: { gloss: "pre-eminent (bull) among sages", samasa: "Upamita-Karmadharaya (2.1.56: muniH puNgavaH iva)" }
+
+edges:
+  - k1 -[karta @abhihita @verified]-> e1 { sutra: "2.3.46", reason: "Abhihita Karta (Prathama 1/1) of Kartari Lit verb paripapracCa" }
+  - k1 -[karma @verified]-> e3 { sub: gauna, sutra: "1.4.51", reason: "Gauna Karma (Dvitiya 2/1) of Dvikarmaka dhatu pracC (person questioned)" }
+  - e1 -[visheshana @verified]-> e2 { sub: bhedaka, reason: "Attributive visheshana agreeing with vAlmIkiH (m.1.1 — Prathama, NOT Dvitiya)" }
+  - e3 -[visheshana @verified]-> e4 { sub: bhedaka, reason: "Attributive visheshana agreeing with nAradam (m.2.1)" }
+  - e3 -[visheshana @verified]-> e5 { sub: bhedaka, reason: "Attributive visheshana agreeing with nAradam (m.2.1)" }
+  - e3 -[visheshana @verified]-> e7 { sub: bhedaka, reason: "Attributive visheshana agreeing with nAradam (m.2.1, even though adjacent to vAlmIkiH)" }
+  - e5 -[sambandha @verified]-> e6 { sub: nirdharana, sutra: "2.3.41", reason: "Nirdharana Shashthi (yataSca nirDAraRam 2.3.41): foremost among knowers of speech" }

@@ -1,0 +1,150 @@
+{
+  "release_version": "v7.3",
+  "release_date": "2026-12-30",
+  "primary_issue": "ISSUE-0001",
+  "issue_status": "FIXED_AI_PENDING_WEB_PORT",
+  "architecture": {
+    "name": "PaniniGraph v7.3 (Pure Order-Invariant Yogyata & Sub-Clause Coherence Scorer)",
+    "params_total": 27150755,
+    "params_embeddings": 4422144,
+    "params_non_embeddings": 22728611,
+    "onnx_inputs": 28,
+    "onnx_outputs": 6,
+    "mod_rel_classes": 12,
+    "contract_compatible_with": ["v7.0", "v7.1", "v7.2"],
+    "soup_members": ["s4_70_h1_50_00_50"],
+    "val_composite_score": 80.071
+  },
+  "artifacts": {
+    "paninigraph_v7_yogyata_int8.onnx": {
+      "size_mb": 32.59,
+      "unique_ops": 37,
+      "has_dequantize_linear": false,
+      "latency_1k_ms": 0.654,
+      "latency_3k_ms": 1.555,
+      "onnx_max_perm_diff": 0.0,
+      "val_max_abs_drift_pct": 0.04,
+      "locked_7split_35of35_max_abs_drift_pct": 0.294
+    },
+    "paninigraph_v7_yogyata_web_int8.onnx": {
+      "size_mb": 44.86,
+      "unique_ops": 37,
+      "has_dequantize_linear": false,
+      "latency_1k_ms": 0.552,
+      "latency_3k_ms": 1.329,
+      "onnx_max_perm_diff": 0.0,
+      "val_max_abs_drift_pct": 0.145,
+      "locked_7split_35of35_max_abs_drift_pct": 0.285
+    },
+    "paninigraph_v7_yogyata_fp32.onnx": {
+      "size_mb": 108.74,
+      "latency_1k_ms": 0.676,
+      "latency_3k_ms": 1.604,
+      "onnx_max_perm_diff": 0.0
+    },
+    "paninigraph_v7_yogyata_fp16.pt": {
+      "size_mb": 54.35
+    }
+  },
+  "dataset": {
+    "ood_works_excluded": 27,
+    "eval_leakage_barrier": "v6 locked splits (0 exact, 0 M<->m)",
+    "h1_train_pairs": 2237163,
+    "h1_bank_pairs": 1414081,
+    "h1_val_pairs": 53296,
+    "h2_train_pairs": 854320,
+    "h2_bank_pairs": 385057,
+    "h2_val_pairs": 24941,
+    "h3_train_examples": 123185,
+    "h3_bank_examples": 14000,
+    "h3_val_examples": 1381
+  },
+  "ontology_purity": {
+    "status": "PASS",
+    "total_stems": 28259,
+    "canonical_passed": 332,
+    "canonical_total": 332,
+    "pass_pct": 100.0,
+    "avg_tags_per_stem": 1.189,
+    "max_tags_per_stem": 2
+  },
+  "issue_0001_valmiki_1_1_1": {
+    "canonical_input_slp1": "tapaHsvADyAyanirataM tapasvI vAgvidAM varam | nAradaM paripapracCa vAlmIkirmunipuNgavam ||",
+    "ssl_diff_exit_code": 0,
+    "exact_match": true,
+    "nodes_aligned": "8/8",
+    "edges_las": "7/7",
+    "las_f1": 1.0,
+    "uas_f1": 1.0,
+    "adj_on_adj_chaining_faults": 0,
+    "varam_to_vAgvidAm": {
+      "relation": "sambandha",
+      "sub": "nirdharana",
+      "sutra": "2.3.41",
+      "v7_label": "NIRDHARANA_SHASHTHI",
+      "int8_prob": 0.8669,
+      "int8_score": 3.0461,
+      "web_int8_prob": 0.8653,
+      "web_int8_score": 3.0216
+    },
+    "raw_h1_karma_ranking_int8": {
+      "nAradam": {"prob": 0.7679, "score": 1.1963},
+      "tapaHsvADyAyaniratam": {"prob": 0.6304, "score": 0.534},
+      "munipuNgavam": {"prob": 0.6038, "score": 0.4214},
+      "varam": {"prob": 0.2189, "score": -1.2723}
+    },
+    "h2_logits_int8": {
+      "vAlmIkiH->tapasvI": {"score": 8.2662, "prob": 0.9961},
+      "nAradam->tapaHsvADyAyaniratam": {"score": 3.7866, "prob": 0.9128},
+      "nAradam->varam": {"score": 3.5628, "prob": 0.8989},
+      "nAradam->munipuNgavam": {"score": 2.1914, "prob": 0.7894}
+    },
+    "h2_logits_web_int8": {
+      "vAlmIkiH->tapasvI": {"score": 8.2801, "prob": 0.9961},
+      "nAradam->tapaHsvADyAyaniratam": {"score": 3.642, "prob": 0.9041},
+      "nAradam->varam": {"score": 3.456, "prob": 0.8923},
+      "nAradam->munipuNgavam": {"score": 2.1429, "prob": 0.7851}
+    },
+    "random_word_order_permutations": "20/20 (100.0%, 0% drop)",
+    "spaced_8_3_36_auto_samasa_collapse_exact_match": true,
+    "gold_ssl_vidyut_recompile_exact": "8/8"
+  },
+  "regression_suites": {
+    "13_family_unmasked_fixed_ont": {
+      "total": 130,
+      "raw_pct": 97.7,
+      "full_pct": 100.0,
+      "perm_viol": 0,
+      "identical_across_fp32_int8_web_int8": true
+    },
+    "204_perm_live_regression": {
+      "full_passed": 204,
+      "total": 204,
+      "raw_passed": 192,
+      "ai_degraded": 0
+    },
+    "unseen_ashtadhyayi_5kriya": {
+      "full_passed": 52,
+      "total": 52,
+      "raw_passed": 49
+    },
+    "blind_oov_v72_v73_adversarial": {
+      "int8_passed": 25,
+      "web_int8_passed": 25,
+      "total": 25,
+      "ood_dag_cycles": "0/300",
+      "kri_pustaka_karma_prob_int8": 0.8997,
+      "kri_pustaka_karma_prob_web_int8": 0.8978
+    },
+    "disjoint_vocab_eval_canon_vs_scram": {
+      "canon_pipe_las_pct": 87.58,
+      "scram_pipe_las_pct": 87.58,
+      "drop_pct": 0.0
+    },
+    "test_vakyagraph_dsl_py": {
+      "passed": 8,
+      "total": 8,
+      "includes_vidyut_bridge_and_virtual_sub_tests": true
+    }
+  }
+}

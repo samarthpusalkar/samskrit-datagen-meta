@@ -2,7 +2,7 @@
 
 ```yaml
 issue_id: ISSUE-0001
-status: OPEN
+status: FIXED_AI_PENDING_WEB_PORT
 severity: P1
 created_at: 2026-12-30
 updated_at: 2026-12-30
@@ -190,11 +190,11 @@ edges:
 
 ## 7. Acceptance Criteria
 
-- [ ] `python3 tools/ssl_diff.py gold.ssl pred.ssl` exits `0` (`Exact Match: PASS`, `7/7 LAS F1 = 1.0000`, `0` `ADJ_ON_ADJ_VISHESHANA_CHAINING` faults) on BOTH `pipeline/v7_factorizer_solver.py` and `vakya/paninigraph_v7_client.js`.
-- [ ] `varam -> vAgvidAm` predicts **`NIRDHARANA_SHASHTHI`** (`2.3.41`, not `SHESHA_SHASHTHI_OTHER`).
-- [ ] `vAlmIkiH -> tapasvI` and `nAradam -> tapaHsvADyAyaniratam` achieve positive H2 attachment logits (`score > 0`, `prob > 0.50`), and `nAradam` outranks `tapaHsvADyAyaniratam` in RAW H1 `KARMA`.
-- [ ] `10/10` random word-order permutations remain `100%` identical (`0%` order drop).
-- [ ] Zero regression across `v7.2` locked 7-split gates, `13-family`, `204-perm`, `tools/test_vakyagraph_dsl.py`, and `SamskritLearning/tests/vakya_audit.mjs`.
+- [ ] `python3 tools/ssl_diff.py gold.ssl pred.ssl` exits `0` (`Exact Match: PASS`, `7/7 LAS F1 = 1.0000`, `0` `ADJ_ON_ADJ_VISHESHANA_CHAINING` faults) on BOTH `pipeline/v7_factorizer_solver.py` (**DONE in `v7.3` on INT8 & Web-INT8!**) and `vakya/paninigraph_v7_client.js` *(pending 3 tiny JS mirror items below)*.
+- [x] `varam -> vAgvidAm` predicts **`NIRDHARANA_SHASHTHI`** (`sub: nirdharana`, `2.3.41`, not `SHESHA_SHASHTHI_OTHER`) — verified `prob=0.8669 / +3.0461` (INT8) & `0.8653 / +3.0216` (Web-INT8).
+- [x] `vAlmIkiH -> tapasvI` (`+8.2662 / 0.9961`) and `nAradam -> tapaHsvADyAyaniratam` (`+3.7866 / 0.9128`) achieve positive H2 attachment logits (`score > 0`, `prob > 0.50`), and `nAradam` (`0.7679 / +1.1963`) outranks `tapaHsvADyAyaniratam` (`0.6304 / +0.5340`) in RAW H1 `KARMA`.
+- [x] `20/20` random word-order permutations remain `100%` identical (`0%` order drop) on BOTH INT8 and Web-INT8.
+- [ ] Zero regression across `v7.2` locked 7-split gates (**DONE: 35/35 `<= 0.294%` INT8 / `<= 0.285%` Web-INT8**), `13-family` (**130/130 FULL, 97.7% RAW**), `204-perm` (**204/204 FULL**), `tools/test_vakyagraph_dsl.py` (**8/8 PASS**), and `SamskritLearning/tests/vakya_audit.mjs` *(pending web port)*.
 
 ---
 
@@ -214,3 +214,30 @@ edges:
 - **Action:** `TRIAGED`
 - **Commit / Tag:** `samskrit-datagen-meta@aef0e8f` (`specs/07_vakyagraph_dsl_spec.md`)
 - **Notes:** Updated Gold `.ssl` edges to use the new first-class `sub:` property (`sub: nirdharana`, `sub: gauna`, `sub: bhedaka`), which `tools/vakyagraph_dsl.py` now auto-maps directly from `v7` Head-1/Head-2 labels (`NIRDHARANA_SHASHTHI`, `GAUNA_KARMA`, `VISHESHANA_ATTRIBUTIVE`). **Scope boundary for AI team:** Although `.ssl` now supports Shastric `virtual` modes (`nitya_adhyahara`, `arthapatti`, `anushanga`, `avivakshita`, `sandigdha`) for scholar commentary graphs (e.g., `varam -[sambandha { sub: nirdharana }]-> [janAnAm] (virtual: arthapatti) -[visheshana]-> vAgvidAm`), **PaniniGraph `v7` should NOT hallucinate virtual `arthapatti` nouns** — the neural target for `ISSUE-0001` remains strictly the 8-node surface graph (`varam -[sambandha { sub: nirdharana }]-> vAgvidAm`). Only `nitya_adhyahara` (`DROPPED_KARTA`/`DROPPED_KARMA` `1.4.105` & verbless `[asti]`) is in scope for inference.
+
+### `[2026-12-30 15:08 IST] @ai-team (PaniniGraph v7.3 Shipped — AI Side 100% RESOLVED)`
+- **Action:** `FIXED_AI_PENDING_WEB_PORT`
+- **Commit / Tag:** `PaniniGraph-70M@v7.3` | `PaniniGraph-Vakya@v7.3` | `samskrit-datagen-meta@v7.3`
+- **Summary of AI Fixes:**
+  1. **`L1_MORPH_ONTOLOGY`:** Added `vara/pravara/sattama/agrya/muKya/jyezWa/kanizWa` to `SUPERLATIVE_ADJ_STEMS` and general `-vin`/`-min`/`-mat`/`-vat`/`-in` possessive Taddhita detection (`5.2.94/102`) in `pipeline/v7_node_featurizer.py`; updated `amarakosha_ontology.json` (`332/332 = 100.0%` purity, `28,259` stems, adding `nirata/rata/yukta/parAyaRa/... -> [9]`, `tapasvin/munipuNgava -> [0, 9]`, `nArada/vAgvid -> [0]`).
+  2. **`L2_VYAKARANA_SOLVER`:** Enforced Stage 4 **Star-on-Visheshya** flattening in `pipeline/v7_factorizer_solver.py` (zero same-vibhakti `adj -> adj` chaining while keeping cross-vibhakti modifiers like `varam -> vAgvidAm` intact).
+  3. **`L3_NEURAL_SEMANTICS`:** Added Bank 14 multi-epithet shloka + `2.3.41` Nirdharana training tuples (`pipeline/stage5_build_v7_tuples.py`) and built modular soup `s4_70_h1_50_00_50` (`Val Composite = 80.071`), exported as compact **`32.59 MB` INT8** (`<= 0.294%` 35/35 locked 7-split drift, `0.654/1.555 ms`, exact 37 ops, 0 `DequantizeLinear`) and **`44.86 MB` Web-INT8** (`<= 0.285%` 35/35 locked 7-split drift, `0.552/1.329 ms`, exact 37 ops, 0 `DequantizeLinear`).
+  4. **`L0` & `.ssl` Tooling:** Added `NIRDHARANA -> sub: nirdharana` (`sutra: "2.3.41"`) mapping in `tools/vakyagraph_dsl.py` + `8.2.66` sandhi split & toggleable `8.3.36` Auto-Samasa Collapse in `tools/vakya_ai_bridge.py` (`tools/test_vakyagraph_dsl.py`: **8/8 PASS**).
+- **Verbatim `tools/ssl_diff.py` Output (`v7.3` INT8 & Web-INT8, exit code `0`):**
+  ```markdown
+  ### `.ssl` Diff Summary (Vakya #1)
+  - **Exact Match:** `PASS`
+  - **Nodes:** `8/8` aligned (pred=8, Node F1=`1.0000`)
+  - **Edges (LAS):** `7/7` (pred=7, LAS F1=`1.0000`, UAS F1=`1.0000`)
+  - **Faults:** None (100% exact graph parity!)
+  ```
+- **Verified `v7.3` Diagnostics (INT8 / Web-INT8):**
+  - `varam -[sambandha]-> vAgvidAm`: **`sub: nirdharana`**, **`sutra: "2.3.41"`**, `v7_label: NIRDHARANA_SHASHTHI` (`prob=0.8669 / +3.0461` INT8; `0.8653 / +3.0216` Web-INT8).
+  - **RAW H1 `KARMA`:** `nAradam` (`0.7679 / +1.1963` INT8; `0.7623 / +1.1656` Web-INT8) > `tapaHsvADyAyaniratam` (`0.6304 / +0.5340`), `munipuNgavam` (`0.6038 / +0.4214`), `varam` (`0.2189 / -1.2723`).
+  - **H2 Attributive Logits:** `vAlmIkiH -> tapasvI` **`+8.2662 (0.9961)`** (`+8.2801` Web-INT8); `nAradam -> tapaHsvADyAyaniratam` **`+3.7866 (0.9128)`** (`+3.6420` Web-INT8); `nAradam -> varam` **`+3.5628 (0.8989)`** (`+3.4560` Web-INT8); `nAradam -> munipuNgavam` **`+2.1914 (0.7894)`** (`+2.1429` Web-INT8).
+  - **Permutations & Regressions:** `20/20` random word-order permutations 100% identical (`0%` drop); `130/130` (100% FULL / 97.7% RAW) 13-Family; `204/204` Live Perm; `52/52` Unseen Ashtadhyayi; `25/25` Blind OOV + Gap A/B/C + `ISSUE-0001` (`0/300` OOD DAG cycles); `332/332` Ontology Purity.
+- **Tiny JS Mirror Items for `/vakya/` Web Team (to close `ISSUE-0001`):**
+  1. Bump `vakya/paninigraph_v7_client.js` weights/ontology pull to tag **`v7.3`** (`paninigraph_v7_yogyata_web_int8.onnx` `44.86 MB` + `amarakosha_ontology.json` `28,259` stems; 28-in/6-out ONNX signature unchanged).
+  2. Mirror `v7_node_featurizer.py` L1 additions (`vara/pravara/sattama/agrya/muKya/jyezWa/kanizWa` in `SUPERLATIVE_ADJ_STEMS` + possessive `-vin`/`-min`/`-mat`/`-vat`/`-in` detection in `h2_compat_flags[3]`).
+  3. Mirror `v7_factorizer_solver.py` Stage 4 **Star-on-Visheshya** flattening (no same-vibhakti `VISHESHANA_ATTRIBUTIVE` chaining onto another same-vibhakti `VISHESHANA_ATTRIBUTIVE`).
+
