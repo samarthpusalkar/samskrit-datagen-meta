@@ -1,0 +1,17 @@
+ssl: 1
+meta:
+  text: "विद्या ददाति विनयम् विनयात् याति पात्रताम्"
+  sample_id: ISSUE-0003_gold_vidya_dadati
+  source: "Hitopadesha Prastavika 6"
+nodes:
+  e1: entity { stem: "विद्या", linga: f, vacana: sg, vibhakti: 1, surface: "विद्या" }
+  k1: kriya.sub { dhatu: "03.0010", root: "दा", manifest: tin_kartari, lakara: Lat, purusha: prathama, vacana: sg, surface: "ददाति" }
+  e2: entity { stem: "विनय", linga: m, vacana: sg, vibhakti: 2, surface: "विनयम्" }
+  e3: entity { stem: "विनय", linga: m, vacana: sg, vibhakti: 5, surface: "विनयात्" }
+  k2: kriya.primary { dhatu: "02.0044", root: "या", manifest: tin_kartari, lakara: Lat, purusha: prathama, vacana: sg, surface: "याति" }
+  e4: entity { stem: "पात्रता", linga: f, vacana: sg, vibhakti: 2, surface: "पात्रताम्" }
+edges:
+  - k1 -[karta @abhihita]-> e1 { src: dsl, sutra: "2.3.46" }
+  - k1 -[karma]-> e2 { src: dsl, sutra: "2.3.2" }
+  - k2 -[apadana]-> e3 { src: dsl, sutra: "1.4.24" }
+  - k2 -[karma]-> e4 { src: dsl, sutra: "2.3.2" }

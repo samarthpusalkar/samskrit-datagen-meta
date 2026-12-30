@@ -1,0 +1,20 @@
+ssl: 1
+meta:
+  text: "न हि सुप्तस्य सिंहस्य प्रविशन्ति मुखे मृगाः"
+  sample_id: ISSUE-0002_gold_suptasya_simhasya
+  source: "Hitopadesha / Panchatantra Subhashita"
+nodes:
+  a1: avyaya { surface: "न" }
+  a2: avyaya { surface: "हि" }
+  e1: entity { stem: "सुप्त", linga: m, vacana: sg, vibhakti: 6, surface: "सुप्तस्य" }
+  e2: entity { stem: "सिंह", linga: m, vacana: sg, vibhakti: 6, surface: "सिंहस्य" }
+  k1: kriya.primary { dhatu: "06.0160", root: "विश्", prefix: "प्र", manifest: tin_kartari, lakara: Lat, purusha: prathama, vacana: pl, surface: "प्रविशन्ति" }
+  e3: entity { stem: "मुख", linga: n, vacana: sg, vibhakti: 7, surface: "मुखे" }
+  e4: entity { stem: "मृग", linga: m, vacana: pl, vibhakti: 1, surface: "मृगाः" }
+edges:
+  - k1 -[karta @abhihita]-> e4 { src: dsl, sutra: "2.3.46" }
+  - k1 -[adhikarana]-> e3 { src: dsl, sub: aupashleshika, sutra: "2.3.36" }
+  - e3 -[sambandha]-> e2 { src: dsl, sub: avayava_avayavi, sutra: "2.3.50" }
+  - e2 -[visheshana]-> e1 { src: dsl, sub: bhedaka, sutra: "2.3.50" }
+  - k1 -[avyaya]-> a1 { src: dsl }
+  - k1 -[avyaya]-> a2 { src: dsl }
