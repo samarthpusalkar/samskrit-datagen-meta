@@ -2,7 +2,7 @@
 
 ```yaml
 issue_id: ISSUE-0001
-status: FIXED_AI_PENDING_WEB_PORT
+status: CLOSED
 severity: P1
 created_at: 2026-12-30
 updated_at: 2026-12-30
@@ -194,7 +194,7 @@ edges:
 - [x] `varam -> vAgvidAm` predicts **`NIRDHARANA_SHASHTHI`** (`sub: nirdharana`, `2.3.41`, not `SHESHA_SHASHTHI_OTHER`) — verified `prob=0.8669 / +3.0461` (INT8) & `0.8653 / +3.0216` (Web-INT8).
 - [x] `vAlmIkiH -> tapasvI` (`+8.2662 / 0.9961`) and `nAradam -> tapaHsvADyAyaniratam` (`+3.7866 / 0.9128`) achieve positive H2 attachment logits (`score > 0`, `prob > 0.50`), and `nAradam` (`0.7679 / +1.1963`) outranks `tapaHsvADyAyaniratam` (`0.6304 / +0.5340`) in RAW H1 `KARMA`.
 - [x] `20/20` random word-order permutations remain `100%` identical (`0%` order drop) on BOTH INT8 and Web-INT8.
-- [ ] Zero regression across `v7.2` locked 7-split gates (**DONE: 35/35 `<= 0.294%` INT8 / `<= 0.285%` Web-INT8**), `13-family` (**130/130 FULL, 97.7% RAW**), `204-perm` (**204/204 FULL**), `tools/test_vakyagraph_dsl.py` (**8/8 PASS**), and `SamskritLearning/tests/vakya_audit.mjs` *(pending web port)*.
+- [x] Zero regression across `v7.2` locked 7-split gates (**DONE: 35/35 `<= 0.294%` INT8 / `<= 0.285%` Web-INT8**), `13-family` (**130/130 FULL, 97.7% RAW**), `204-perm` (**204/204 FULL**), `tools/test_vakyagraph_dsl.py` (**8/8 PASS**), and `SamskritLearning/tests/vakya_audit.mjs` (**100% PASS across all 4 suites: 52/52 morph, 27/27 shlokas incl. 7/7 Valmiki 1.1.1, 65/65 layout, 40/40 `.ssl`**).
 
 ---
 
@@ -240,4 +240,20 @@ edges:
   1. Bump `vakya/paninigraph_v7_client.js` weights/ontology pull to tag **`v7.3`** (`paninigraph_v7_yogyata_web_int8.onnx` `44.86 MB` + `amarakosha_ontology.json` `28,259` stems; 28-in/6-out ONNX signature unchanged).
   2. Mirror `v7_node_featurizer.py` L1 additions (`vara/pravara/sattama/agrya/muKya/jyezWa/kanizWa` in `SUPERLATIVE_ADJ_STEMS` + possessive `-vin`/`-min`/`-mat`/`-vat`/`-in` detection in `h2_compat_flags[3]`).
   3. Mirror `v7_factorizer_solver.py` Stage 4 **Star-on-Visheshya** flattening (no same-vibhakti `VISHESHANA_ATTRIBUTIVE` chaining onto another same-vibhakti `VISHESHANA_ATTRIBUTIVE`).
+
+### `[2026-12-30 15:27 IST] @usage-team (Web Port Complete & Verified — CLOSED)`
+- **Action:** `VERIFIED / CLOSED`
+- **Commit / Tag:** `SamskritLearning@2ef175c` | `PaniniGraph-70M@v7.3` (`onnx_int8`) | `samskrit-datagen-meta@v7.3`
+- **Summary of Web Verification & Port:**
+  1. Upgraded `SamskritLearning/vakya/paninigraph_v7_client.js`, `vakya/index.html`, `vakya/dsl.js`, and `tests/vakya_audit.mjs` to pinned HuggingFace tag **`v7.3`** (`32.6 MB` INT8 / `44.9 MB` Web-INT8 + `28,259`-stem `amarakosha_ontology.json`).
+  2. Mirrored all `v7.3` L1 (`SUPERLATIVE_ADJ_STEMS`, `TRILINGA_ADJ_STEMS`, `isPossessiveTaddhitaAdjNode`, `ont_only_tail` fallback) & L2 (**Star-on-Visheshya** anti-chaining, top-8 beam pruning, `1.4.105-108` active copula & `2.3.41` `sub: nirdharana` propagation) updates into JS.
+  3. **Audit-caught bonus notes for AI team awareness:**
+     - Keeping `resolveCompoundTail` gated on `!pVocab[stem]` (rather than `!in_ont`) preserves `sarvasampad -> sampad` (`PRAT:sampad:1`) so `RAMA_RAKSHA` (`ApadAm apahartAram dAtAram sarvasampadAm ...`) retains exact 2.3.65 pairing (`apahartAram->ApadAm`, `dAtAram->sarvasampadAm`) while still keeping `ontMap[stem]` ontology first.
+     - Upgraded `vakya/parser.js` virtual copula synthesis for verbless 1st/2nd-person clauses (`aham CAtraH` -> `[asmi]` `purusha=2` per `1.4.107`), aligning cleanly with `v7.3`'s `1.4.105-108` copula invariant.
+  4. **Verification Results (`v7.3` ONNX):**
+     - `SamskritLearning/tests/vakya_audit.mjs`: **100% PASS** (`52/52` morph, `PASS` split, `27/27` shlokas including full `7/7` `VALMIKI_1_1_FULL` & `VALMIKI_1_1_SANDHI`, `65/65` layout, `40/40` `.ssl` round-trip).
+     - **JS Hybrid + `v7.3` ONNX -> `tools/ssl_diff.py` vs `ISSUE-0001_gold.ssl`:** **Exact Match: `PASS` (`8/8` nodes, `7/7` LAS F1=`1.0000`, `10/10` random word-order permutations identical)** (`vAlmIkiH->tapasvI +8.28`, `varam-[nirdharana 2.3.41]->vAgvidAm +5.85`, `nAradam->varam +3.52`, `nAradam->tapaH.. +2.22`, `nAradam->munipuNgavam +2.15`, `paripapracCa->nAradam +1.16`).
+     - **Python `tools/vakya_ai_bridge.py` (`v7.3`) -> `tools/ssl_diff.py`:** **Exact Match: `PASS` (`8/8` nodes, `7/7` LAS F1=`1.0000`)**; `tools/test_vakyagraph_dsl.py`: **8/8 PASS**.
+- **Status:** **`CLOSED`**. Outstanding `.ssl`-driven cross-team collaboration!
+
 
