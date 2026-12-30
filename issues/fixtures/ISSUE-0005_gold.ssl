@@ -1,0 +1,119 @@
+ssl: 1
+meta:
+  text: "tezAM nityABiyuktAnAM yogakzemaM vahAmi aham ."
+  script: slp1
+  sample_id: ISSUE-0005_v1_compound_uttarapada_qualifier_v6
+  source: "Bhagavad Gita 9.22b (Public Tier-2 GITA_10_9_22_HALF)"
+  note: "Workstream 1B: Compound Uttarapada -aBiyukta (aBi+yuj+kta) inherits Trilinga/O10 qualifier status so agreeing V6+V6 attaches as tezAm -[visheshana]-> nityABiyuktAnAm."
+nodes:
+  e1: entity { stem: tad, linga: m, vacana: pl, vibhakti: 6, surface: tezAm }
+  e2: entity { stem: nityABiyukta, linga: m, vacana: pl, vibhakti: 6, surface: nityABiyuktAnAm }
+    meta: { samasa: "Dvitiya/Karmadharaya-Tatpurusha (nityam aBiyuktAH -> nityABiyuktAH, Uttarapada -aBiyukta = Kta qualifier)" }
+  e3: entity { stem: yogakzema, linga: m, vacana: sg, vibhakti: 2, surface: yogakzemam }
+  k1: kriya.primary { dhatu: "01.1159", root: vah, manifest: tin_kartari, lakara: Lat, purusha: uttama, vacana: sg, surface: vahAmi }
+  e4: entity { stem: asmad, linga: m, vacana: sg, vibhakti: 1, surface: aham }
+edges:
+  - k1 -[karta @abhihita @verified]-> e4 { sutra: "2.3.46" }
+  - k1 -[karma @verified]-> e3 { sutra: "2.3.2" }
+  - e3 -[sambandha @verified]-> e1 { sub: shesha, sutra: "2.3.50" }
+  - e1 -[visheshana @verified]-> e2 { sub: bhedaka, sutra: "2.3.50" }
+---
+ssl: 1
+meta:
+  text: "viSAlanetraM SUraM yoDaM nfpaH paSyati ."
+  script: slp1
+  sample_id: ISSUE-0005_v2_bahuvrihi_2_2_24_oov_compound
+  source: "Paninian Bahuvrihi 2.2.24 vs 2.4.26 & Unseen OOV Compound Test"
+  note: "Workstream 1A + 2: viSAlanetra is OOV in prat_vocab & BAHUVRIHI_STEMS; Uttarapada netra is base N (O4_BODY_PART), so agreement with animate m.2.1 head yoDam identifies exocentric Bahuvrihi (viSAle netre yasya tam)."
+nodes:
+  e1: entity { stem: viSAlanetra, linga: m, vacana: sg, vibhakti: 2, surface: viSAlanetram }
+    meta: { samasa: "Bahuvrihi (2.2.24: viSAle netre yasya saH, used in m.2.1 modifying yoDam despite base-N Uttarapada netra)" }
+  e2: entity { stem: SUra, linga: m, vacana: sg, vibhakti: 2, surface: SUram }
+  e3: entity { stem: yoDa, linga: m, vacana: sg, vibhakti: 2, surface: yoDam }
+  e4: entity { stem: nfpa, linga: m, vacana: sg, vibhakti: 1, surface: nfpaH }
+  k1: kriya.primary { dhatu: "01.1143", root: dfS, manifest: tin_kartari, lakara: Lat, purusha: prathama, vacana: sg, surface: paSyati }
+edges:
+  - k1 -[karta @abhihita @verified]-> e4 { sutra: "2.3.46" }
+  - k1 -[karma @verified]-> e3 { sutra: "2.3.2" }
+  - e3 -[visheshana @verified]-> e1 { sub: bhedaka, sutra: "2.2.24" }
+  - e3 -[visheshana @verified]-> e2 { sub: bhedaka }
+---
+ssl: 1
+meta:
+  text: "gurO AgacCati SizyAH uttizWanti ."
+  script: slp1
+  sample_id: ISSUE-0005_v3_cross_pos_shatri_v7_sati_saptami
+  source: "Public Tier-2 MK_08_SATI_SAPTAMI_SHATRI (Panini 2.3.37 + AMB-02)"
+  note: "Workstream 3A: AgacCati is cross-POS homograph (Lat 3SG vs Shatri m/n.7.1); presence of finite 3PL uttizWanti + V1.PL SizyAH + V7.SG gurO resolves AgacCati to sati_shatr (2.3.37)."
+nodes:
+  e1: entity { stem: guru, linga: m, vacana: sg, vibhakti: 7, surface: gurO }
+  k1: kriya.sub { dhatu: "01.1137", root: gam, prefix: A, manifest: sati_shatr, surface: AgacCati }
+  e2: entity { stem: Sizya, linga: m, vacana: pl, vibhakti: 1, surface: SizyAH }
+  k2: kriya.primary { dhatu: "01.1077", root: sTA, prefix: ut, manifest: tin_kartari, lakara: Lat, purusha: prathama, vacana: pl, surface: uttizWanti }
+edges:
+  - k2 -[karta @abhihita @verified]-> e2 { sutra: "2.3.46" }
+  - k2 -[bhavalakshana @verified]-> k1 { sutra: "2.3.37" }
+  - k1 -[karta @verified]-> e1 { sutra: "2.3.37" }
+---
+ssl: 1
+meta:
+  text: "nIlam utpalaM maDuraM PalaM ca sundaraH bAlakaH paSyati ."
+  script: slp1
+  sample_id: ISSUE-0005_v4_multi_adj_1to1_yogyata_pairing
+  source: "Public Tier-2 ST_01_SCRAMBLED_MULTI_ADJ"
+  note: "Workstream 4A: 2 concrete neuter V2 nouns (utpalam, Palam) x 2 Trilinga O10 adjectives (nIlam, maDuram) must pair 1-to-1 by semantic Yogyata rather than greedy 2-on-1 attachment or masculine V2 drift."
+nodes:
+  e1: entity { stem: nIla, linga: n, vacana: sg, vibhakti: 2, surface: nIlam }
+  e2: entity { stem: utpala, linga: n, vacana: sg, vibhakti: 2, surface: utpalam }
+  e3: entity { stem: maDura, linga: n, vacana: sg, vibhakti: 2, surface: maDuram }
+  e4: entity { stem: Pala, linga: n, vacana: sg, vibhakti: 2, surface: Palam }
+  a1: avyaya { surface: ca }
+  e5: entity { stem: sundara, linga: m, vacana: sg, vibhakti: 1, surface: sundaraH }
+  e6: entity { stem: bAlaka, linga: m, vacana: sg, vibhakti: 1, surface: bAlakaH }
+  k1: kriya.primary { dhatu: "01.1143", root: dfS, manifest: tin_kartari, lakara: Lat, purusha: prathama, vacana: sg, surface: paSyati }
+edges:
+  - k1 -[karta @abhihita @verified]-> e6 { sutra: "2.3.46" }
+  - e6 -[visheshana @verified]-> e5 { sub: bhedaka }
+  - k1 -[karma @verified]-> e2 { sutra: "2.3.2" }
+  - k1 -[karma @verified]-> e4 { sutra: "2.3.2" }
+  - e2 -[visheshana @verified]-> e1 { sub: bhedaka }
+  - e4 -[visheshana @verified]-> e3 { sub: bhedaka }
+  - k1 -[avyaya @verified]-> a1
+---
+ssl: 1
+meta:
+  text: "sarvaDarmAn parityajya mAm ekaM SaraRaM vraja ."
+  script: slp1
+  sample_id: ISSUE-0005_v5_vidheya_karma_and_pronoun_visheshana
+  source: "Bhagavad Gita 18.66a (Public Tier-2 GITA_05_18_66_HALF)"
+  note: "Workstream 5B: Lot 2SG imperative vraja governs mAm (karma) + SaraRam (vidheya karma, 'come unto Me alone as refuge') while ekam agrees in m.2.1 with mAm (not kriyavisheshana)."
+nodes:
+  e1: entity { stem: sarvaDarma, linga: m, vacana: pl, vibhakti: 2, surface: sarvaDarmAn }
+  k1: kriya.sub { dhatu: "01.1141", root: tyaj, prefix: pari, manifest: sub_lyap, surface: parityajya }
+  e2: entity { stem: asmad, linga: m, vacana: sg, vibhakti: 2, surface: mAm }
+  e3: entity { stem: eka, linga: m, vacana: sg, vibhakti: 2, surface: ekam }
+  e4: entity { stem: SaraRa, linga: n, vacana: sg, vibhakti: 2, surface: SaraRam }
+  k2: kriya.primary { dhatu: "01.0286", root: vraj, manifest: tin_kartari, lakara: Lot, purusha: madhyama, vacana: sg, surface: vraja }
+edges:
+  - k1 -[karma @verified]-> e1 { sutra: "2.3.2" }
+  - k2 -[purvakala @verified]-> k1 { sutra: "3.4.21" }
+  - k2 -[karma @verified]-> e2 { sutra: "2.3.2" }
+  - e2 -[visheshana @verified]-> e3 { sub: bhedaka }
+  - k2 -[karma @verified]-> e4 { sub: vidheya, sutra: "2.3.2" }
+---
+ssl: 1
+meta:
+  text: "SizyeRa guruH praSnaM pfcCyate ."
+  script: slp1
+  sample_id: ISSUE-0005_v6_dvikarmaka_karmani_1_4_51
+  source: "Panini 1.4.51 (Akathitam ca) Dvikarmaka Karmani Passive"
+  note: "Workstream 5A: In Karmani passive of Dvikarmaka pracC, Gauna Karma guruH takes V1 (@abhihita) while Pradhana Karma praSnam remains Anukta V2; solver violates_hard_invariant must allow 1 V1 Abhihita Karma + 1 V2 Anukta Karma."
+nodes:
+  e1: entity { stem: Sizya, linga: m, vacana: sg, vibhakti: 3, surface: SizyeRa }
+  e2: entity { stem: guru, linga: m, vacana: sg, vibhakti: 1, surface: guruH }
+  e3: entity { stem: praSna, linga: m, vacana: sg, vibhakti: 2, surface: praSnam }
+  k1: kriya.primary { dhatu: "06.0149", root: pracC, manifest: tin_karmani, lakara: Lat, purusha: prathama, vacana: sg, surface: pfcCyate }
+edges:
+  - k1 -[karta @verified]-> e1 { sutra: "2.3.18" }
+  - k1 -[karma @abhihita @verified]-> e2 { sub: gauna, sutra: "1.4.51" }
+  - k1 -[karma @verified]-> e3 { sub: pradhana, sutra: "1.4.51" }
