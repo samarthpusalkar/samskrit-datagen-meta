@@ -631,47 +631,116 @@ class VidyutBridgeEngine:
         return out
 
     def _normalize_kosha_candidates(self, key: str, raw_cands: List[dict], max_cands: int) -> List[dict]:
-        """Rank clean Amarakosha-grounded basic stems ahead of obscure OTHER_KRIT derivations (e.g. vara > vF)."""
-        ranked: List[Tuple[tuple, dict]] = []
-        for idx_c, c in enumerate(raw_cands):
-            c = json.loads(json.dumps(c))
+        """Rank clean Amarakosha-grounded basic stems ahead of obscure OTHER_KRIT/TRIN_NVUL/LUT homographs."""
+        _CLAUSE_KRTS = {"KTVA_LYAP", "TUMUN", "KTAVATU", "KTA", "SHATRI", "SHANAC", "KRITYA_TAVYAT_ANIYAR_YAT"}
+
+        # First pass: normalize spelling, ontology, and Kosha inflected-AVY quirk, and check if basic in-ont noun exists
+        normed: List[dict] = []
+        has_basic_in_ont = False
+        has_basic_o1 = False
+        for c_raw in raw_cands:
+            c = json.loads(json.dumps(c_raw))
             if c.get("pada_kind") == "SUBANTA" and c.get("subanta"):
                 sub = c["subanta"]
                 pid = str(sub.get("pratipadika_id") or "")
                 stem = pid.split(":")[1] if pid.startswith("PRAT:") and len(pid.split(":")) >= 2 else ""
-                # Preserve homo-organic nasal spelling from surface (e.g. munipuNgava vs munipuMgava)
                 if stem and "Mg" in stem and "Ng" in key and stem.replace("Mg", "Ng") in key:
                     stem = stem.replace("Mg", "Ng")
                     sub["pratipadika_id"] = f"PRAT:{stem}:1"
+                # Fix Kosha quirk: inflected Subanta (pada_linga in M/F/N and vibhakti > 0) is NOT an Avyaya
+                pl_used = str(sub.get("pada_linga") or "").upper()
+                vib_used = int(sub.get("pada_vibhakti") or 0)
+                if pl_used in ("M", "F", "N") and vib_used > 0:
+                    if sub.get("pratipadika_linga") == "AVY":
+                        sub["pratipadika_linga"] = pl_used
+                    vf = sub.get("vritti_flags")
+                    if isinstance(vf, dict) and vf.get("is_avyaya"):
+                        vf["is_avyaya"] = False
                 ont_names = self._ont_names_for_stem(stem)
                 if ont_names:
                     sub["ontology_classes"] = ont_names
                 ks = sub.get("kridanta_spec") or {}
                 krt_cls = ks.get("kridanta_class") if ks else None
-                _VERBAL_KRTS = {"KTVA_LYAP", "TUMUN", "KTAVATU", "KTA", "SHATRI", "SHANAC", "KRITYA_TAVYAT_ANIYAR_YAT", "TRIN_NVUL"}
-                is_verbal_krt = krt_cls in _VERBAL_KRTS
-                is_other_krit = bool(krt_cls and not is_verbal_krt and krt_cls not in ("<NA>", "NONE_TINANTA"))
+                is_basic = not krt_cls or krt_cls in ("<NA>", "NONE_TINANTA")
+                if is_basic and stem and stem in self.ont_map and len(stem) >= 3:
+                    has_basic_in_ont = True
+                    if "O1_HUMAN_DEVA" in (sub.get("ontology_classes") or []):
+                        has_basic_o1 = True
+            normed.append(c)
+
+        ranked: List[Tuple[tuple, dict]] = []
+        for idx_c, c in enumerate(normed):
+            if c.get("pada_kind") == "SUBANTA" and c.get("subanta"):
+                sub = c["subanta"]
+                pid = str(sub.get("pratipadika_id") or "")
+                stem = pid.split(":")[1] if pid.startswith("PRAT:") and len(pid.split(":")) >= 2 else ""
+                ks = sub.get("kridanta_spec") or {}
+                krt_cls = ks.get("kridanta_class") if ks else None
+                is_clause_krt = krt_cls in _CLAUSE_KRTS
+                is_trin_nvul = krt_cls == "TRIN_NVUL"
+                is_other_krit = bool(krt_cls and not is_clause_krt and not is_trin_nvul and krt_cls not in ("<NA>", "NONE_TINANTA"))
                 is_o1 = "O1_HUMAN_DEVA" in (sub.get("ontology_classes") or [])
                 is_tri_adj = (stem in TRILINGA_BRIDGE_STEMS) or (
                     "O10_QUALITY_GUNA" in (sub.get("ontology_classes") or []) and not is_o1
                 )
-                if is_tri_adj and not is_verbal_krt:
+                if is_tri_adj and not is_clause_krt and not is_trin_nvul:
                     sub["pratipadika_linga"] = "TRI"
                 in_ont = bool(stem and stem in self.ont_map)
                 lg = str(sub.get("pada_linga") or "M").upper()
-                # Priority: verbal krdantas (ktvA/lyap/tumun/kta/shatri) > basic ont-grounded stems > LYUT/OTHER_KRIT; M > N for O1
-                krt_tier = 0 if is_verbal_krt else (2 if is_other_krit else 1)
+                plg = str(sub.get("pratipadika_linga") or lg).upper()
+                # Priority:
+                #   0 = true clause-taking verbal krdantas (ktvA/lyap/tumun/kta/shatri/shanac/kritya)
+                #       (demote tiny <=2-char SHATRI like mA when a basic O1 noun like mAtf exists!)
+                #   1 = basic Amarakosha-grounded stems (and TRIN_NVUL when no basic in-ont noun competes)
+                #   2 = competing TRIN_NVUL (e.g. bal+Rvul vs bAlaka, mA+tfc vs mAtf)
+                #   3 = OTHER_KRIT / LYUT
+                if is_clause_krt:
+                    krt_tier = 2 if (krt_cls == "SHATRI" and len(stem) <= 2 and has_basic_o1) else 0
+                elif is_trin_nvul:
+                    krt_tier = 2 if has_basic_in_ont else 1
+                elif is_other_krit:
+                    krt_tier = 3
+                else:
+                    krt_tier = 1
+                # Gender preference: honor pratipadika's native gender (e.g. F for mAtf), M > N for O1
+                if is_o1 and lg == plg and lg in ("M", "F"):
+                    lg_rank = 0
+                elif is_o1 and lg == "M":
+                    lg_rank = 1
+                elif lg == "M":
+                    lg_rank = 2
+                elif lg == "F":
+                    lg_rank = 3
+                else:
+                    lg_rank = 4
                 rank = (
                     krt_tier,
-                    0 if (is_verbal_krt or in_ont) else 1,
-                    0 if (is_o1 and lg == "M") else (1 if lg == "M" else 2),
+                    0 if (is_clause_krt or in_ont) else 1,
+                    lg_rank,
                     idx_c,
                 )
                 ranked.append((rank, c))
             else:
-                ranked.append(((0, 0, 0, idx_c), c))
+                tin = c.get("tinanta") or {}
+                lak = str(tin.get("lakara") or "").upper()
+                # Periphrastic LUT future is homophonous with -tf nouns (mAtA/pitA/dAtA/kartA);
+                # rank LUT behind basic in-ont nouns so it never evicts mAtf/pitf!
+                tin_tier = 2 if (lak == "LUT" and has_basic_in_ont) else 0
+                ranked.append(((tin_tier, 0, 0, idx_c), c))
+
         ranked.sort(key=lambda x: x[0])
-        out = [c for _, c in ranked[:max_cands]]
+        # Cap redundant TINANTA entries when basic in-ont Subantas exist so they never evict nouns
+        out: List[dict] = []
+        tin_kept = 0
+        max_tin = 4 if has_basic_in_ont else max_cands
+        for _, c in ranked:
+            if c.get("pada_kind") == "TINANTA":
+                if tin_kept >= max_tin:
+                    continue
+                tin_kept += 1
+            out.append(c)
+            if len(out) >= max_cands:
+                break
         for ci, c in enumerate(out):
             c["candidate_id"] = f"c_{ci}"
         return out
@@ -686,7 +755,7 @@ class VidyutBridgeEngine:
 
         # Fast path 1: full server PaniniEngine with Rust Vidyut Kosha
         if self._server_engine is not None:
-            raw_cands = self._server_engine.get_candidates(key, max_cands=max(max_cands, 24))
+            raw_cands = self._server_engine.get_candidates(key, max_cands=max(max_cands, 32))
             if raw_cands:
                 cands = self._normalize_kosha_candidates(key, raw_cands, max_cands=max_cands)
                 self._cand_cache[key] = cands
@@ -775,8 +844,8 @@ class VidyutBridgeEngine:
             if not stem:
                 continue
             in_ont = stem in self.ont_map
-            # Guard empty-replacement consonant-stem V6.3 (e.g. sItAm -> sItA f.2.1, NOT bogus sIt m.6.3!)
-            if rep == "" and not in_ont:
+            # Guard empty-replacement consonant-stem V6.3 (sItAm -> sItA, NOT sIt) and bogus -as stems (parvataH -> parvata, NOT parvatas!)
+            if rep in ("", "as") and not in_ont:
                 continue
             if not in_ont and len(sub_hits) >= 4:
                 continue

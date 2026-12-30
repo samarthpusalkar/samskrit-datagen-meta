@@ -191,6 +191,13 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
                 for cn in cl
             ) and not any(cn["node_vibhakti"] in (2, 3, 4, 5, 6, 7) for cn in cl):
                 has_non_neuter_v1 = True
+            elif (
+                not surf_t.endswith(("am", "aM", "Am", "AM", "im", "iM", "um", "uM", "e"))
+                and cl[0]["node_vibhakti"] == 1
+                and cl[0]["node_linga_used"] in (1, 2)
+                and (not verb_vacs or cl[0]["node_vacana"] in verb_vacs)
+            ):
+                has_non_neuter_v1 = True
 
     V1_M_PRONOUNS = {"aham", "ahaM", "tvam", "tvaM", "vayam", "vayaM", "yUyam", "yUyaM", "ayam", "ayaM", "iyam", "iyaM", "idam", "idaM", "svayam", "svayaM"}
 
@@ -203,6 +210,14 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
         any(cn["stem_slp1"] == "yuzmad" and cn["node_vibhakti"] == 1 for cn in cl)
         for cl in cand_nodes
     )
+    # Detect whether the sentence already has a non-LUT finite verb (prevents mAtA/pitA from being hijacked by rare LUT!)
+    has_other_non_lut_tin = [
+        any(
+            ti2 != ti and any(cn2["is_tinanta"] and str(cn2.get("lakara") or "").upper() != "LUT" for cn2 in cl2)
+            for ti2, cl2 in enumerate(cand_nodes)
+        )
+        for ti in range(T)
+    ]
     # Detect concrete masculine vs neuter nominal (vibhakti, vacana) slots for Trilinga/O10 adjective gender agreement
     O1_ID = ONTOLOGY_TO_ID["O1_HUMAN_DEVA"]
     O10_ID = ONTOLOGY_TO_ID["O10_QUALITY_GUNA"]
@@ -244,6 +259,15 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
         has_v7_1 = any(x["node_vibhakti"] == 7 and x["node_vacana"] == 1 for x in cl)
         has_v1_2 = any(x["node_vibhakti"] == 1 and x["node_vacana"] == 2 for x in cl)
         has_multi_tin = sum(1 for x in cl if x["is_tinanta"]) >= 2
+        has_basic_sub = any(
+            not x["is_tinanta"] and x["node_pada_kind"] != 4 and x["krt_class_str"] in ("<NA>", "NONE_TINANTA")
+            for x in cl
+        )
+        has_basic_o1_sub = any(
+            not x["is_tinanta"] and x["node_pada_kind"] != 4 and x["krt_class_str"] in ("<NA>", "NONE_TINANTA")
+            and x["node_ont_mh"][O1_ID] > 0.5 and len(x["stem_slp1"]) >= 3
+            for x in cl
+        )
 
         best_i = 0
         best_sc = -1e9
@@ -254,7 +278,10 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
             if surf in GANAPATHA_AVYS and cn["node_pada_kind"] == 4:
                 sc += 8.0
             if cn["is_tinanta"]:
-                sc += 4.5
+                if str(cn.get("lakara") or "").upper() == "LUT" and has_other_non_lut_tin[ti] and has_basic_o1_sub:
+                    sc -= 2.0
+                else:
+                    sc += 4.5
                 if has_multi_tin:
                     pur_t = cn.get("purusha", 1)
                     if pur_t == 3:
@@ -263,10 +290,16 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
                         sc += 2.5 if has_yuzmad_v1 else -2.5
                     elif pur_t == 1 and not has_asmad_v1 and not has_yuzmad_v1:
                         sc += 1.5
-            elif cn["krt_class_str"] in ("KTVA_LYAP", "TUMUN", "KTAVATU", "TRIN_NVUL"):
+            elif cn["krt_class_str"] in ("KTVA_LYAP", "TUMUN", "KTAVATU"):
                 sc += 2.5
+            elif cn["krt_class_str"] == "TRIN_NVUL":
+                if not has_basic_o1_sub:
+                    sc += 2.5
             elif cn["krt_class_str"] in ("KTA", "SHATRI", "SHANAC", "KRITYA_TAVYAT_ANIYAR_YAT"):
-                sc += 1.5
+                if not (cn["krt_class_str"] == "SHATRI" and len(cn["stem_slp1"]) <= 2 and has_basic_o1_sub):
+                    sc += 1.5
+            elif cn["krt_class_str"] in ("OTHER_KRIT", "LYUT_GHAN_KTIN") and has_basic_sub:
+                sc -= 0.8
 
             # Sati-Saptami (2.3.37 + 7.1.72 M/N syncretism) V7 agreement boosts ONLY non-verbal nominal subjects
             # matching a V7 participle on a DIFFERENT token (never self-boosting!)
@@ -586,9 +619,13 @@ class PaniniGraphV7Runner:
                     fixed_dsts.add(k)
 
         # Deterministic particles (negation, focus, coordination, quotation) & Upapada governors
+        # Strictly require Avyaya / uninflected status (vibhakti == 0) so inflected nouns/krdantas
+        # whose root matches a particle (e.g. mAtA -> mA) are NEVER misclassified as particles!
         upapada_govs = []
         for i, n in enumerate(nodes):
             if i in fixed_dsts:
+                continue
+            if n["node_pada_kind"] != 4 and n["node_vibhakti"] > 0:
                 continue
             st = n["stem_slp1"]
             if st in NEG_PARTICLES and primary_main is not None:
@@ -915,10 +952,7 @@ class PaniniGraphV7Runner:
             if is_superlative_adj_node(nd) or nd["node_ont_mh"][O10_ID_S] > 0.5:
                 return False
             ont_m = nd["node_ont_mh"]
-            return bool(
-                ont_m[O1_ID_S] > 0.5 or ont_m[O2_ID_S] > 0.5
-                or ont_m[O3_ID_S] > 0.5 or ont_m[O5_ID_S] > 0.5 or ont_m[O6_ID_S] > 0.5
-            )
+            return bool(float(np.sum(ont_m)) > 0.5)
 
         def _creates_cycle(asgn: dict, child: int, parent: int) -> bool:
             cur = parent
@@ -1006,13 +1040,20 @@ class PaniniGraphV7Runner:
                     new_asgn[a_i] = opt
                     next_beam.append((base_sc + sc + pen, new_asgn))
             if not next_beam:
-                # Safe acyclic fallback: pick highest non-cyclic option, else leave unattached (ROOT)
+                # Safe acyclic fallback: respect INV-02 (unique KARTA without ca), else leave unattached (ROOT)
                 for base_sc, asgn in beam:
                     chosen_fb = None
                     for opt in pruned_opts[a_i]:
-                        if not _creates_cycle(asgn, a_i, opt[1]):
-                            chosen_fb = opt
-                            break
+                        if _creates_cycle(asgn, a_i, opt[1]):
+                            continue
+                        if (
+                            not has_coord
+                            and opt[2] in ("KARTA", "PRAYOJAKA_KARTA")
+                            and any(v[1] == opt[1] and v[2] in ("KARTA", "PRAYOJAKA_KARTA") for v in asgn.values())
+                        ):
+                            continue
+                        chosen_fb = opt
+                        break
                     new_asgn = dict(asgn)
                     if chosen_fb is not None:
                         new_asgn[a_i] = chosen_fb

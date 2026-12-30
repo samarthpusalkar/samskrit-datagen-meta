@@ -70,10 +70,11 @@ SUPERLATIVE_ADJ_STEMS = {
     "muKya", "viSizwa", "nikfzwa", "praveka", "uttara", "para", "parama",
 }
 
-# Concrete non-adjective nouns ending in -in/-min/-mat/-vat that must NOT trigger possessive Taddhita flag
+# Concrete non-adjective nouns / pronouns ending in -in/-min/-mat/-vat that must NOT trigger possessive Taddhita flag
 POSSESSIVE_TADDHITA_NOUN_EXCLUSIONS = {
     "pakzin", "hastin", "karin", "mantrin", "svAmin", "Silpin", "paTin",
     "grAmin", "hanumat", "marut", "parvata", "padmin", "saKin", "aSvin",
+    "Bavat", "himavat", "sarasvat", "sAraTin",
 }
 
 
@@ -97,7 +98,11 @@ def is_possessive_taddhita_adj_node(node: dict) -> bool:
     if len(st) < 5 or st in POSSESSIVE_TADDHITA_NOUN_EXCLUSIONS:
         return False
     ont = node.get("node_ont_mh")
-    if ont is not None and (ont[ONTOLOGY_TO_ID["O2_ANIMAL_PRANI"]] > 0.5 or ont[ONTOLOGY_TO_ID["O8_PATH_ADHVA"]] > 0.5):
+    if ont is not None and (
+        ont[ONTOLOGY_TO_ID["O2_ANIMAL_PRANI"]] > 0.5
+        or ont[ONTOLOGY_TO_ID["O6_PLACE_SPACE"]] > 0.5
+        or ont[ONTOLOGY_TO_ID["O8_PATH_ADHVA"]] > 0.5
+    ):
         return False
     if st.endswith(("vin", "min", "mat", "vat")):
         return True

@@ -142,8 +142,8 @@
       "drop_pct": 0.0
     },
     "test_vakyagraph_dsl_py": {
-      "passed": 8,
-      "total": 8,
+      "passed": 9,
+      "total": 9,
       "includes_vidyut_bridge_and_virtual_sub_tests": true
     }
   }

@@ -395,6 +395,50 @@ edges:
         rec_safe2 = ve.build_vakya_record("rAmaH punaH pustakaM paWati")
         self.assertEqual([t["surface_slp1"] for t in rec_safe2["tokens"]], ["rAmaH", "punaH", "pustakam", "paWati"])
 
+    def test_kosha_normalization_and_portable_as_guard(self) -> None:
+        from vakya_ai_bridge import VidyutBridgeEngine
+
+        mini_ont = {"bAlaka": [0], "mAtf": [0], "granTa": [11, 4], "parvata": [5], "tapas": [10, 12]}
+        ve = VidyutBridgeEngine(dhatu_meta={}, ont_map=mini_ont)
+        ve._server_engine = None
+        ve.kosha = None
+        ve._cand_cache.clear()
+
+        # 1. Portable -as recovery must NOT hallucinate bogus `parvatas` when `parvata` is grounded,
+        #    while real -as stem `tapas` (in ont_map) continues to resolve!
+        parv_stems = [c["subanta"]["pratipadika_id"] for c in ve.get_candidates("parvataH") if c.get("subanta")]
+        self.assertIn("PRAT:parvata:1", parv_stems)
+        self.assertNotIn("PRAT:parvatas:1", parv_stems)
+        tapa_stems = [c["subanta"]["pratipadika_id"] for c in ve.get_candidates("tapaH") if c.get("subanta")]
+        self.assertIn("PRAT:tapas:1", tapa_stems)
+
+        # 2. _normalize_kosha_candidates must keep basic O1 nouns (bAlaka, mAtf) ahead of TRIN_NVUL/LUT/2-char SHATRI
+        raw_balaka = [
+            {"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:bal:1", "pada_linga": "M", "pada_vibhakti": 2, "pada_vacana": 1, "kridanta_spec": {"kridanta_class": "TRIN_NVUL"}}},
+            {"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:bAlaka:1", "pratipadika_linga": "M", "pada_linga": "M", "pada_vibhakti": 2, "pada_vacana": 1}},
+        ]
+        norm_b = ve._normalize_kosha_candidates("bAlakam", raw_balaka, max_cands=6)
+        self.assertEqual(norm_b[0]["subanta"]["pratipadika_id"], "PRAT:bAlaka:1")
+
+        raw_mata = [
+            {"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:mA:1", "pada_linga": "M", "pada_vibhakti": 3, "pada_vacana": 1, "kridanta_spec": {"kridanta_class": "SHATRI"}}},
+            {"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:mA:1", "pada_linga": "M", "pada_vibhakti": 1, "pada_vacana": 1, "kridanta_spec": {"kridanta_class": "TRIN_NVUL"}}},
+        ] + [
+            {"pada_kind": "TINANTA", "tinanta": {"dhatu_id": f"DHATU:0{i}.0001", "lakara": "LUT"}}
+            for i in range(1, 11)
+        ] + [
+            {"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:mAtf:1", "pratipadika_linga": "F", "pada_linga": "F", "pada_vibhakti": 1, "pada_vacana": 1}},
+        ]
+        norm_m = ve._normalize_kosha_candidates("mAtA", raw_mata, max_cands=12)
+        self.assertEqual(norm_m[0]["subanta"]["pratipadika_id"], "PRAT:mAtf:1")
+
+        # 3. Inflected Subanta with Kosha pratipadika_linga=AVY must be normalized to its inflected linga
+        raw_grantha = [
+            {"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:granTa:1", "pratipadika_linga": "AVY", "pada_linga": "M", "pada_vibhakti": 2, "pada_vacana": 1, "vritti_flags": {"is_avyaya": True}}},
+        ]
+        norm_g = ve._normalize_kosha_candidates("granTam", raw_grantha, max_cands=4)
+        self.assertEqual(norm_g[0]["subanta"]["pratipadika_linga"], "M")
+        self.assertFalse(norm_g[0]["subanta"]["vritti_flags"]["is_avyaya"])
 
 
 if __name__ == "__main__":
