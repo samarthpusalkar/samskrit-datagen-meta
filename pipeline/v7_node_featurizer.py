@@ -163,7 +163,7 @@ TRILINGA_ADJ_STEMS = {
     "pApa", "puRya", "hita", "ahita", "yogyA", "yogya", "kuSala", "nipuRa", "vidvas",
     "paRqita", "mUrKa", "Dfzwa", "SAnta", "krudDa", "prIta", "duHKita", "suKita",
     "kARa", "KaYja", "baDira", "anDa", "pavitra", "pavitratama", "unnatatama",
-    "supta", "alasa", "avidya", "vAgvid", "vedavid", "Darmavid", "tattvavid", "sarvavid", "duzkft", "DarmajYa", "sarvajYa",
+    "supta", "alasa", "avidya", "KaYja", "kARa", "baDira", "anDa", "vAgvid", "vedavid", "Darmavid", "tattvavid", "sarvavid", "duzkft", "DarmajYa", "sarvajYa",
     "pItAmbara", "caturBuja", "nIlakaRWa", "mahAbAhu", "daSAnana", "jitendriya",
     "kftakftya", "prAptakAla", "rAjaputra", "DarmAtman", "mahAtman",
 }

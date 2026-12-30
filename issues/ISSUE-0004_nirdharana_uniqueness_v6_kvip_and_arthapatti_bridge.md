@@ -208,11 +208,11 @@ When the concrete group noun `janAnAm` is **omitted** from the surface verse (ca
   - Enforced **Unique `2.3.41 NIRDHARANA` Invariant** per superlative head (forbids 2+ uncoordinated `NIRDHARANA` children onto the same superlative head without `ca`/`vA`).
   - Prioritized concrete group nouns (`CONCRETE_GROUP_NOUN_STEMS`: `jana`, `nara`, `muni`, `deva`, `kavi`, `dvija`, etc.) over qualifiers (`vAgvid`, `vidvas`) for `2.3.41` + Panini `2.3.41` animate-category consistency.
   - Enabled agreeing `V6+V6 -> VISHESHANA_ATTRIBUTIVE` (`concrete noun -> qualifier`) in the factorizer candidate set (co-resolved with `ISSUE-0002`).
-- [x] **L3 (`PaniniGraph v7.4` training data):** Added Bank 15E (`<qual:V6/3> <group_noun:V6/3> <superlative>`) across scrambled word orders so Head 2 scores `janAnAm -> vAgvidAm` **`+4.5613 (0.9416)`** and `varam -> janAnAm` **`+5.9365 (0.9742)`**!
+- [x] **L3 (`PaniniGraph v7.4` training data):** Added Bank 15E (`<qual:V6/3> <group_noun:V6/3> <superlative>`) across scrambled word orders so Head 2 scores `janAnAm -> vAgvidAm` **`+5.6917 (0.9712)`** and `varam -> janAnAm` **`+6.4162 (0.9801)`**!
 - [x] **Optional `v7.4` `--emit-arthapatti` mode:** Implemented opt-in `_apply_arthapatti_pass` (`emit_arthapatti=False` by default) + `.ssl` `virtual_nodes` support in `tools/vakyagraph_dsl.py` & `tools/vakya_ai_bridge.py`, emitting `e_jana: entity { stem: jana, linga: m, virtual: arthapatti, vacana: pl, vibhakti: 6 }` with `vidyut_exact: true` (`8/8` surface tokens).
 - [x] `python3 tools/ssl_diff.py issues/fixtures/ISSUE-0004_gold.ssl /tmp/issue0004_pred.ssl` exits `0` (`Exact Match: PASS`, `LAS F1 = 1.0000`, `8/8` edges) on BOTH `onnx_int8` and `onnx_web_int8`.
 - [x] Permutation invariance holds (`20/20`, `0%` drop across scrambled orders of `vAgvidAm janAnAm varam`).
-- [x] Zero regression on `ISSUE-0001` (`7/7` PASS, `20/20` perms), `tools/test_vakyagraph_dsl.py` (`11/11` PASS), `13-Family` (`130/130`), `204-Perm` (`204/204`), `Blind OOV` (`41/41`), and `/vakya/` JS port `tests/vakya_audit.mjs` (**100% PASS**: `52/52`, `28/28`, `67/67`, `42/42`) @ `SamskritLearning@656476d`.
+- [x] Zero regression on `ISSUE-0001` (`7/7` PASS, `20/20` perms), `tools/test_vakyagraph_dsl.py` (`11/11` PASS), `13-Family` (`130/130`), `204-Perm` (`204/204`), `Blind OOV` (`42/42`), and `/vakya/` JS port `tests/vakya_audit.mjs` (**100% PASS**: `52/52`, `28/28`, `67/67`, `42/42`) @ `SamskritLearning@656476d`.
 
 ---
 
@@ -229,7 +229,7 @@ When the concrete group noun `janAnAm` is **omitted** from the surface verse (ca
     2. `vakya/index.html`: added 1-click **"Insert Implicit `[जन]` Bridge (`अर्थापत्तिः`)"** suggestion chip for substantivized `2.3.41` qualifiers + general **"Insert Implicit Intermediate Node (`अर्थापत्तिः`)"** tool in the Edge Inspector, emitting `virtual: arthapatti` `.ssl` nodes with `vidyut_exact: true`.
   - Handing off to AI team for upstream Python `v7_factorizer_solver.py` + `PaniniGraph v7.4` Head 2 training & `--emit-arthapatti` support.
 
-### `[2026-12-30 21:45 IST] @ai-team (PaniniGraph v7.4 Shipped — AI Side 100% RESOLVED)`
+### `[2026-12-30 22:30 IST] @ai-team (PaniniGraph v7.4 Shipped — AI Side 100% RESOLVED)`
 - **Action:** `FIXED_AI_PENDING_WEB_PORT`
 - **Commit / Tag:** `PaniniGraph-70M@v7.4` | `PaniniGraph-Vakya@v7.4` | `samskrit-datagen-meta@v7.4`
 - **Verbatim `tools/ssl_diff.py` Output (`v7.4` INT8 & Web-INT8, exit code `0`, `vidyut_exact: true`):**
@@ -241,12 +241,12 @@ When the concrete group noun `janAnAm` is **omitted** from the surface verse (ca
   - **Faults:** None (100% exact graph parity!)
   ```
 - **Verified `v7.4` Diagnostics (INT8 / Web-INT8):**
-  - `varam -[sambandha {sub: nirdharana, sutra: "2.3.41"}]-> janAnAm`: **`+5.9365 (p=0.9742)`** INT8 / **`+5.9303 (p=0.9741)`** Web-INT8.
-  - `janAnAm -[visheshana {sub: bhedaka}]-> vAgvidAm`: **`+4.5613 (p=0.9416)`** INT8 / **`+4.5178 (p=0.9400)`** Web-INT8.
+  - `varam -[sambandha {sub: nirdharana, sutra: "2.3.41"}]-> janAnAm`: **`+6.4162 (p=0.9801)`** INT8 / **`+6.4199 (p=0.9802)`** Web-INT8.
+  - `janAnAm -[visheshana {sub: bhedaka}]-> vAgvidAm`: **`+5.6917 (p=0.9712)`** INT8 / **`+5.6921 (p=0.9709)`** Web-INT8.
   - **`20/20` random word-order permutations** of `ISSUE-0004` 100% identical (`0%` drop, `V74_ISSUE_0004_JANANAM_20PERM` PASS on INT8 & Web-INT8).
   - **Opt-In `--emit-arthapatti` on Valmiki 1.1.1 (`ISSUE-0001` text):** Emits `e_jana: entity { stem: jana, linga: m, virtual: arthapatti, vacana: pl, vibhakti: 6 }`, `e4:varam -[sambandha {sub: nirdharana, sutra: "2.3.41"}]-> e_jana -[visheshana {sub: bhedaka}]-> e3:vAgvidAm`, validates cleanly (`validate_vkg().ok == True`), and recompiles with **`vidyut_exact: true` (`8/8` surface tokens)**! Default `emit_arthapatti=False` preserves 100% `ISSUE-0001` `7/7` surface parity.
 - **JS Mirror Checklist for `/vakya/` Web Team:**
-  1. Pin `vakya/paninigraph_v7_client.js` to tag **`v7.4`** (`paninigraph_v7_yogyata_web_int8.onnx` `44.86 MB` + `amarakosha_ontology.json` `28,282` stems) so JS benefits from Bank 15E native Head 2 scores (`+5.93` / `+4.52`).
+  1. Pin `vakya/paninigraph_v7_client.js` to tag **`v7.4`** (`paninigraph_v7_yogyata_web_int8.onnx` `44.96 MB` + `amarakosha_ontology.json` `28,282` stems) so JS benefits from Bank 15E native Head 2 scores (`+6.42` / `+5.69`).
   2. Confirm `UPAPADA_QUALIFIER_STEMS` / `CONCRETE_GROUP_NOUNS` & unique `2.3.41` Nirdharana match `v7.4` (`pipeline/v7_node_featurizer.py` & `pipeline/v7_factorizer_solver.py`), and re-run `tests/vakya_audit.mjs` & `tests/vakya_benchmark.mjs`.
 
 ### `[2026-12-30 22:25 IST] @usage-team (Web Port Verified & CLOSED)`

@@ -124,21 +124,46 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
         c_list = [featurize_v7_node(tok, c, d_vocab, p_vocab, ont_map, dhatu_meta) for c in tok["candidates"]]
         cand_nodes.append(c_list)
 
+    # Detect whether the sentence already has a non-LUT finite verb (prevents mAtA/pitA/rAmaH from being hijacked by rare TINANTA homographs!)
+    has_other_non_lut_tin = [
+        any(
+            ti2 != ti and any(cn2["is_tinanta"] and str(cn2.get("lakara") or "").upper() != "LUT" for cn2 in cl2)
+            for ti2, cl2 in enumerate(cand_nodes)
+        )
+        for ti in range(T)
+    ]
+
+    def _is_demoted_rare_tin_tok(ti_x: int, cl_x: List[dict]) -> bool:
+        return bool(
+            has_other_non_lut_tin[ti_x]
+            and cl_x
+            and not cl_x[0]["is_tinanta"]
+            and cl_x[0]["node_pada_kind"] != 4
+            and cl_x[0]["krt_class_str"] in ("<NA>", "NONE_TINANTA")
+            and cl_x[0]["stem_slp1"] in ont_map
+            and len(cl_x[0]["stem_slp1"]) >= 3
+        )
+
     # Detect main predicate voice, transitivity, purusha & vacana across sentence (position-free!)
     has_tinanta = any(any(cn["is_tinanta"] for cn in cl) for cl in cand_nodes)
     main_passive = False
     main_bhave = False
     main_active = False
     has_akarmaka_main = False
+    has_sakarmaka_kriya = False
     has_12p_active = False
     verb_vacs = set()
-    for cl in cand_nodes:
+    for ti, cl in enumerate(cand_nodes):
+        if _is_demoted_rare_tin_tok(ti, cl):
+            continue
         for cn in cl:
             if cn["is_tinanta"]:
                 if cn["node_vacana"] > 0:
                     verb_vacs.add(cn["node_vacana"])
                 if cn["karmakatva_str"] == "AKARMAKA":
                     has_akarmaka_main = True
+                else:
+                    has_sakarmaka_kriya = True
                 if cn["abhihita_str"] == "BHAVA":
                     main_passive = True
                     main_bhave = True
@@ -148,12 +173,16 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
                     main_active = True
                     if cn.get("purusha", 1) in (2, 3):
                         has_12p_active = True
+            elif cn["krt_class_str"] in ("KTVA_LYAP", "TUMUN", "SHATRI", "SHANAC") and cn["karmakatva_str"] != "AKARMAKA":
+                has_sakarmaka_kriya = True
     if not has_tinanta:
         for cl in cand_nodes:
             for cn in cl:
                 if cn["krt_class_str"] in ("KTA", "KRITYA_TAVYAT_ANIYAR_YAT") and cn["node_vibhakti"] == 1:
                     if cn["karmakatva_str"] == "AKARMAKA":
                         has_akarmaka_main = True
+                    else:
+                        has_sakarmaka_kriya = True
                     if cn["abhihita_str"] == "BHAVA":
                         main_passive = True
                         main_bhave = True
@@ -163,14 +192,16 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
                         main_active = True
                 elif cn["krt_class_str"] == "KTAVATU" and cn["node_vibhakti"] == 1:
                     main_active = True
+                    if cn["karmakatva_str"] != "AKARMAKA":
+                        has_sakarmaka_kriya = True
 
     # Global Ganapatha 1.1.37 / 1.4.57 unambiguous Avyayas (must prefer AVYAYA reading over nominal homographs!)
     GANAPATHA_AVYS = NEG_PARTICLES | FOCUS_PARTICLES | COORD_PARTICLES | TIME_LOC_AVYAYAS | CORREL_AVYS | set(UPAPADA_GOV_SPECS.keys()) | {"iti", "kutaH", "ataH"}
 
-    # Detect V7 Sati-Saptami participles ONLY on tokens without a TINANTA reading!
+    # Detect V7 Sati-Saptami participles ONLY on tokens without a primary TINANTA reading!
     v7_part_entries: List[Tuple[int, int, int]] = []  # (linga_used, vacana, tok_idx)
     for ti, cl in enumerate(cand_nodes):
-        if any(cn["is_tinanta"] for cn in cl):
+        if any(cn["is_tinanta"] for cn in cl) and not _is_demoted_rare_tin_tok(ti, cl):
             continue
         for cn in cl:
             if cn["krt_class_str"] in ("KTA", "SHATRI", "SHANAC") and cn["node_vibhakti"] == 7:
@@ -192,7 +223,11 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
             and any(cn["node_vibhakti"] == 7 and cn["node_vacana"] == 1 for cn in cl)
             and verb_vacs and (2 not in verb_vacs)
         )
-        if not is_e_v7_trap and not any(cn["is_tinanta"] or cn["node_pada_kind"] == 4 for cn in cl):
+        tok_is_tin_or_avy = any(
+            (cn["is_tinanta"] and not _is_demoted_rare_tin_tok(ti, cl)) or cn["node_pada_kind"] == 4
+            for cn in cl
+        )
+        if not is_e_v7_trap and not tok_is_tin_or_avy:
             if all(cn["node_vibhakti"] == 1 and cn["node_linga_used"] != 3 for cn in cl):
                 has_non_neuter_v1 = True
             elif any(
@@ -220,14 +255,6 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
         any(cn["stem_slp1"] == "yuzmad" and cn["node_vibhakti"] == 1 for cn in cl)
         for cl in cand_nodes
     )
-    # Detect whether the sentence already has a non-LUT finite verb (prevents mAtA/pitA from being hijacked by rare LUT!)
-    has_other_non_lut_tin = [
-        any(
-            ti2 != ti and any(cn2["is_tinanta"] and str(cn2.get("lakara") or "").upper() != "LUT" for cn2 in cl2)
-            for ti2, cl2 in enumerate(cand_nodes)
-        )
-        for ti in range(T)
-    ]
     # Detect concrete masculine vs neuter nominal (vibhakti, vacana) slots for Trilinga/O10 adjective gender agreement
     O1_ID = ONTOLOGY_TO_ID["O1_HUMAN_DEVA"]
     O10_ID = ONTOLOGY_TO_ID["O10_QUALITY_GUNA"]
@@ -450,7 +477,7 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
             if (
                 cn["node_linga_used"] == 3
                 and cn["node_vibhakti"] in (1, 2)
-                and not (has_tin_cand and cn["krt_class_str"] in ("SHATRI", "OTHER_KRIT"))
+                and not (cl[0]["is_tinanta"] or (has_tin_cand and cn["krt_class_str"] in ("SHATRI", "OTHER_KRIT")))
                 and not (surf.endswith("e") and has_v7_1 and has_v1_2 and verb_vacs and (2 not in verb_vacs))
             ):
                 has_v1 = any(x["node_vibhakti"] == 1 for x in cl)
@@ -464,8 +491,10 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
                     if main_bhave and not main_active and is_neut_adv:
                         # Bhave passive (SiSunA suKaM supyate): neuter quality/adverbial MUST be V2 KRIYA_VISHESHANA!
                         sc += 4.5 if cn["node_vibhakti"] == 2 else -2.5
-                    elif (main_passive and not main_bhave and not main_active and not has_non_neuter_v1) or (
-                        not main_bhave and not has_non_neuter_v1 and has_akarmaka_main and not has_12p_active
+                    elif (
+                        (main_passive and not main_bhave and not main_active and not has_non_neuter_v1)
+                        or (not main_bhave and not has_non_neuter_v1 and has_akarmaka_main and not has_12p_active)
+                        or (not main_bhave and has_akarmaka_main and not has_sakarmaka_kriya and not is_neut_adv and not has_12p_active)
                     ):
                         sc += 4.0 if cn["node_vibhakti"] == 1 else -2.0
                     elif main_active and has_non_neuter_v1:
@@ -772,11 +801,19 @@ class PaniniGraphV7Runner:
             for m1, m2 in CORREL_PAIRS:
                 idx1 = [i for i, s in enumerate(stems_orig) if s == m1]
                 idx2 = [i for i, s in enumerate(stems_orig) if s == m2]
-                if idx1 and idx2 and idx1[0] == 0 and idx1[0] < idx2[0]:
-                    sp = idx2[0]
-                    has_t_left = any(v < sp for v in tinantas_orig)
-                    has_t_right = any(v >= sp for v in tinantas_orig)
-                    if has_t_left and has_t_right and sp >= 2 and (T - sp) >= 2:
+                if idx1 and idx2 and idx1[0] < idx2[0]:
+                    # Canonical split right before m2 (idx2[0]) or, if m2 follows a fronted subject, after first finite verb
+                    cand_sps = [idx2[0]]
+                    v_lefts = [v for v in tinantas_orig if v < idx2[0]]
+                    if v_lefts and (v_lefts[-1] + 1) < idx2[0]:
+                        cand_sps.append(v_lefts[-1] + 1)
+                    valid_sps = [
+                        sp for sp in cand_sps
+                        if sp >= 2 and (T - sp) >= 2
+                        and any(v < sp for v in tinantas_orig)
+                        and any(v >= sp for v in tinantas_orig)
+                    ]
+                    if valid_sps:
                         g_out, _ = self._parse_single_clause(rec, mode=mode, emit_dag_in_edges=emit_dag_in_edges)
                         tin_set = set(tinantas_orig)
                         kartas_found = {
@@ -785,9 +822,15 @@ class PaniniGraphV7Runner:
                         }
                         if len(kartas_found) == len(tin_set):
                             return g_out
-                        o1, _ = self._parse_single_clause(self._slice_vakya_record(rec, 0, sp), mode=mode, emit_dag_in_edges=emit_dag_in_edges)
-                        o2, _ = self._parse_single_clause(self._slice_vakya_record(rec, sp, T), mode=mode, emit_dag_in_edges=emit_dag_in_edges)
-                        return self._merge_clause_outputs(rec, [(0, o1), (sp, o2)], emit_dag_in_edges=emit_dag_in_edges)
+                        best_cor = None
+                        for sp in valid_sps:
+                            o1, sc1 = self._parse_single_clause(self._slice_vakya_record(rec, 0, sp), mode=mode, emit_dag_in_edges=emit_dag_in_edges)
+                            o2, sc2 = self._parse_single_clause(self._slice_vakya_record(rec, sp, T), mode=mode, emit_dag_in_edges=emit_dag_in_edges)
+                            if best_cor is None or (sc1 + sc2) > best_cor[0]:
+                                best_cor = (sc1 + sc2, sp, o1, o2)
+                        if best_cor is not None:
+                            _, sp, o1, o2 = best_cor
+                            return self._merge_clause_outputs(rec, [(0, o1), (sp, o2)], emit_dag_in_edges=emit_dag_in_edges)
 
         # Case B: Parallel verbless clauses with repeated interrogative marker (e.g. `alasasya kutaH vidyA avidyasya kutaH Danam`)
         INTERROG_MARKERS = {"kutaH", "kutra", "kadA", "kim", "kaH", "kA"}
@@ -816,8 +859,8 @@ class PaniniGraphV7Runner:
                         _, sp, o1, o2 = best_split
                         return self._merge_clause_outputs(rec, [(0, o1), (sp, o2)], emit_dag_in_edges=emit_dag_in_edges)
 
-        # Case C: >= 2 independent uncoordinated finite TINANTA verbs (e.g. `vidyA dadAti vinayaM vinayAt yAti pAtratAm`)
-        # Strictly inactive if ca/vA, iti, correlatives (yadA/tadA/yadi/tarhi...), or any non-finite subordinate kriya is present, or T < 5!
+        # Case C: >= 2 independent uncoordinated finite TINANTA verbs (e.g. `vidyA dadAti vinayaM vinayAt yAti pAtratAm`, `rAmaH paWati sItA liKati`)
+        # Strictly inactive if ca/vA, iti, correlatives (yadA/tadA/yadi/tarhi...), or any non-finite subordinate kriya is present, or T < 4!
         CORREL_ALL = {m for pair in CORREL_PAIRS for m in pair}
         has_correl_orig = any(s in CORREL_ALL for s in stems_orig)
         if (
@@ -826,7 +869,7 @@ class PaniniGraphV7Runner:
             and not has_iti_orig
             and not has_correl_orig
             and not has_nonfin_sub_orig
-            and T >= 5
+            and T >= 4
         ):
             v0, v1 = tinantas_orig[0], tinantas_orig[1]
             if v1 - v0 >= 2:

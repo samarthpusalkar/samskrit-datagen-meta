@@ -447,6 +447,7 @@ edges:
             "muKa": [3], "vidyA": [11], "vinaya": [12], "pAtratA": [12],
             "sADu": [9, 0], "duzkft": [0, 9], "vAgvid": [0, 9], "jana": [0],
             "supta": [9], "siMha": [1], "guru": [0, 9], "kavi": [0], "rAjan": [0],
+            "pitf": [0], "mAtf": [0], "KaYja": [9],
         }
         ve = VidyutBridgeEngine(dhatu_meta={}, ont_map=mini_ont)
         ve._server_engine = None
@@ -481,11 +482,20 @@ edges:
         self.assertIn("O10_QUALITY_GUNA", c_duzkrtam["ontology_classes"])
         self.assertTrue(c_duzkrtam["vritti_flags"]["is_kridanta"])
 
-        # V5/V6 syncretic stems emit BOTH V5 and V6 candidates
+        # V5/V6 syncretic stems emit BOTH V5 and V6 candidates (including -f stems pituH/mAtuH!)
         guroh_vibs = {c["subanta"]["pada_vibhakti"] for c in ve.get_candidates("guroH") if c.get("subanta")}
         self.assertTrue({5, 6}.issubset(guroh_vibs), guroh_vibs)
         kaveh_vibs = {c["subanta"]["pada_vibhakti"] for c in ve.get_candidates("kaveH") if c.get("subanta")}
         self.assertTrue({5, 6}.issubset(kaveh_vibs), kaveh_vibs)
+        c_pituh = ve.get_candidates("pituH")
+        pitf_vibs = {c["subanta"]["pada_vibhakti"] for c in c_pituh if c.get("subanta") and c["subanta"].get("pratipadika_id") == "PRAT:pitf:1"}
+        self.assertTrue({5, 6}.issubset(pitf_vibs), c_pituh[:4])
+        c_matuh = ve.get_candidates("mAtuH")
+        matf_vibs = {c["subanta"]["pada_vibhakti"] for c in c_matuh if c.get("subanta") and c["subanta"].get("pratipadika_id") == "PRAT:mAtf:1"}
+        self.assertTrue({5, 6}.issubset(matf_vibs), c_matuh[:4])
+        c_khanjah = ve.get_candidates("KaYjaH")[0]["subanta"]
+        self.assertEqual(c_khanjah["pratipadika_id"], "PRAT:KaYja:1")
+        self.assertIn("O10_QUALITY_GUNA", c_khanjah["ontology_classes"])
 
         # Canonical v7 fine-grained avyaya/adhikarana DSL mapping (zero ext:* diffs on ISSUE-0002!)
         rec_i2 = {

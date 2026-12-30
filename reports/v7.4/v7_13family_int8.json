@@ -198,9 +198,9 @@
       "fam": "C. Same-Verb 2-Kriya",
       "edges": [
         [
-          "gate",
+          "jagAma",
           "rAme",
-          "KARTA"
+          "ADHIKARANA_AUPASHLESHIKA"
         ],
         [
           "jagAma",
@@ -229,6 +229,7 @@
         ]
       ],
       "missed": [
+        "gate->rAme:KARTA",
         "gate->citrakUwaM:KARMA"
       ]
     }

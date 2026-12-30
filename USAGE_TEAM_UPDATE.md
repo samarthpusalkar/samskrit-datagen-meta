@@ -13,9 +13,9 @@
 from pipeline.v7_factorizer_solver import PaniniGraphV7Runner
 from tools.vakya_ai_bridge import VakyaAIBridge
 
-# Server/CPU compact INT8 (34.37 MB @ 0.639 ms 1-Kriya / 1.554 ms 3-Kriya, <=0.167% 35/35 7-split drift, 0 DequantizeLinear, exact 37 ops):
+# Server/CPU compact INT8 (34.88 MB @ 0.637 ms 1-Kriya / 1.533 ms 3-Kriya, <=0.200% 35/35 7-split drift, 0 DequantizeLinear, exact 37 ops):
 runner = PaniniGraphV7Runner.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_int8", revision="v7.4")
-# Browser WASM / WebGPU-Safe (44.86 MB @ 0.558 ms 1-Kriya / 1.340 ms 3-Kriya, <=0.293% 35/35 7-split drift, exact 37 ops, 0 DequantizeLinear):
+# Browser WASM / WebGPU-Safe (44.96 MB @ 0.635 ms 1-Kriya / 1.541 ms 3-Kriya, <=0.160% 35/35 7-split drift, exact 37 ops, 0 DequantizeLinear):
 # runner = PaniniGraphV7Runner.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_web_int8", revision="v7.4")
 
 # Opt-in --emit-arthapatti (default False preserves 100% ISSUE-0001 7/7 surface parity):
@@ -30,18 +30,18 @@ res = bridge.parse_text(
 ### What `v7.4` Fixed Over `v7.3` (`ISSUE-0002`, `ISSUE-0003` & `ISSUE-0004` — Identical Across FP32, INT8 & Web-INT8 ONNX)
 1. **ALL 4 Gold `.ssl` Fixtures (`tools/ssl_diff.py`) — 100.00% Exact Match PASS (`vidyut_exact: true`, exit `0`) on BOTH `onnx_int8` & `onnx_web_int8`:**
    - **`ISSUE-0001` (Valmiki 1.1.1):** **`8/8` nodes, `7/7` LAS F1 = `1.0000`** (`20/20` perms identical, zero regression).
-   - **`ISSUE-0002` (`na hi suptasya siMhasya praviSanti muKe mfgAH`):** **`7/7` nodes, `6/6` LAS F1 = `1.0000`** (`siMhasya->suptasya +7.4735 / 0.9921`; plus Gita 4.8 antonymous Shashthi canon+scrambled & `V5/V6` syncretism `guroH` minimal pair PASS).
-   - **`ISSUE-0003` (`vidyA dadAti vinayaM vinayAt yAti pAtratAm`):** **`6/6` nodes, `4/4` LAS F1 = `1.0000`** (plus `alasasya kutaH vidyA avidyasya kutaH Danam`, `yadi meGaH varzati tarhi sasyaM varDate`, Bhave `SiSunA suKaM supyate`, copula `devadattaH akzRA kARaH asti` / `kavizu kAlidAsaH SrezWaH asti`, `rAmaH vA kfzRaH vA gacCati`, and hard duplicate-slot guard PASS).
-   - **`ISSUE-0004` (`... vAgvidAM janAnAM varam ...`):** **`9/9` nodes, `8/8` LAS F1 = `1.0000`** (`varam->janAnAm +5.9365 / 0.9742`, `janAnAm->vAgvidAm +4.5613 / 0.9416`, `20/20` perms identical, plus opt-in `--emit-arthapatti` `virtual: arthapatti` with `vidyut_exact: true`).
+   - **`ISSUE-0002` (`na hi suptasya siMhasya praviSanti muKe mfgAH`):** **`7/7` nodes, `6/6` LAS F1 = `1.0000`** (`siMhasya->suptasya +7.3355 / 0.9909`; plus Gita 4.8 & non-Gita antonymous Shashthi canon+scrambled, live `kaveH maDuraM kAvyaM rAjA saBAyAM SfRoti` `kAvyam->kaveH +2.7509/+2.8165`, & `guroH`/`pituH`/`mAtuH` `V5/V6` syncretism PASS).
+   - **`ISSUE-0003` (`vidyA dadAti vinayaM vinayAt yAti pAtratAm`):** **`6/6` nodes, `4/4` LAS F1 = `1.0000`** (plus `alasasya kutaH vidyA avidyasya kutaH Danam`, `yadi meGaH varzati tarhi sasyaM varDate` canon+scrambled, `rAmaH paWati sItA liKati`, Bhave `SiSunA suKaM supyate`, copula `devadattaH akzRA kARaH asti` / `BikzukaH pAdena KaYjaH asti` / `kavizu kAlidAsaH SrezWaH asti`, `rAmaH vA kfzRaH vA gacCati`, and hard duplicate-slot guard PASS).
+   - **`ISSUE-0004` (`... vAgvidAM janAnAM varam ...`):** **`9/9` nodes, `8/8` LAS F1 = `1.0000`** (`varam->janAnAm +6.4162 / 0.9801`, `janAnAm->vAgvidAm +5.6917 / 0.9712`, `20/20` perms identical, plus opt-in `--emit-arthapatti` `virtual: arthapatti` with `vidyut_exact: true`).
 2. **Audited Ontology & Dhatu Meta (`362 / 362 = 100.0% PASS`, `28,282` stems):** Tagged Upapada-Kvip `-vid/-jYa/-kft` & `vidvas` with `[O1_HUMAN_DEVA, O10_QUALITY_GUNA]`, `is_kridanta=True`, `is_samasta_pada=True`; patched `DHATU:01.0803` (`vfz`) to `AKARMAKA`.
-3. **Zero Regression + `+1.66%` `disjoint_vocab_eval` `PipeLAS` Lift (`87.58% -> 89.24%`):**
+3. **Zero Regression + `+2.68%` `disjoint_vocab_eval` `PipeLAS` Lift (`87.58% -> 90.26%`):**
    - **13-Family Unmasked Audit (Fixed Ont, 130 tests):** **`97.7% RAW` / `100.0% FULL` (130/130)** (`PermViol = 0`).
    - **204-Perm Live Regression:** **`204 / 204 (100.0%) FULL`** (`94.1%` RAW, `0` AI-Degraded).
    - **Unseen Ashtadhyayi + 5-Kriya Scaling:** **`52 / 52 (100.0%) FULL`** (`94.2%` RAW).
-   - **Blind OOV + `v7.2`/`v7.3`/`v7.4` Adversarial Suite:** **`41 / 41 (100.0%)`** on both INT8 & Web-INT8 (`0/300` OOD DAG cycles, `P(krItvA, pustakaM, KARMA) = 0.9509`).
-   - **Sizes, Latency & Full 35/35 Quantization Parity (`<= 0.30%` EVERYWHERE):** INT8 **`34.37 MB`** @ **`0.639 / 1.554 ms`** (`0.218%` Val / **`<= 0.167%` 35/35 7-split**, exact 37 ops, 0 `DequantizeLinear`); Web-INT8 **`44.86 MB`** @ **`0.558 / 1.340 ms`** (`0.120%` Val / **`<= 0.293%` 35/35 7-split**, exact 37 ops, 0 `DequantizeLinear`); **`0.00e+00`** bitwise perm diff; **`0.0000%`** `disjoint_vocab_eval` Canon vs Scram drop.
+   - **Blind OOV + `v7.2`/`v7.3`/`v7.4` Adversarial Suite:** **`42 / 42 (100.0%)`** on both INT8 & Web-INT8 (`0/300` OOD DAG cycles, `P(krItvA, pustakaM, KARMA) = 0.9735`).
+   - **Sizes, Latency & Full 35/35 Quantization Parity (`<= 0.30%` EVERYWHERE):** INT8 **`34.88 MB`** @ **`0.637 / 1.533 ms`** (`0.145%` Val / **`<= 0.200%` 35/35 7-split**, `7/7` H3 `0.0%`, exact 37 ops, 0 `DequantizeLinear`); Web-INT8 **`44.96 MB`** @ **`0.635 / 1.541 ms`** (`0.040%` Val / **`<= 0.160%` 35/35 7-split**, `7/7` H3 `0.0%`, exact 37 ops, 0 `DequantizeLinear`); **`0.00e+00`** bitwise perm diff; **`0.0000%`** `disjoint_vocab_eval` Canon vs Scram drop.
 4. **Concise JS Mirror Checklist for `/vakya/` Web Team (`SamskritLearning`):**
-   - Pin `vakya/paninigraph_v7_client.js` to tag **`v7.4`** (`paninigraph_v7_yogyata_web_int8.onnx` `44.86 MB` + `amarakosha_ontology.json` `28,282` stems + `v7_dhatu_meta.json`; zero ONNX I/O changes!).
+   - Pin `vakya/paninigraph_v7_client.js` to tag **`v7.4`** (`paninigraph_v7_yogyata_web_int8.onnx` `44.96 MB` + `amarakosha_ontology.json` `28,282` stems + `v7_dhatu_meta.json`; zero ONNX I/O changes!).
    - Mirror L1 Upapada-Kvip grounding & `vfz -> AKARMAKA`, plus L2 shadow `V5/V6` joint scoring, agreeing `V6+V6` Visheshana, unique `2.3.41` Nirdharana + animate-category consistency, principled multi-clause scoping (`_try_multiclause_scoped_parse`), Bhave zero-`KARMA`, copula `VIDHEYA_VISHESHANA` `+6.5`, symmetric `ca`/`vA` parallel Karaka, and fallback duplicate-slot guard.
 
 ---

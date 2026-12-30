@@ -243,14 +243,14 @@ def quantize_v7_pair(fp32_onnx: Path, int8_onnx: Path, web_int8_onnx: Path):
     # exact 37-op WASM/WebGPU-safe op set and ZERO DequantizeLinear!
     fp32_micro = (
         "ont_proj", "vritti_proj",
-        "h1_role_head", "h1_yog_mlp.2",
+        "h1_pair_to_role", "h1_role_head", "h1_yog_mlp.2",
         "h2_attach_head", "h2_mod_rel_head",
         "h3_score_head.3",
     )
-    fp16_heads = ("tail_gate", "h1_pair_to_role", "h1_yog_mlp.0", "h3_score_head.1")
+    fp16_heads = ("tail_gate", "h1_yog_mlp.0", "h3_score_head.1")
 
     fp16_keys_i8 = fp16_heads + (
-        "kriya_out", "node_fuse",
+        "kriya_in_proj", "kriya_out", "node_fuse",
         "h3_kriya_tok_proj", "h3_slot_proj", "h3_clause_pool_proj",
         "h3_cross_layers.1/ffn/w_down",
     )
@@ -269,6 +269,11 @@ def quantize_v7_pair(fp32_onnx: Path, int8_onnx: Path, web_int8_onnx: Path):
         "h3_clause_layers.1",
         "h3_cross_layers.0", "h3_cross_layers.1",
     )
+    w8a32_keys_web = (
+        "arg_blocks",
+        "h1_in_proj", "h1_blocks",
+        "h3_clause_layers.0",
+    )
 
     f32_i8, f16_i8, w8_i8, ex_i8 = _export_hybrid_fp16_int8(
         prep_onnx, int8_onnx, fp16_keys_i8, fp32_micro,
@@ -276,7 +281,7 @@ def quantize_v7_pair(fp32_onnx: Path, int8_onnx: Path, web_int8_onnx: Path):
     )
     f32_w, f16_w, w8_w, ex_w = _export_hybrid_fp16_int8(
         prep_onnx, web_int8_onnx, fp16_keys_web, fp32_micro,
-        quantize_gather=False, fp16_gather_keys=("e_prat", "e_dhatu"),
+        quantize_gather=False, fp16_gather_keys=("e_prat", "e_dhatu"), w8a32_keys=w8a32_keys_web,
     )
     print(
         f"  [V7.3 QUANT] INT8 FP32={f32_i8} FP16={f16_i8} W8A32={w8_i8} ({ex_i8} excl, Gather=FP16->FP32) | "
@@ -287,7 +292,7 @@ def quantize_v7_pair(fp32_onnx: Path, int8_onnx: Path, web_int8_onnx: Path):
     # Hard verification guard: ensure ZERO precision-critical scoring ops were silently quantized!
     for out_p, s_keys in (
         (int8_onnx, fp32_micro + fp16_keys_i8 + w8a32_keys_i8),
-        (web_int8_onnx, fp32_micro + fp16_keys_web),
+        (web_int8_onnx, fp32_micro + fp16_keys_web + w8a32_keys_web),
     ):
         qm = onnx.load(str(out_p), load_external_data=False)
         leaked = [

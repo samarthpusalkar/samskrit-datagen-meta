@@ -158,6 +158,8 @@ def main():
         {"surf": "saBAyAm", "stem": "saBA", "vib": 7, "linga": "F"},
         _make_tinanta_tok("SfRoti", did("Sru"), "SAKARMAKA", "KARTA"),
     ])
+    # Exact live-Vidyut parity: kAvya is neuter pratipadika (N)
+    rec_kaveh["tokens"][2]["candidates"][0]["subanta"]["pratipadika_linga"] = "N"
     rec_gita = build_clean_v7_record(eng, "GITA48", [
         {"surf": "paritrARAya", "stem": "paritrARa", "vib": 4, "linga": "N"},
         {"surf": "sADUnAm", "stem": "sADu", "vib": 6, "linga": "M", "vac": 3},
@@ -167,6 +169,15 @@ def main():
         {"surf": "DarmasaMsTApanArTAya", "stem": "DarmasaMsTApanArTa", "vib": 4, "linga": "M"},
         _make_tinanta_tok("samBavAmi", "DHATU:01.0001", "AKARMAKA", "KARTA", upas=["sam"], pur=3),
         {"surf": "yuge", "stem": "yuga", "vib": 7, "linga": "N"},
+    ], use_fixed_amarakosha=True)
+    rec_antonym = build_clean_v7_record(eng, "ANTONYM_NONGITA", [
+        {"surf": "rakzaRAya", "stem": "rakzaRa", "vib": 4, "linga": "N"},
+        {"surf": "prajAnAm", "stem": "prajA", "vib": 6, "linga": "F", "vac": 3},
+        {"surf": "daRqAya", "stem": "daRqa", "vib": 4, "linga": "M"},
+        {"surf": "ca", "stem": "ca", "vib": 0, "linga": "AVY"},
+        {"surf": "durjanAnAm", "stem": "durjana", "vib": 6, "linga": "M", "vac": 3},
+        {"surf": "rAjA", "stem": "rAjan", "vib": 1, "linga": "M"},
+        _make_tinanta_tok("yatate", did("yat"), "AKARMAKA", "KARTA"),
     ], use_fixed_amarakosha=True)
 
     # --- ISSUE-0003 & Tier-2 probes ---
@@ -269,6 +280,8 @@ def main():
                 pairs = cfg["h2"]
             elif k.startswith("h3_"):
                 pairs = cfg["h3"]
+            elif "lex" in cfg and k.startswith(("e_prat", "char_cnn", "ont_proj")):
+                pairs = cfg["lex"]
             else:
                 pairs = cfg["enc"]
             acc = None
@@ -279,70 +292,11 @@ def main():
         return out
 
     cands = [
-        ("e75_h1_92_h2_00_h3_100", {
-            "enc": [(0.75, sd_73), (0.125, sd_s1_ema), (0.125, sd_s2_ema)],
-            "h1":  [(0.92, sd_73), (0.04, sd_s1_ema), (0.04, sd_s2_ema)],
-            "h2":  [(0.50, sd_s1_ema), (0.50, sd_s2_ema)],
-            "h3":  [(1.00, sd_73)],
-        }),
-        ("e80_h1_90_h2_00_h3_100", {
-            "enc": [(0.80, sd_73), (0.10, sd_s1_ema), (0.10, sd_s2_ema)],
-            "h1":  [(0.90, sd_73), (0.05, sd_s1_ema), (0.05, sd_s2_ema)],
-            "h2":  [(0.50, sd_s1_ema), (0.50, sd_s2_ema)],
-            "h3":  [(1.00, sd_73)],
-        }),
-        ("e80_h1_94_h2_00_h3_100", {
-            "enc": [(0.80, sd_73), (0.10, sd_s1_ema), (0.10, sd_s2_ema)],
-            "h1":  [(0.94, sd_73), (0.03, sd_s1_ema), (0.03, sd_s2_ema)],
-            "h2":  [(0.50, sd_s1_ema), (0.50, sd_s2_ema)],
-            "h3":  [(1.00, sd_73)],
-        }),
-        ("e82_h1_92_h2_00_h3_100", {
-            "enc": [(0.82, sd_73), (0.09, sd_s1_ema), (0.09, sd_s2_ema)],
-            "h1":  [(0.92, sd_73), (0.04, sd_s1_ema), (0.04, sd_s2_ema)],
-            "h2":  [(0.50, sd_s1_ema), (0.50, sd_s2_ema)],
-            "h3":  [(1.00, sd_73)],
-        }),
-        ("e83_h1_91_h2_04_h3_100", {
+        ("l20_e83_h1_915_h2_00_h3_100", {
+            "lex": [(0.20, sd_73), (0.40, sd_s1_ema), (0.40, sd_s2_ema)],
             "enc": [(0.83, sd_73), (0.085, sd_s1_ema), (0.085, sd_s2_ema)],
-            "h1":  [(0.91, sd_73), (0.045, sd_s1_ema), (0.045, sd_s2_ema)],
-            "h2":  [(0.04, sd_73), (0.48, sd_s1_ema), (0.48, sd_s2_ema)],
-            "h3":  [(1.00, sd_73)],
-        }),
-        ("e84_h1_92_h2_00_h3_100", {
-            "enc": [(0.84, sd_73), (0.08, sd_s1_ema), (0.08, sd_s2_ema)],
-            "h1":  [(0.92, sd_73), (0.04, sd_s1_ema), (0.04, sd_s2_ema)],
+            "h1":  [(0.915, sd_73), (0.0425, sd_s1_ema), (0.0425, sd_s2_ema)],
             "h2":  [(0.50, sd_s1_ema), (0.50, sd_s2_ema)],
-            "h3":  [(1.00, sd_73)],
-        }),
-        ("e85_h1_90_h2_00_h3_100", {
-            "enc": [(0.85, sd_73), (0.075, sd_s1_ema), (0.075, sd_s2_ema)],
-            "h1":  [(0.90, sd_73), (0.05, sd_s1_ema), (0.05, sd_s2_ema)],
-            "h2":  [(0.50, sd_s1_ema), (0.50, sd_s2_ema)],
-            "h3":  [(1.00, sd_73)],
-        }),
-        ("e85_h1_92_h2_00_h3_100", {
-            "enc": [(0.85, sd_73), (0.075, sd_s1_ema), (0.075, sd_s2_ema)],
-            "h1":  [(0.92, sd_73), (0.04, sd_s1_ema), (0.04, sd_s2_ema)],
-            "h2":  [(0.50, sd_s1_ema), (0.50, sd_s2_ema)],
-            "h3":  [(1.00, sd_73)],
-        }),
-        ("e85_h1_95_h2_00_h3_100", {
-            "enc": [(0.85, sd_73), (0.075, sd_s1_ema), (0.075, sd_s2_ema)],
-            "h1":  [(0.95, sd_73), (0.025, sd_s1_ema), (0.025, sd_s2_ema)],
-            "h2":  [(0.50, sd_s1_ema), (0.50, sd_s2_ema)],
-            "h3":  [(1.00, sd_73)],
-        }),
-        ("e86_h1_92_h2_00_h3_100", {
-            "enc": [(0.86, sd_73), (0.07, sd_s1_ema), (0.07, sd_s2_ema)],
-            "h1":  [(0.92, sd_73), (0.04, sd_s1_ema), (0.04, sd_s2_ema)],
-            "h2":  [(0.50, sd_s1_ema), (0.50, sd_s2_ema)],
-            "h3":  [(1.00, sd_73)],
-        }),
-        ("e85_h1_92_h2_s1_60_40", {
-            "enc": [(0.85, sd_73), (0.09, sd_s1_ema), (0.06, sd_s2_ema)],
-            "h1":  [(0.92, sd_73), (0.04, sd_s1_ema), (0.04, sd_s2_ema)],
-            "h2":  [(0.60, sd_s1_ema), (0.40, sd_s2_ema)],
             "h3":  [(1.00, sd_73)],
         }),
     ]
@@ -383,18 +337,20 @@ def main():
             and nv_e is not None and nv_e[1] > 0.0
         )
 
-        # 2. ISSUE-0002
+        # 2. ISSUE-0002 (including live-parity pratipadika_linga='N' kAvyam AND non-Gita antonymous Shashthi!)
         p_lion = runner.parse_record(rec_lion, mode="full")
         p_gl = runner.parse_record(rec_guroh_labh, mode="full")
         p_gv = runner.parse_record(rec_guroh_vac, mode="full")
         p_kv = runner.parse_record(rec_kaveh, mode="full")
         p_gt = runner.parse_record(rec_gita, mode="full")
+        p_an = runner.parse_record(rec_antonym, mode="full")
         i2_flags = {
             "lion": _has(p_lion, "siMhasya", "suptasya", "VISHESHANA_ATTRIBUTIVE") and any(e["src_surface_slp1"] == "muKe" and e["dst_surface_slp1"] == "siMhasya" and e["label"].startswith("SHESHA_SHASHTHI") for e in p_lion["edges"]),
             "gl": _has(p_gl, "laBate", "guroH", "APADANA"),
             "gv": any(e["src_surface_slp1"] == "vacanam" and e["dst_surface_slp1"] == "guroH" and e["label"].startswith("SHESHA_SHASHTHI") for e in p_gv["edges"]),
             "kv": any(e["src_surface_slp1"] == "kAvyam" and e["dst_surface_slp1"] == "kaveH" and e["label"].startswith("SHESHA_SHASHTHI") for e in p_kv["edges"]),
             "gita": any(e["src_surface_slp1"] == "paritrARAya" and e["dst_surface_slp1"] == "sADUnAm" for e in p_gt["edges"]) and any(e["src_surface_slp1"] == "vinASAya" and e["dst_surface_slp1"] == "duzkftAm" for e in p_gt["edges"]),
+            "antonym": any(e["src_surface_slp1"] == "rakzaRAya" and e["dst_surface_slp1"] == "prajAnAm" for e in p_an["edges"]) and any(e["src_surface_slp1"] == "daRqAya" and e["dst_surface_slp1"] == "durjanAnAm" for e in p_an["edges"]),
         }
         i2_ok = all(i2_flags.values())
 

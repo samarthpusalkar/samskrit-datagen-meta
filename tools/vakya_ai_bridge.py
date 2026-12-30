@@ -242,10 +242,12 @@ PORTABLE_NATIVE_LINGA: Dict[str, str] = {
     "guru": "m", "kavi": "m", "muni": "m", "jana": "m", "vAgvid": "m", "SiSu": "m",
     "putra": "m", "gAyaka": "m", "Bikzuka": "m", "devadatta": "m", "kAlidAsa": "m",
     "alasa": "m", "avidya": "m", "supta": "m", "pAWa": "m", "yajYa": "m", "daRqa": "m",
+    "pitf": "m", "BrAtf": "m", "jAmAtf": "m", "kartf": "m", "dAtf": "m", "netf": "m",
     # Feminine (F)
     "vidyA": "f", "pAtratA": "f", "saBA": "f", "nadI": "f", "devI": "f", "sItA": "f",
     "kanyA": "f", "mAlA": "f", "kaTA": "f", "pUjA": "f", "sevA": "f", "dayA": "f",
     "kfpA": "f", "kzuDA": "f", "prajA": "f", "latA": "f", "gaNgA": "f", "ayoDyA": "f",
+    "mAtf": "f", "duhitf": "f", "svasf": "f",
 }
 
 _BRIDGE_UPAPADA_KVIP_STEMS = {
@@ -300,7 +302,8 @@ TRILINGA_BRIDGE_STEMS = {
     "vara", "SrezWa", "uttama", "varizWa", "pramuKa", "aDama", "agrya", "muKya",
     "nirata", "svADyAyanirata", "tapaHsvADyAyanirata", "tapasvin", "sundara",
     "mahat", "vIra", "SUra", "sADu", "SAnta", "pavitra", "nIla", "Sukla", "rakta",
-    "supta", "alasa", "avidya", "vAgvid", "vedavid", "Darmavid", "tattvavid", "sarvavid", "duzkft", "vidvas",
+    "supta", "alasa", "avidya", "KaYja", "kARa", "baDira", "anDa",
+    "vAgvid", "vedavid", "Darmavid", "tattvavid", "sarvavid", "duzkft", "vidvas",
 }
 
 
@@ -815,6 +818,61 @@ class VidyutBridgeEngine:
                             "pada_vibhakti": 4,
                             "pada_vacana": 1,
                             "ontology_classes": self._ont_names_for_stem(cand_stem),
+                        },
+                    })
+                    has_basic_in_ont = True
+        elif key.endswith("uH") and len(key) >= 4:
+            # Panini 6.1.111 (ft ut): f-stem V5/1 & V6/1 syncretic forms (pituH -> pitf, mAtuH -> mAtf, BrAtuH -> BrAtf)
+            cand_stem = key[:-2] + "f"
+            if cand_stem in self.ont_map:
+                has_exact_v56 = any(
+                    c.get("pada_kind") == "SUBANTA"
+                    and str((c.get("subanta") or {}).get("pratipadika_id") or "").startswith(f"PRAT:{cand_stem}:")
+                    and int((c.get("subanta") or {}).get("pada_vibhakti") or 0) in (5, 6)
+                    for c in normed
+                )
+                if not has_exact_v56:
+                    nat_lg_l = PORTABLE_NATIVE_LINGA.get(cand_stem, "m").lower()
+                    if key in self.derive_subanta(cand_stem, nat_lg_l, 6, 1):
+                        ont_s = self._ont_names_for_stem(cand_stem)
+                        for vb_s in (6, 5):
+                            normed.append({
+                                "candidate_id": "c_synth",
+                                "pada_kind": "SUBANTA",
+                                "subanta": {
+                                    "pratipadika_id": f"PRAT:{cand_stem}:1",
+                                    "vritti_flags": {"is_avyaya": False, "is_kridanta": False, "is_taddhitanta": False, "is_samasta_pada": False},
+                                    "pratipadika_linga": nat_lg_l.upper(),
+                                    "pada_linga": nat_lg_l.upper(),
+                                    "pada_vibhakti": vb_s,
+                                    "pada_vacana": 1,
+                                    "ontology_classes": ont_s,
+                                },
+                            })
+                        has_basic_in_ont = True
+        elif key.endswith("aH") and len(key) >= 4:
+            # Basic Amarakosha -a stem (e.g. KaYjaH -> KaYja O10) when Kosha only exposes OTHER_KRIT/LYUT homographs
+            cand_stem = key[:-1]
+            if cand_stem in self.ont_map:
+                has_exact_basic = any(
+                    c.get("pada_kind") == "SUBANTA"
+                    and not ((c.get("subanta") or {}).get("kridanta_spec") or {}).get("kridanta_class")
+                    and str((c.get("subanta") or {}).get("pratipadika_id") or "").startswith(f"PRAT:{cand_stem}:")
+                    for c in normed
+                )
+                if not has_exact_basic and key in self.derive_subanta(cand_stem, "m", 1, 1):
+                    ont_s = self._ont_names_for_stem(cand_stem)
+                    normed.append({
+                        "candidate_id": "c_synth",
+                        "pada_kind": "SUBANTA",
+                        "subanta": {
+                            "pratipadika_id": f"PRAT:{cand_stem}:1",
+                            "vritti_flags": {"is_avyaya": False, "is_kridanta": False, "is_taddhitanta": False, "is_samasta_pada": False},
+                            "pratipadika_linga": "TRI" if ("O10_QUALITY_GUNA" in ont_s and "O1_HUMAN_DEVA" not in ont_s) else "M",
+                            "pada_linga": "M",
+                            "pada_vibhakti": 1,
+                            "pada_vacana": 1,
+                            "ontology_classes": ont_s,
                         },
                     })
                     has_basic_in_ont = True

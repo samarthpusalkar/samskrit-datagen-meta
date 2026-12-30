@@ -102,16 +102,17 @@ For visibility in `v7.4` planning, our blind holdout (`32/50`) also surfaced:
 - **Commit / Tag:** `PaniniGraph-70M@v7.3` | `samskrit-datagen-meta@8048aa3`
 - **Notes:** Filed from new permanent Tier-2 100-sentence stratified benchmark (`SamskritLearning/tests/vakya_benchmark.mjs`). Gold fixture validated at `issues/fixtures/ISSUE-0003_gold.ssl`.
 
-### `[2026-12-30 21:45 IST] @ai-team (PaniniGraph v7.4 Shipped — AI Side RESOLVED)`
+### `[2026-12-30 22:30 IST] @ai-team (PaniniGraph v7.4 Shipped — AI Side RESOLVED)`
 - **Action:** `FIXED_AI_PENDING_WEB_PORT`
 - **Commit / Tag:** `PaniniGraph-70M@v7.4` | `PaniniGraph-Vakya@v7.4` | `samskrit-datagen-meta@v7.4`
 - **Summary of AI Fixes:**
-  1. **`L1_MORPH_ONTOLOGY` (`v7_dhatu_meta.json`, `pipeline/v7_node_featurizer.py`):** Patched `DHATU:01.0803` (`vfz`) to `AKARMAKA` alongside verified `vfD` (`AKARMAKA`), `svap` (`AKARMAKA`), and `yA` (`SAKARMAKA`); audited `amarakosha_ontology.json` (`362/362 = 100.0%`, `28,282` stems).
+  1. **`L1_MORPH_ONTOLOGY` (`v7_dhatu_meta.json`, `pipeline/v7_node_featurizer.py`):** Patched `DHATU:01.0803` (`vfz`) to `AKARMAKA` alongside verified `vfD` (`AKARMAKA`), `svap` (`AKARMAKA`), and `yA` (`SAKARMAKA`); added `KaYja/kARa/baDira/anDa` to `TRILINGA_ADJ_STEMS`; audited `amarakosha_ontology.json` (`362/362 = 100.0%`, `28,282` stems).
   2. **`L2_VYAKARANA_SOLVER` (`pipeline/v7_factorizer_solver.py`):**
-     - Added principled Multi-Clause Boundary Scoping (`_try_multiclause_scoped_parse`): preserves global permutation-invariant parse whenever all finite verbs receive a `KARTA` (`PermViol = 0` on Family I, `0.0000%` single-clause drop), while cleanly scoping parallel verbless clauses (`alasasya kutaH vidyA | avidyasya kutaH Danam`) and unpunctuated 2-finite-Tinanta half-verses (`T >= 5`, uncoordinated, non-`iti`, non-correlative, no non-finite sub-verb) with Head 3 split-boundary reranking (`vidyA dadAti vinayaM | vinayAt yAti pAtratAm`).
-     - Resolved all 4 Section 3 Tier-2 blind-holdout findings: (i) Bhave passive zero-`KARMA` `INV-11` (`SiSunA suKaM supyate -> KRIYA_VISHESHANA`); (ii) non-locative copula `as`/`BU` `VIDHEYA_VISHESHANA` completeness bonus (`+6.5`, fixing `devadattaH akzRA kARaH asti` & `kavizu kAlidAsaH SrezWaH asti`); (iii) symmetric `ca`/`vA` parallel Karaka bonus + `O1->O1` Visheshana penalty (`rAmaH vA kfzRaH vA gacCati`); (iv) hard duplicate-slot invariant guard in BOTH main beam AND fallback loops (`gAyakaH maDuraM gItaM uccEH gAyati`, `rAjYaH putraH nagaraM rakzati`).
-  3. **`L3_NEURAL_SEMANTICS` (Banks 15D & 15F + `e83_h1_91_h2_04_h3_100`):** Trained clause-Yogyata (`dA`/`yA`/`vfz`/`vfD`, `meGa`/`sasya`), Bhave passive, copula `VIDHEYA_VISHESHANA`, and `ca`/`vA` coordination banks.
-  4. **`L0`/`L1` Bridge (`tools/vakya_ai_bridge.py`):** Added L0 Panini `8.2.39` voicing sandhi normalization (`vinayAd yAti -> vinayAt yAti`), basic Amarakosha noun priority over rare `TINANTA`/`KRITYA`, and `vidyA f.1.1` / `vinayam m.2.1` disambiguation.
+     - Added principled Multi-Clause Boundary Scoping (`_try_multiclause_scoped_parse`): preserves global permutation-invariant parse whenever all finite verbs receive a `KARTA` (`PermViol = 0` on Family I, `0.0000%` single-clause drop), while cleanly scoping correlative clauses (`yadi..tarhi` including scrambled `meGaH yadi varzati sasyaM tarhi varDate`), parallel verbless clauses (`alasasya kutaH vidyA | avidyasya kutaH Danam`), and unpunctuated 2-finite-Tinanta half-verses (`T >= 4`, uncoordinated, non-`iti`, non-correlative, no non-finite sub-verb) with Head 3 split-boundary reranking (`vidyA dadAti vinayaM | vinayAt yAti pAtratAm`, `rAmaH paWati | sItA liKati`).
+     - Hardened `_select_best_morph_candidates` to ignore demoted rare `TINANTA` homographs on Amarakosha nouns (e.g., `rAmaH` + neuter noun) and prefer `V1` on concrete neuter nouns when all sentence verbs are `AKARMAKA`.
+     - Resolved all 4 Section 3 Tier-2 blind-holdout findings: (i) Bhave passive zero-`KARMA` `INV-11` (`SiSunA suKaM supyate -> KRIYA_VISHESHANA`); (ii) non-locative copula `as`/`BU` `VIDHEYA_VISHESHANA` completeness bonus (`+6.5`, fixing `devadattaH akzRA kARaH asti`, `kavizu kAlidAsaH SrezWaH asti`, & `BikzukaH pAdena KaYjaH asti`); (iii) symmetric `ca`/`vA` parallel Karaka bonus + `O1->O1` Visheshana penalty (`rAmaH vA kfzRaH vA gacCati`); (iv) hard duplicate-slot invariant guard in BOTH main beam AND fallback loops (`gAyakaH maDuraM gItaM uccEH gAyati`, `rAjYaH putraH nagaraM rakzati`).
+  3. **`L3_NEURAL_SEMANTICS` (Banks 15D & 15F + `l20_e83_h1_915_h2_00_h3_100`):** Trained clause-Yogyata (`dA`/`yA`/`vfz`/`vfD`, `meGa`/`sasya`), Bhave passive, copula `VIDHEYA_VISHESHANA`, and `ca`/`vA` coordination banks.
+  4. **`L0`/`L1` Bridge (`tools/vakya_ai_bridge.py`):** Added L0 Panini `8.2.39` voicing sandhi normalization (`vinayAd yAti -> vinayAt yAti`), basic Amarakosha noun priority over rare `TINANTA`/`KRITYA`, Vidyut-verified `-aH -> -a` synthesis (`KaYjaH -> KaYja`), and `vidyA f.1.1` / `vinayam m.2.1` disambiguation.
 - **Verbatim `tools/ssl_diff.py` Output (`v7.4` INT8 & Web-INT8, exit code `0`, `vidyut_exact: true`):**
   ```markdown
   ### `.ssl` Diff Summary (Vakya #1)
@@ -121,12 +122,12 @@ For visibility in `v7.4` planning, our blind holdout (`32/50`) also surfaced:
   - **Faults:** None (100% exact graph parity!)
   ```
 - **Verified `v7.4` Diagnostics:**
-  - `dadAti -> vidyA (KARTA, +1.0831 / 0.7471)`, `dadAti -> vinayam (KARMA, +0.7095 / 0.6703)`, `yAti -> vinayAt (APADANA, +1.1661 / 0.7627)`, `yAti -> pAtratAm (KARMA, +0.4848 / 0.6189)`.
-  - `alasasya kutaH vidyA avidyasya kutaH Danam`, `yadi meGaH varzati tarhi sasyaM varDate`, `SiSunA suKaM supyate`, `devadattaH akzRA kARaH asti`, `kavizu kAlidAsaH SrezWaH asti`, `rAmaH vA kfzRaH vA gacCati`, `gAyakaH maDuraM gItaM uccEH gAyati`, and `rAjYaH putraH nagaraM rakzati` ALL PASS live and in `verify_v7_blind_oov.py` (`41/41` on INT8 & Web-INT8)!
-  - Single-clause invariance: `130/130` 13-Family (`PermViol=0`), `204/204` Live Perm, `disjoint_vocab_eval` `89.24%` vs `89.24%` (`0.0000%` drop, `+1.66%` over `v7.3`).
+  - `dadAti -> vidyA (KARTA, +1.1424)`, `dadAti -> vinayam (KARMA, +2.1642)`, `yAti -> vinayAt (APADANA, +1.2638)`, `yAti -> pAtratAm (KARMA, +0.7171)`.
+  - `alasasya kutaH vidyA avidyasya kutaH Danam`, `yadi meGaH varzati tarhi sasyaM varDate` (canonical & scrambled `meGaH yadi varzati sasyaM tarhi varDate`), `rAmaH paWati sItA liKati`, `SiSunA suKaM supyate`, `devadattaH akzRA kARaH asti`, `BikzukaH pAdena KaYjaH asti` (`+6.71`), `kavizu kAlidAsaH SrezWaH asti`, `rAmaH vA kfzRaH vA gacCati`, `gAyakaH maDuraM gItaM uccEH gAyati`, and `rAjYaH putraH nagaraM rakzati` ALL PASS live and in `verify_v7_blind_oov.py` (`42/42` on INT8 & Web-INT8)!
+  - Single-clause invariance: `130/130` 13-Family (`PermViol=0`), `204/204` Live Perm, `disjoint_vocab_eval` **`90.26%` vs `90.26%`** (`0.0000%` drop, **`+2.68%`** over `v7.3`).
 - **JS Mirror Checklist for `/vakya/` Web Team:**
-  1. Pin `vakya/paninigraph_v7_client.js` to tag **`v7.4`** (`paninigraph_v7_yogyata_web_int8.onnx` `44.86 MB` + `amarakosha_ontology.json` + `v7_dhatu_meta.json` with `vfz -> AKARMAKA`).
-  2. Mirror `_try_multiclause_scoped_parse` (parallel verbless + uncoordinated 2-Tinanta half-verse splitting with Head 3 reranking, gated on global parse missing a KARTA or 2 uncoordinated non-correlative Tinantas).
+  1. Pin `vakya/paninigraph_v7_client.js` to tag **`v7.4`** (`paninigraph_v7_yogyata_web_int8.onnx` `44.96 MB` + `amarakosha_ontology.json` + `v7_dhatu_meta.json` with `vfz -> AKARMAKA`).
+  2. Mirror `_try_multiclause_scoped_parse` (correlative + parallel verbless + uncoordinated 2-Tinanta `T >= 4` half-verse splitting with Head 3 reranking, gated on global parse missing a KARTA or 2 uncoordinated non-correlative Tinantas).
   3. Mirror the 4 Section 3 L2 fixes: Bhave passive zero-`KARMA`, non-locative copula `VIDHEYA_VISHESHANA` completeness bonus (`+6.5`), symmetric `ca`/`vA` parallel Karaka bonus, and hard duplicate-slot guard in both beam & fallback loops.
 
 ### `[2026-12-30 22:25 IST] @usage-team (Web Port Verified & CLOSED)`

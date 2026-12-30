@@ -738,12 +738,14 @@ def main():
         {"surf": "saBAyAm", "stem": "saBA", "vib": 7, "linga": "F"},
         _make_tinanta_tok("SfRoti", did("Sru"), "SAKARMAKA", "KARTA"),
     ])
+    # Exact live-Vidyut parity: kAvya pratipadika_linga = N
+    rec_v56_c["tokens"][2]["candidates"][0]["subanta"]["pratipadika_linga"] = "N"
     p_v56_c = runner.parse_record(rec_v56_c, mode="full")
     ok_v56_c = any(e["src_surface_slp1"] == "kAvyam" and e["dst_surface_slp1"] == "kaveH" and e["label"].startswith("SHESHA_SHASHTHI") for e in p_v56_c["edges"]) and _has(p_v56_c, "kAvyam", "maDuram", "VISHESHANA_ATTRIBUTIVE")
     print(f"  [{'PASS' if ok_v56_c else 'FAIL'}] {'V74_I2_KAVEH_KAVYAM_SABHAYAM':30s} edges={[(e['src_surface_slp1'],e['dst_surface_slp1'],e['label']) for e in p_v56_c['edges']]}", flush=True)
     total += 1; passed += int(ok_v56_c)
 
-    # ISSUE-0002.3: Gita 4.8 Antonymous Shashthi (invariant across scrambled orders — zero position heuristics!)
+    # ISSUE-0002.3: Gita 4.8 Antonymous Shashthi + Non-Gita Open-Vocab Antonym Pair (zero position heuristics!)
     spec_gita48 = [
         {"surf": "paritrARAya", "stem": "paritrARa", "vib": 4, "linga": "N"},
         {"surf": "sADUnAm", "stem": "sADu", "vib": 6, "linga": "M", "vac": 3},
@@ -762,6 +764,24 @@ def main():
         ),
     )
     total += 1; passed += int(ok_gita48)
+
+    spec_nongita_ant = [
+        {"surf": "rakzaRAya", "stem": "rakzaRa", "vib": 4, "linga": "N"},
+        {"surf": "prajAnAm", "stem": "prajA", "vib": 6, "linga": "F", "vac": 3},
+        {"surf": "daRqAya", "stem": "daRqa", "vib": 4, "linga": "M"},
+        {"surf": "ca", "stem": "ca", "vib": 0, "linga": "AVY"},
+        {"surf": "durjanAnAm", "stem": "durjana", "vib": 6, "linga": "M", "vac": 3},
+        {"surf": "rAjA", "stem": "rAjan", "vib": 1, "linga": "M"},
+        _make_tinanta_tok("yatate", did("yat"), "AKARMAKA", "KARTA"),
+    ]
+    ok_nongita_ant = _run_v72_case(
+        "V74_I2_NON_GITA_ANTONYMY", spec_nongita_ant,
+        lambda p: (
+            any(e["src_surface_slp1"] == "rakzaRAya" and e["dst_surface_slp1"] == "prajAnAm" for e in p["edges"])
+            and any(e["src_surface_slp1"] == "daRqAya" and e["dst_surface_slp1"] == "durjanAnAm" for e in p["edges"])
+        ),
+    )
+    total += 1; passed += int(ok_nongita_ant)
 
     # ISSUE-0003.1: Unpunctuated Multi-Clause (`vidyA dadAti vinayaM vinayAt yAti pAtratAm`)
     rec_i3_vidya = build_clean_v7_record(eng, "V74_I3_VIDYA_DADATI", [
