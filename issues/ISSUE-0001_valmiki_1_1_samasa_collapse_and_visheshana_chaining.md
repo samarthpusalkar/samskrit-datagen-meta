@@ -111,12 +111,12 @@ nodes:
 
 edges:
   - k1 -[karta @abhihita @verified]-> e1 { sutra: "2.3.46", reason: "Abhihita Karta (Prathama 1/1) of Kartari Lit verb paripapracCa" }
-  - k1 -[karma @verified]-> e3 { sutra: "1.4.51", reason: "Gauna Karma (Dvitiya 2/1) of Dvikarmaka dhatu pracC (person questioned)" }
-  - e1 -[visheshana @verified]-> e2 { reason: "Attributive visheshana agreeing with vAlmIkiH (m.1.1 — Prathama, NOT Dvitiya)" }
-  - e3 -[visheshana @verified]-> e4 { reason: "Attributive visheshana agreeing with nAradam (m.2.1)" }
-  - e3 -[visheshana @verified]-> e5 { reason: "Attributive visheshana agreeing with nAradam (m.2.1)" }
-  - e3 -[visheshana @verified]-> e7 { reason: "Attributive visheshana agreeing with nAradam (m.2.1, even though adjacent to vAlmIkiH)" }
-  - e5 -[sambandha @verified]-> e6 { sutra: "2.3.41", reason: "Nirdharana Shashthi (yataSca nirDAraRam 2.3.41): foremost among knowers of speech", meta: { sub_relation: nirdharana_shashthi } }
+  - k1 -[karma @verified]-> e3 { sub: gauna, sutra: "1.4.51", reason: "Gauna Karma (Dvitiya 2/1) of Dvikarmaka dhatu pracC (person questioned)" }
+  - e1 -[visheshana @verified]-> e2 { sub: bhedaka, reason: "Attributive visheshana agreeing with vAlmIkiH (m.1.1 — Prathama, NOT Dvitiya)" }
+  - e3 -[visheshana @verified]-> e4 { sub: bhedaka, reason: "Attributive visheshana agreeing with nAradam (m.2.1)" }
+  - e3 -[visheshana @verified]-> e5 { sub: bhedaka, reason: "Attributive visheshana agreeing with nAradam (m.2.1)" }
+  - e3 -[visheshana @verified]-> e7 { sub: bhedaka, reason: "Attributive visheshana agreeing with nAradam (m.2.1, even though adjacent to vAlmIkiH)" }
+  - e5 -[sambandha @verified]-> e6 { sub: nirdharana, sutra: "2.3.41", reason: "Nirdharana Shashthi (yataSca nirDAraRam 2.3.41): foremost among knowers of speech" }
 ```
 
 ---
@@ -209,3 +209,8 @@ edges:
 - **Action:** `TRIAGED`
 - **Commit / Tag:** `PaniniGraph-70M@v7.2` (`onnx_int8`)
 - **Notes:** Clarified that the canonical shloka has **no space** in `tapaHsvADyAyanirataM` (`8.3.36`) and removed the accidental-space variant from primary scope so the AI team has zero distraction. Live `RAW` vs `FULL` + ontology audit on the true unspaced shloka isolated 4 genuine L1/L2/L3 root causes: (1) L2 `adj->adj` Visheshana chaining (`tapaHsvADyAyaniratam -> varam` instead of `nAradam -> varam`); (2) `vara` missing from `SUPERLATIVE_ADJ_STEMS` causing `SHESHA_SHASHTHI_OTHER` instead of `2.3.41` `NIRDHARANA_SHASHTHI` on `varam -> vAgvidAm`; (3) `nirata`/`vAgvid` missing from `amarakosha_ontology.json` + missing `-vin`/`-in`/`-mat`/`-vat` possessive-adjective compat flag on `tapasvin`; (4) RAW H1 (`tapaHsvADyAyaniratam 0.754 > nAradam 0.709`) and negative H2 logits (`vAlmIkiH->tapasvI -2.978`, `nAradam->tapaHsvADyAyaniratam -0.796`).
+
+### `[2026-12-30 10:21 IST] @usage-team (DSL Alignment & AI Scope Clarification)`
+- **Action:** `TRIAGED`
+- **Commit / Tag:** `samskrit-datagen-meta@aef0e8f` (`specs/07_vakyagraph_dsl_spec.md`)
+- **Notes:** Updated Gold `.ssl` edges to use the new first-class `sub:` property (`sub: nirdharana`, `sub: gauna`, `sub: bhedaka`), which `tools/vakyagraph_dsl.py` now auto-maps directly from `v7` Head-1/Head-2 labels (`NIRDHARANA_SHASHTHI`, `GAUNA_KARMA`, `VISHESHANA_ATTRIBUTIVE`). **Scope boundary for AI team:** Although `.ssl` now supports Shastric `virtual` modes (`nitya_adhyahara`, `arthapatti`, `anushanga`, `avivakshita`, `sandigdha`) for scholar commentary graphs (e.g., `varam -[sambandha { sub: nirdharana }]-> [janAnAm] (virtual: arthapatti) -[visheshana]-> vAgvidAm`), **PaniniGraph `v7` should NOT hallucinate virtual `arthapatti` nouns** — the neural target for `ISSUE-0001` remains strictly the 8-node surface graph (`varam -[sambandha { sub: nirdharana }]-> vAgvidAm`). Only `nitya_adhyahara` (`DROPPED_KARTA`/`DROPPED_KARMA` `1.4.105` & verbless `[asti]`) is in scope for inference.
