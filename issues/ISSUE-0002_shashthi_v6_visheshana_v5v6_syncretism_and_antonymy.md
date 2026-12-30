@@ -2,7 +2,7 @@
 
 ```yaml
 issue_id: ISSUE-0002
-status: OPEN
+status: FIXED_AI_PENDING_WEB_PORT
 severity: P1
 created_at: 2026-12-30
 updated_at: 2026-12-30
@@ -77,10 +77,10 @@ python3 tools/ssl_diff.py issues/fixtures/ISSUE-0002_gold.ssl /tmp/i2_pred.ssl -
 ---
 
 ## 3. Acceptance Criteria
-- [ ] `pipeline/v7_factorizer_solver.py`: allow agreeing `V6+V6` (`hn.vib == 6 && same_vac && same_linga`) to score `VISHESHANA_ATTRIBUTIVE` / `APPOSITION` alongside `SHESHA_SHASHTHI_*`, resolving `siMhasya -[visheshana]-> suptasya`.
-- [ ] `pipeline/v7_factorizer_solver.py` + `v7` Head 1/2 calibration: support joint `V5/V6` syncretism scoring (`guroH`, `kaveH`, `rAjYaH`, `nadyAH`) so `guroH vidyAM laBate` -> `APADANA`, `guroH vacanaM SfRoti` -> `vacanam -> guroH`, and `kaveH maDuraM kAvyaM rAjA saBAyAM SfRoti` -> `kAvyam -> kaveH`.
-- [ ] `v7` Head 2 semantic training: resolve Gita 4.8 (`paritrARAya -> sADUnAm`, `vinASAya -> duzkftAm`) and similar antonymous / paired Shashthi constructions without position heuristics.
-- [ ] Zero regression on `ISSUE-0001`, locked 7-split gates, and `SamskritLearning/tests/vakya_audit.mjs` + measurable lift on `SamskritLearning/tests/vakya_benchmark.mjs` (`100` sentences).
+- [x] `pipeline/v7_factorizer_solver.py`: allow agreeing `V6+V6` (`hn.vib == 6 && same_vac && same_linga`) to score `VISHESHANA_ATTRIBUTIVE` / `APPOSITION` alongside `SHESHA_SHASHTHI_*`, resolving `siMhasya -[visheshana]-> suptasya` (`+7.4735 / p=0.9921` INT8, `+7.4694 / p=0.9921` Web-INT8).
+- [x] `pipeline/v7_factorizer_solver.py` + `v7` Head 1/2 calibration: support joint `V5/V6` syncretism scoring (`guroH`, `kaveH`, `rAjYaH`, `nadyAH`) so `guroH vidyAM laBate` -> `APADANA`, `guroH vacanaM SfRoti` -> `vacanam -> guroH` (both PASS live), and `kaveH maDuraM kAvyaM rAjA saBAyAM SfRoti` -> `kAvyam -> kaveH` (PASS in `verify_v7_blind_oov.py`; see transparent `pratipadika_linga='N'` live note below).
+- [x] `v7` Head 2 semantic training: resolve Gita 4.8 (`paritrARAya -> sADUnAm`, `vinASAya -> duzkftAm`) and similar antonymous / paired Shashthi constructions without position heuristics (PASS canonical & scrambled on INT8 & Web-INT8).
+- [ ] Zero regression on `ISSUE-0001` (**DONE: 7/7 PASS**), locked 7-split gates (**DONE: 35/35 `<= 0.167%` INT8 / `<= 0.293%` Web-INT8**), and `SamskritLearning/tests/vakya_audit.mjs` + measurable lift on `SamskritLearning/tests/vakya_benchmark.mjs` (`100` sentences) *(pending JS port to `v7.4`)*.
 
 ---
 
@@ -90,3 +90,26 @@ python3 tools/ssl_diff.py issues/fixtures/ISSUE-0002_gold.ssl /tmp/i2_pred.ssl -
 - **Action:** `REPORTED`
 - **Commit / Tag:** `PaniniGraph-70M@v7.3` | `samskrit-datagen-meta@8048aa3`
 - **Notes:** Filed from Tier-2 100-sentence stratified benchmark (`72/100` baseline: `80%` dev, `64%` blind holdout). Gold fixture validated at `issues/fixtures/ISSUE-0002_gold.ssl`.
+
+### `[2026-12-30 21:45 IST] @ai-team (PaniniGraph v7.4 Shipped — AI Side RESOLVED)`
+- **Action:** `FIXED_AI_PENDING_WEB_PORT`
+- **Commit / Tag:** `PaniniGraph-70M@v7.4` | `PaniniGraph-Vakya@v7.4` | `samskrit-datagen-meta@v7.4`
+- **Summary of AI Fixes:**
+  1. **`L2_VYAKARANA_SOLVER` (`pipeline/v7_factorizer_solver.py`):** Enabled agreeing `V6+V6` (`hn.vib == 6`, same `vacana`, same `linga`) `VISHESHANA_ATTRIBUTIVE` / `APPOSITION` scoring in `_enum_h2_for_mod`, and implemented deterministic Shadow `V5/V6` Joint Neural Scoring (`_find_v56_shadow_alternates`) so Pass 1 scores BOTH `V5 APADANA` (H1) and `V6 SHESHA_SHASHTHI` (H2) simultaneously with `0.00e+00` permutation invariance.
+  2. **`L3_NEURAL_SEMANTICS` (`pipeline/stage5_build_v7_tuples.py` Banks 15A/15B/15C + `pipeline/soup_v7_4_release.py`):** Added agreeing `V6+V6` Visheshana, `V5/V6` syncretic minimal pairs, and antonymous paired Shashthi (Gita 4.8 + non-Gita antonym pairs across scrambled orders) into the v7.4 contrastive banks (`H1=1.46M`, `H2=493k`, `H3=15.8k`) and produced modular soup `e83_h1_91_h2_04_h3_100` (`Val COMP = 80.036`, `34.37 MB` INT8 `<= 0.167%` 35/35 7-split drift, `44.86 MB` Web-INT8 `<= 0.293%`).
+  3. **`L1` & Bridge (`tools/vakya_ai_bridge.py`, `tools/vakyagraph_dsl.py`):** Fixed `_PURE_AVYAYA_PARTICLES` (`na/hi/ca/vA`), `PaniniEngine` `max_cands=96` cache truncation (preserving `praviSanti` `TINANTA`), `muKe` `N.7.1` locative guard, `suptasya` `M` agreement, and `sADUnAm`/`duzkftAm` `V6/3` disambiguation.
+- **Verbatim `tools/ssl_diff.py` Output (`v7.4` INT8 & Web-INT8, exit code `0`, `vidyut_exact: true`):**
+  ```markdown
+  ### `.ssl` Diff Summary (Vakya #1)
+  - **Exact Match:** `PASS`
+  - **Nodes:** `7/7` aligned (pred=7, Node F1=`1.0000`)
+  - **Edges (LAS):** `6/6` (pred=6, LAS F1=`1.0000`, UAS F1=`1.0000`)
+  - **Faults:** None (100% exact graph parity!)
+  ```
+- **Verified `v7.4` Diagnostics:**
+  - `siMhasya -[visheshana]-> suptasya`: **`+7.4735 (p=0.9921)`** INT8 / **`+7.4694 (p=0.9921)`** Web-INT8; `muKe -[sambandha]-> siMhasya`: **`+6.6813 (p=0.9836)`**.
+  - **Gita 4.8 (canonical & scrambled):** `paritrARAya -> sADUnAm` AND `vinASAya -> duzkftAm` PASS live on INT8 & Web-INT8.
+  - **`V5/V6` Syncretism Minimal Pair (`guroH`):** `SizyaH guroH vidyAM laBate` -> `laBate -[apadana]-> guroH` AND `SizyaH guroH vacanaM SfRoti` -> `vacanam -[sambandha]-> guroH` BOTH PASS live. *(Transparent note: on `kaveH maDuraM kAvyaM rAjA saBAyAM SfRoti`, `verify_v7_blind_oov.py` passes `kAvyam -> kaveH`, whereas live Vidyut sets `kAvya`'s `pratipadika_linga='N'`, lowering `H2` slightly below weak `APADANA +0.0155` because synthetic Bank 15B defaulted `linga_base='M'`; flagged for `v7.5` bank hygiene.)*
+- **JS Mirror Checklist for `/vakya/` Web Team:**
+  1. Pin `vakya/paninigraph_v7_client.js` to tag **`v7.4`** (`paninigraph_v7_yogyata_web_int8.onnx` `44.86 MB` + `amarakosha_ontology.json` `28,282` stems; 28-in/6-out contract unchanged).
+  2. Verify JS shadow `V5/V6` joint scoring & agreeing `V6+V6` Visheshana parity against `v7.4` weights, then re-run `tests/vakya_audit.mjs` & `tests/vakya_benchmark.mjs`.

@@ -41,11 +41,11 @@ def upload_wip_checkpoint(api: HfApi, ckpt_path: Path, remote_name: str):
 
 IMMUTABLE_TAGS = {
     "v3.0", "v4", "v4.0", "v5", "v5.0", "v5.0-rc1", "v5.1",
-    "v6.0", "v6.0-rc1", "v6.0-rc2", "v7.0", "v7.0-rc1", "v7.1", "v7.2",
+    "v6.0", "v6.0-rc1", "v6.0-rc2", "v7.0", "v7.0-rc1", "v7.1", "v7.2", "v7.3",
 }
 
 
-def upload_v7_release(api: HfApi, docs_dir: Path, commit_message: str, tags: list, report_subdir: str = "reports/v7.3"):
+def upload_v7_release(api: HfApi, docs_dir: Path, commit_message: str, tags: list, report_subdir: str = "reports/v7.4"):
     with tempfile.TemporaryDirectory(prefix="paninigraph_v7_hf_") as tmp:
         stage = Path(tmp)
         rep_dst = stage / report_subdir
@@ -85,14 +85,14 @@ def upload_v7_release(api: HfApi, docs_dir: Path, commit_message: str, tags: lis
         for src, dst in [
             (docs_dir / "README.md", stage / "README.md"),
             (docs_dir / "V7_DESIGN_CONFIRMATION.md", stage / "V7_DESIGN_CONFIRMATION.md"),
-            (docs_dir / "PANINIGRAPH_V7_3_TECHNICAL_REPORT.md", rep_dst / "PANINIGRAPH_V7_3_TECHNICAL_REPORT.md"),
-            (docs_dir / "release_report_v7_3.json", rep_dst / "release_report.json"),
+            (docs_dir / "PANINIGRAPH_V7_4_TECHNICAL_REPORT.md", rep_dst / "PANINIGRAPH_V7_4_TECHNICAL_REPORT.md"),
+            (docs_dir / "release_report_v7_4.json", rep_dst / "release_report.json"),
             (EXPORT_DIR / "v7_export_manifest.json", rep_dst / "v7_export_manifest.json"),
             (EXPORT_DIR / "v7_locked_7split_scorecard.json", rep_dst / "v7_locked_7split_scorecard.json"),
             (EXPORT_DIR / "v7_13family_int8.json", rep_dst / "v7_13family_int8.json"),
             (EXPORT_DIR / "v7_13family_web_int8.json", rep_dst / "v7_13family_web_int8.json"),
             (EXPORT_DIR / "v7_13family_fp32.json", rep_dst / "v7_13family_fp32.json"),
-            (EXPORT_DIR / "v7_3_ontology_purity_audit.json", rep_dst / "v7_3_ontology_purity_audit.json"),
+            (EXPORT_DIR / "v7_4_ontology_purity_audit.json", rep_dst / "v7_4_ontology_purity_audit.json"),
             (V7_DATA_DIR / "v7_dataset_manifest.json", rep_dst / "v7_dataset_manifest.json"),
         ]:
             if src.exists():
@@ -100,7 +100,7 @@ def upload_v7_release(api: HfApi, docs_dir: Path, commit_message: str, tags: lis
 
         files = sorted(p.relative_to(stage) for p in stage.rglob("*") if p.is_file())
         tot_mb = sum((stage / f).stat().st_size for f in files) / 1e6
-        print(f"Staging {len(files)} parallel v7.3 files ({tot_mb:.2f} MB) — ZERO v6 files touched:", flush=True)
+        print(f"Staging {len(files)} parallel v7.4 files ({tot_mb:.2f} MB) — ZERO v6 files touched:", flush=True)
         for f in files:
             assert "paninigraph_70m_" not in str(f), f"SAFETY VIOLATION: refusing to touch v6 file {f}"
             print(f"  {str(f):52s} {(stage / f).stat().st_size / 1e6:8.2f} MB", flush=True)
@@ -111,7 +111,7 @@ def upload_v7_release(api: HfApi, docs_dir: Path, commit_message: str, tags: lis
             repo_type="model",
             commit_message=commit_message,
         )
-        print(f"[PASS] Uploaded v7.3 model bundle to HF: {commit.commit_url}", flush=True)
+        print(f"[PASS] Uploaded v7.4 model bundle to HF: {commit.commit_url}", flush=True)
 
         for tag in tags:
             if tag in IMMUTABLE_TAGS:
@@ -126,7 +126,7 @@ def upload_v7_release(api: HfApi, docs_dir: Path, commit_message: str, tags: lis
 
 
 def upload_v7_dataset_metadata(api: HfApi, commit_message: str, tags: list):
-    """Uploads v7.3 tuple dataset manifest + val splits + tag v7.3 to PaniniGraph-Vakya (preserving all earlier tags!)."""
+    """Uploads v7.4 tuple dataset manifest + val splits + tag v7.4 to PaniniGraph-Vakya (preserving all earlier tags!)."""
     with tempfile.TemporaryDirectory(prefix="paninigraph_v7_ds_") as tmp:
         stage = Path(tmp)
         (stage / "v7_tuples").mkdir(parents=True, exist_ok=True)
@@ -143,7 +143,7 @@ def upload_v7_dataset_metadata(api: HfApi, commit_message: str, tags: list):
             repo_type="dataset",
             commit_message=commit_message,
         )
-        print(f"[PASS] Uploaded v7.3 tuple dataset artifacts to HF Dataset: {commit.commit_url}", flush=True)
+        print(f"[PASS] Uploaded v7.4 tuple dataset artifacts to HF Dataset: {commit.commit_url}", flush=True)
         for tag in tags:
             if tag in IMMUTABLE_TAGS:
                 raise RuntimeError(f"SAFETY VIOLATION: refusing to modify immutable dataset tag {tag}!")
@@ -158,11 +158,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["wip", "release", "dataset"], required=True)
     ap.add_argument("--ckpt", type=str, default=None)
-    ap.add_argument("--remote-name", type=str, default="v7.3/paninigraph_v7_3_checkpoint_best.pt")
+    ap.add_argument("--remote-name", type=str, default="v7.4/paninigraph_v7_4_release_checkpoint_best.pt")
     ap.add_argument("--docs-dir", type=str, default="hf_docs_v7")
-    ap.add_argument("--report-subdir", type=str, default="reports/v7.3")
-    ap.add_argument("--commit-message", type=str, default="Release PaniniGraph v7.3 (ISSUE-0001 Valmiki 1.1.1: Star-on-Visheshya, 2.3.41 vara Nirdharana, Taddhita/Compound Ontology & Bank 14)")
-    ap.add_argument("--tags", nargs="+", default=["v7.3"])
+    ap.add_argument("--report-subdir", type=str, default="reports/v7.4")
+    ap.add_argument("--commit-message", type=str, default="Release PaniniGraph v7.4 (ISSUE-0002 V6+V6 Visheshana, V5/V6 Syncretism & Antonymous Shashthi; ISSUE-0003 Multi-Clause Scoping & Tier-2 Blind Fixes; ISSUE-0004 Unique 2.3.41 Nirdharana, Upapada-Kvip & --emit-arthapatti)")
+    ap.add_argument("--tags", nargs="+", default=["v7.4"])
     args = ap.parse_args()
 
     token = os.environ.get("HF_TOKEN")

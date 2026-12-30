@@ -249,13 +249,15 @@ def quantize_v7_pair(fp32_onnx: Path, int8_onnx: Path, web_int8_onnx: Path):
     )
     fp16_heads = ("tail_gate", "h1_pair_to_role", "h1_yog_mlp.0", "h3_score_head.1")
 
-    fp16_keys_i8 = fp16_heads
-    w8a32_keys_i8 = (
-        "kriya_in_proj", "kriya_blocks", "kriya_out",
-        "arg_in_proj", "arg_blocks", "arg_out",
-        "node_fuse",
-        "h1_in_proj", "h1_blocks",
+    fp16_keys_i8 = fp16_heads + (
+        "kriya_out", "node_fuse",
         "h3_kriya_tok_proj", "h3_slot_proj", "h3_clause_pool_proj",
+        "h3_cross_layers.1/ffn/w_down",
+    )
+    w8a32_keys_i8 = (
+        "kriya_in_proj", "kriya_blocks",
+        "arg_in_proj", "arg_blocks", "arg_out",
+        "h1_in_proj", "h1_blocks",
         "h3_clause_layers", "h3_cross_layers",
     )
     fp16_keys_web = fp16_heads + (
@@ -561,7 +563,7 @@ def main():
     print(f"Val Parity Web-INT8: {m_web} | delta={drift_web} (max_abs={max_abs_drift_web:.3f}%)", flush=True)
 
     manifest = {
-        "arch_version": "v7.3",
+        "arch_version": "v7.4",
         "checkpoint": str(args.checkpoint),
         "params": pstats,
         "sizes_mb": sizes,

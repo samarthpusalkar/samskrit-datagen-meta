@@ -1,10 +1,55 @@
-# Usage Team Update — PaniniGraph `v7.3` LIVE Release (`ISSUE-0001` Resolved) + `v7.2` / `v7.1` / `v7.0` / `v6.0` Untouched Baselines
+# Usage Team Update — PaniniGraph `v7.4` LIVE Release (`ISSUE-0002`, `ISSUE-0003` & `ISSUE-0004` Resolved) + `v7.3` / `v7.2` / `v7.1` / `v7.0` / `v6.0` Untouched Baselines
 
-> **[2026-12-30 `v7.3` LIVE RELEASE — DROP-IN UPGRADE OVER `v7.2` | `ISSUE-0001` AI-SIDE RESOLVED]**  
-> **`PaniniGraph v7.3`** (`ISSUE-0001` Valmiki Ramayana 1.1.1: Star-on-Visheshya, `2.3.41` `vara` Nirdharana, Taddhita `-vin`/`-in`/`-mat`/`-vat` & Compound-Tail Grounding, Bank 14 Multi-Epithet Shloka Training, `27,150,755` params, **exact 28-in / 6-out ONNX contract & 12-class `MOD_REL_LABELS` unchanged from `v7.0`/`v7.1`/`v7.2`**) is **LIVE** on GitHub (`samarthpusalkar/samskrit-datagen-meta`, tag `v7.3`), HF Model (`CodeIsAbstract/PaniniGraph-70M`, tag `v7.3`), and HF Dataset (`CodeIsAbstract/PaniniGraph-Vakya`, tag `v7.3`).  
-> **`v6.0` (`paninigraph_70m_*`) and ALL immutable earlier tags (`v3.0..v7.2`) remain 100% live and untouched.**
+> **[2026-12-30 `v7.4` LIVE RELEASE — DROP-IN UPGRADE OVER `v7.3` | `ISSUE-0002`, `ISSUE-0003` & `ISSUE-0004` AI-SIDE RESOLVED]**  
+> **`PaniniGraph v7.4`** (Agreeing `V6+V6` Visheshana, Shadow `V5/V6` Joint Neural Scoring, Antonymous Shashthi Gita 4.8, Principled Multi-Clause Boundary Scoping, All 4 Tier-2 Blind Holdout Fixes, Unique `2.3.41` Nirdharana, Upapada-Kvip Grounding, Opt-In `--emit-arthapatti`, `27,150,755` params, **exact 28-in / 6-out ONNX contract & 12-class `MOD_REL_LABELS` unchanged from `v7.0..v7.3`**) is **LIVE** on GitHub (`samarthpusalkar/samskrit-datagen-meta`, tag `v7.4`), HF Model (`CodeIsAbstract/PaniniGraph-70M`, tag `v7.4`), and HF Dataset (`CodeIsAbstract/PaniniGraph-Vakya`, tag `v7.4`).  
+> **`v6.0` (`paninigraph_70m_*`) and ALL immutable earlier tags (`v3.0..v7.3`) remain 100% live and untouched.**
 
-## Live `v7.3` Release — Quick Pull & Verified Ship Gates
+## Live `v7.4` Release — Quick Pull & Verified Ship Gates
+
+- **Locked ONNX Contract (28-in / 6-out, unchanged):** [`V7_DESIGN_CONFIRMATION.md`](./V7_DESIGN_CONFIRMATION.md)
+- **Full Technical Report, Release JSON & Audits:** [`reports/v7.4/PANINIGRAPH_V7_4_TECHNICAL_REPORT.md`](./reports/v7.4/PANINIGRAPH_V7_4_TECHNICAL_REPORT.md) | [`reports/v7.4/release_report.json`](./reports/v7.4/release_report.json) | [`issues/ISSUE-0002`](./issues/ISSUE-0002_shashthi_v6_visheshana_v5v6_syncretism_and_antonymy.md) | [`issues/ISSUE-0003`](./issues/ISSUE-0003_unpunctuated_multiclause_crosswiring_and_blind_100_baseline.md) | [`issues/ISSUE-0004`](./issues/ISSUE-0004_nirdharana_uniqueness_v6_kvip_and_arthapatti_bridge.md)
+
+```python
+from pipeline.v7_factorizer_solver import PaniniGraphV7Runner
+from tools.vakya_ai_bridge import VakyaAIBridge
+
+# Server/CPU compact INT8 (34.37 MB @ 0.639 ms 1-Kriya / 1.554 ms 3-Kriya, <=0.167% 35/35 7-split drift, 0 DequantizeLinear, exact 37 ops):
+runner = PaniniGraphV7Runner.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_int8", revision="v7.4")
+# Browser WASM / WebGPU-Safe (44.86 MB @ 0.558 ms 1-Kriya / 1.340 ms 3-Kriya, <=0.293% 35/35 7-split drift, exact 37 ops, 0 DequantizeLinear):
+# runner = PaniniGraphV7Runner.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_web_int8", revision="v7.4")
+
+# Opt-in --emit-arthapatti (default False preserves 100% ISSUE-0001 7/7 surface parity):
+bridge = VakyaAIBridge.from_pretrained(v7_revision="v7.4", backend="onnx_int8")
+res = bridge.parse_text(
+    "tapaHsvADyAyanirataM tapasvI vAgvidAM varam | nAradaM paripapracCa vAlmIkirmunipuNgavam ||",
+    mode="dag", script="slp1", recompile_check=True, emit_arthapatti=True,
+)
+# CLI: python3 tools/vakya_ai_bridge.py parse --revision v7.4 --emit-arthapatti "<sanskrit>"
+```
+
+### What `v7.4` Fixed Over `v7.3` (`ISSUE-0002`, `ISSUE-0003` & `ISSUE-0004` — Identical Across FP32, INT8 & Web-INT8 ONNX)
+1. **ALL 4 Gold `.ssl` Fixtures (`tools/ssl_diff.py`) — 100.00% Exact Match PASS (`vidyut_exact: true`, exit `0`) on BOTH `onnx_int8` & `onnx_web_int8`:**
+   - **`ISSUE-0001` (Valmiki 1.1.1):** **`8/8` nodes, `7/7` LAS F1 = `1.0000`** (`20/20` perms identical, zero regression).
+   - **`ISSUE-0002` (`na hi suptasya siMhasya praviSanti muKe mfgAH`):** **`7/7` nodes, `6/6` LAS F1 = `1.0000`** (`siMhasya->suptasya +7.4735 / 0.9921`; plus Gita 4.8 antonymous Shashthi canon+scrambled & `V5/V6` syncretism `guroH` minimal pair PASS).
+   - **`ISSUE-0003` (`vidyA dadAti vinayaM vinayAt yAti pAtratAm`):** **`6/6` nodes, `4/4` LAS F1 = `1.0000`** (plus `alasasya kutaH vidyA avidyasya kutaH Danam`, `yadi meGaH varzati tarhi sasyaM varDate`, Bhave `SiSunA suKaM supyate`, copula `devadattaH akzRA kARaH asti` / `kavizu kAlidAsaH SrezWaH asti`, `rAmaH vA kfzRaH vA gacCati`, and hard duplicate-slot guard PASS).
+   - **`ISSUE-0004` (`... vAgvidAM janAnAM varam ...`):** **`9/9` nodes, `8/8` LAS F1 = `1.0000`** (`varam->janAnAm +5.9365 / 0.9742`, `janAnAm->vAgvidAm +4.5613 / 0.9416`, `20/20` perms identical, plus opt-in `--emit-arthapatti` `virtual: arthapatti` with `vidyut_exact: true`).
+2. **Audited Ontology & Dhatu Meta (`362 / 362 = 100.0% PASS`, `28,282` stems):** Tagged Upapada-Kvip `-vid/-jYa/-kft` & `vidvas` with `[O1_HUMAN_DEVA, O10_QUALITY_GUNA]`, `is_kridanta=True`, `is_samasta_pada=True`; patched `DHATU:01.0803` (`vfz`) to `AKARMAKA`.
+3. **Zero Regression + `+1.66%` `disjoint_vocab_eval` `PipeLAS` Lift (`87.58% -> 89.24%`):**
+   - **13-Family Unmasked Audit (Fixed Ont, 130 tests):** **`97.7% RAW` / `100.0% FULL` (130/130)** (`PermViol = 0`).
+   - **204-Perm Live Regression:** **`204 / 204 (100.0%) FULL`** (`94.1%` RAW, `0` AI-Degraded).
+   - **Unseen Ashtadhyayi + 5-Kriya Scaling:** **`52 / 52 (100.0%) FULL`** (`94.2%` RAW).
+   - **Blind OOV + `v7.2`/`v7.3`/`v7.4` Adversarial Suite:** **`41 / 41 (100.0%)`** on both INT8 & Web-INT8 (`0/300` OOD DAG cycles, `P(krItvA, pustakaM, KARMA) = 0.9509`).
+   - **Sizes, Latency & Full 35/35 Quantization Parity (`<= 0.30%` EVERYWHERE):** INT8 **`34.37 MB`** @ **`0.639 / 1.554 ms`** (`0.218%` Val / **`<= 0.167%` 35/35 7-split**, exact 37 ops, 0 `DequantizeLinear`); Web-INT8 **`44.86 MB`** @ **`0.558 / 1.340 ms`** (`0.120%` Val / **`<= 0.293%` 35/35 7-split**, exact 37 ops, 0 `DequantizeLinear`); **`0.00e+00`** bitwise perm diff; **`0.0000%`** `disjoint_vocab_eval` Canon vs Scram drop.
+4. **Concise JS Mirror Checklist for `/vakya/` Web Team (`SamskritLearning`):**
+   - Pin `vakya/paninigraph_v7_client.js` to tag **`v7.4`** (`paninigraph_v7_yogyata_web_int8.onnx` `44.86 MB` + `amarakosha_ontology.json` `28,282` stems + `v7_dhatu_meta.json`; zero ONNX I/O changes!).
+   - Mirror L1 Upapada-Kvip grounding & `vfz -> AKARMAKA`, plus L2 shadow `V5/V6` joint scoring, agreeing `V6+V6` Visheshana, unique `2.3.41` Nirdharana + animate-category consistency, principled multi-clause scoping (`_try_multiclause_scoped_parse`), Bhave zero-`KARMA`, copula `VIDHEYA_VISHESHANA` `+6.5`, symmetric `ca`/`vA` parallel Karaka, and fallback duplicate-slot guard.
+
+---
+
+## Previous `v7.3` Release (Immutable Archive Tag `v7.3`)
+
+> **[2026-12-30 `v7.3` ARCHIVE — `ISSUE-0001` RESOLVED & CLOSED]**  
+> **`PaniniGraph v7.3`** is preserved immutably on GitHub (`v7.3`), HF Model (`v7.3`), and HF Dataset (`v7.3`).
 
 - **Locked ONNX Contract (28-in / 6-out, unchanged):** [`V7_DESIGN_CONFIRMATION.md`](./V7_DESIGN_CONFIRMATION.md)
 - **Full Technical Report, Release JSON & Audits:** [`reports/v7.3/PANINIGRAPH_V7_3_TECHNICAL_REPORT.md`](./reports/v7.3/PANINIGRAPH_V7_3_TECHNICAL_REPORT.md) | [`reports/v7.3/release_report.json`](./reports/v7.3/release_report.json) | [`issues/ISSUE-0001`](./issues/ISSUE-0001_valmiki_1_1_samasa_collapse_and_visheshana_chaining.md)

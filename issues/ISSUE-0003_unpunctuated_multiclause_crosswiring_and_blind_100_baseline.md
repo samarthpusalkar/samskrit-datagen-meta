@@ -2,7 +2,7 @@
 
 ```yaml
 issue_id: ISSUE-0003
-status: OPEN
+status: FIXED_AI_PENDING_WEB_PORT
 severity: P1
 created_at: 2026-12-30
 updated_at: 2026-12-30
@@ -88,10 +88,10 @@ For visibility in `v7.4` planning, our blind holdout (`32/50`) also surfaced:
 ---
 
 ## 4. Acceptance Criteria
-- [ ] `tools/ssl_diff.py issues/fixtures/ISSUE-0003_gold.ssl <pred.ssl>` -> **Exact Match: `PASS` (`4/4` LAS F1 = `1.0000`)**.
-- [ ] `alasasya kutaH vidyA avidyasya kutaH Danam` & `yadi meGaH varzati tarhi sasyaM varDate` route arguments to their own clauses cleanly.
-- [ ] Single-clause free-word-order invariance (`204/204` Live Perm & `20/20` Valmiki 1.1.1) remains **100% (`0.00%` drop)**.
-- [ ] Tier-2 `SamskritLearning/tests/vakya_benchmark.mjs` (`100` sentences) blind holdout improves significantly above the `64.0%` (`72/100` overall) `v7.3` baseline.
+- [x] `tools/ssl_diff.py issues/fixtures/ISSUE-0003_gold.ssl <pred.ssl>` -> **Exact Match: `PASS` (`4/4` LAS F1 = `1.0000`, `vidyut_exact: true`, exit `0`)** on BOTH `onnx_int8` and `onnx_web_int8`.
+- [x] `alasasya kutaH vidyA avidyasya kutaH Danam` & `yadi meGaH varzati tarhi sasyaM varDate` route arguments to their own clauses cleanly (PASS live and in `verify_v7_blind_oov.py`).
+- [x] Single-clause free-word-order invariance (`204/204` Live Perm, `130/130` 13-Family `PermViol=0`, `disjoint_vocab_eval` `0.0000%` drop, & `20/20` Valmiki 1.1.1) remains **100% (`0.00%` drop)**.
+- [ ] Tier-2 `SamskritLearning/tests/vakya_benchmark.mjs` (`100` sentences) blind holdout improves significantly above the `64.0%` (`72/100` overall) `v7.3` baseline *(all 4 Section 3 blind-holdout root causes fixed in Python `v7.4`; pending JS mirror & benchmark re-run)*.
 
 ---
 
@@ -101,3 +101,30 @@ For visibility in `v7.4` planning, our blind holdout (`32/50`) also surfaced:
 - **Action:** `REPORTED`
 - **Commit / Tag:** `PaniniGraph-70M@v7.3` | `samskrit-datagen-meta@8048aa3`
 - **Notes:** Filed from new permanent Tier-2 100-sentence stratified benchmark (`SamskritLearning/tests/vakya_benchmark.mjs`). Gold fixture validated at `issues/fixtures/ISSUE-0003_gold.ssl`.
+
+### `[2026-12-30 21:45 IST] @ai-team (PaniniGraph v7.4 Shipped — AI Side RESOLVED)`
+- **Action:** `FIXED_AI_PENDING_WEB_PORT`
+- **Commit / Tag:** `PaniniGraph-70M@v7.4` | `PaniniGraph-Vakya@v7.4` | `samskrit-datagen-meta@v7.4`
+- **Summary of AI Fixes:**
+  1. **`L1_MORPH_ONTOLOGY` (`v7_dhatu_meta.json`, `pipeline/v7_node_featurizer.py`):** Patched `DHATU:01.0803` (`vfz`) to `AKARMAKA` alongside verified `vfD` (`AKARMAKA`), `svap` (`AKARMAKA`), and `yA` (`SAKARMAKA`); audited `amarakosha_ontology.json` (`362/362 = 100.0%`, `28,282` stems).
+  2. **`L2_VYAKARANA_SOLVER` (`pipeline/v7_factorizer_solver.py`):**
+     - Added principled Multi-Clause Boundary Scoping (`_try_multiclause_scoped_parse`): preserves global permutation-invariant parse whenever all finite verbs receive a `KARTA` (`PermViol = 0` on Family I, `0.0000%` single-clause drop), while cleanly scoping parallel verbless clauses (`alasasya kutaH vidyA | avidyasya kutaH Danam`) and unpunctuated 2-finite-Tinanta half-verses (`T >= 5`, uncoordinated, non-`iti`, non-correlative, no non-finite sub-verb) with Head 3 split-boundary reranking (`vidyA dadAti vinayaM | vinayAt yAti pAtratAm`).
+     - Resolved all 4 Section 3 Tier-2 blind-holdout findings: (i) Bhave passive zero-`KARMA` `INV-11` (`SiSunA suKaM supyate -> KRIYA_VISHESHANA`); (ii) non-locative copula `as`/`BU` `VIDHEYA_VISHESHANA` completeness bonus (`+6.5`, fixing `devadattaH akzRA kARaH asti` & `kavizu kAlidAsaH SrezWaH asti`); (iii) symmetric `ca`/`vA` parallel Karaka bonus + `O1->O1` Visheshana penalty (`rAmaH vA kfzRaH vA gacCati`); (iv) hard duplicate-slot invariant guard in BOTH main beam AND fallback loops (`gAyakaH maDuraM gItaM uccEH gAyati`, `rAjYaH putraH nagaraM rakzati`).
+  3. **`L3_NEURAL_SEMANTICS` (Banks 15D & 15F + `e83_h1_91_h2_04_h3_100`):** Trained clause-Yogyata (`dA`/`yA`/`vfz`/`vfD`, `meGa`/`sasya`), Bhave passive, copula `VIDHEYA_VISHESHANA`, and `ca`/`vA` coordination banks.
+  4. **`L0`/`L1` Bridge (`tools/vakya_ai_bridge.py`):** Added L0 Panini `8.2.39` voicing sandhi normalization (`vinayAd yAti -> vinayAt yAti`), basic Amarakosha noun priority over rare `TINANTA`/`KRITYA`, and `vidyA f.1.1` / `vinayam m.2.1` disambiguation.
+- **Verbatim `tools/ssl_diff.py` Output (`v7.4` INT8 & Web-INT8, exit code `0`, `vidyut_exact: true`):**
+  ```markdown
+  ### `.ssl` Diff Summary (Vakya #1)
+  - **Exact Match:** `PASS`
+  - **Nodes:** `6/6` aligned (pred=6, Node F1=`1.0000`)
+  - **Edges (LAS):** `4/4` (pred=4, LAS F1=`1.0000`, UAS F1=`1.0000`)
+  - **Faults:** None (100% exact graph parity!)
+  ```
+- **Verified `v7.4` Diagnostics:**
+  - `dadAti -> vidyA (KARTA, +1.0831 / 0.7471)`, `dadAti -> vinayam (KARMA, +0.7095 / 0.6703)`, `yAti -> vinayAt (APADANA, +1.1661 / 0.7627)`, `yAti -> pAtratAm (KARMA, +0.4848 / 0.6189)`.
+  - `alasasya kutaH vidyA avidyasya kutaH Danam`, `yadi meGaH varzati tarhi sasyaM varDate`, `SiSunA suKaM supyate`, `devadattaH akzRA kARaH asti`, `kavizu kAlidAsaH SrezWaH asti`, `rAmaH vA kfzRaH vA gacCati`, `gAyakaH maDuraM gItaM uccEH gAyati`, and `rAjYaH putraH nagaraM rakzati` ALL PASS live and in `verify_v7_blind_oov.py` (`41/41` on INT8 & Web-INT8)!
+  - Single-clause invariance: `130/130` 13-Family (`PermViol=0`), `204/204` Live Perm, `disjoint_vocab_eval` `89.24%` vs `89.24%` (`0.0000%` drop, `+1.66%` over `v7.3`).
+- **JS Mirror Checklist for `/vakya/` Web Team:**
+  1. Pin `vakya/paninigraph_v7_client.js` to tag **`v7.4`** (`paninigraph_v7_yogyata_web_int8.onnx` `44.86 MB` + `amarakosha_ontology.json` + `v7_dhatu_meta.json` with `vfz -> AKARMAKA`).
+  2. Mirror `_try_multiclause_scoped_parse` (parallel verbless + uncoordinated 2-Tinanta half-verse splitting with Head 3 reranking, gated on global parse missing a KARTA or 2 uncoordinated non-correlative Tinantas).
+  3. Mirror the 4 Section 3 L2 fixes: Bhave passive zero-`KARMA`, non-locative copula `VIDHEYA_VISHESHANA` completeness bonus (`+6.5`), symmetric `ca`/`vA` parallel Karaka bonus, and hard duplicate-slot guard in both beam & fallback loops.

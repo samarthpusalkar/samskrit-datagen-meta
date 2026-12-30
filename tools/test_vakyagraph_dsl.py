@@ -440,6 +440,115 @@ edges:
         self.assertEqual(norm_g[0]["subanta"]["pratipadika_linga"], "M")
         self.assertFalse(norm_g[0]["subanta"]["vritti_flags"]["is_avyaya"])
 
+    def test_v74_issue_0002_0003_0004_morph_and_dsl(self) -> None:
+        from vakya_ai_bridge import VidyutBridgeEngine
+
+        mini_ont = {
+            "muKa": [3], "vidyA": [11], "vinaya": [12], "pAtratA": [12],
+            "sADu": [9, 0], "duzkft": [0, 9], "vAgvid": [0, 9], "jana": [0],
+            "supta": [9], "siMha": [1], "guru": [0, 9], "kavi": [0], "rAjan": [0],
+        }
+        ve = VidyutBridgeEngine(dhatu_meta={}, ont_map=mini_ont)
+        ve._server_engine = None
+        ve.kosha = None
+        ve._cand_cache.clear()
+
+        # Portable morph grounding fixes for ISSUE-0002 / ISSUE-0003 / ISSUE-0004
+        c_mukhe = ve.get_candidates("muKe")[0]["subanta"]
+        self.assertEqual(c_mukhe["pratipadika_id"], "PRAT:muKa:1")
+        self.assertEqual(c_mukhe["pada_linga"], "N")
+        self.assertEqual(c_mukhe["pada_vibhakti"], 7)
+
+        c_vidya = ve.get_candidates("vidyA")[0]["subanta"]
+        self.assertEqual(c_vidya["pratipadika_id"], "PRAT:vidyA:1")
+        self.assertEqual(c_vidya["pada_linga"], "F")
+        self.assertEqual(c_vidya["pada_vibhakti"], 1)
+
+        c_vinayam = ve.get_candidates("vinayam")[0]["subanta"]
+        self.assertEqual(c_vinayam["pratipadika_id"], "PRAT:vinaya:1")
+        self.assertEqual(c_vinayam["pada_linga"], "M")
+        self.assertEqual(c_vinayam["pada_vibhakti"], 2)
+
+        c_sadhunam = ve.get_candidates("sADUnAm")[0]["subanta"]
+        self.assertEqual(c_sadhunam["pratipadika_id"], "PRAT:sADu:1")
+        self.assertEqual(c_sadhunam["pada_linga"], "M")
+        self.assertEqual((c_sadhunam["pada_vibhakti"], c_sadhunam["pada_vacana"]), (6, 3))
+
+        c_duzkrtam = ve.get_candidates("duzkftAm")[0]["subanta"]
+        self.assertEqual(c_duzkrtam["pratipadika_id"], "PRAT:duzkft:1")
+        self.assertEqual(c_duzkrtam["pada_linga"], "M")
+        self.assertEqual((c_duzkrtam["pada_vibhakti"], c_duzkrtam["pada_vacana"]), (6, 3))
+        self.assertIn("O10_QUALITY_GUNA", c_duzkrtam["ontology_classes"])
+        self.assertTrue(c_duzkrtam["vritti_flags"]["is_kridanta"])
+
+        # V5/V6 syncretic stems emit BOTH V5 and V6 candidates
+        guroh_vibs = {c["subanta"]["pada_vibhakti"] for c in ve.get_candidates("guroH") if c.get("subanta")}
+        self.assertTrue({5, 6}.issubset(guroh_vibs), guroh_vibs)
+        kaveh_vibs = {c["subanta"]["pada_vibhakti"] for c in ve.get_candidates("kaveH") if c.get("subanta")}
+        self.assertTrue({5, 6}.issubset(kaveh_vibs), kaveh_vibs)
+
+        # Canonical v7 fine-grained avyaya/adhikarana DSL mapping (zero ext:* diffs on ISSUE-0002!)
+        rec_i2 = {
+            "text_slp1": "na hi muKe praviSanti",
+            "tokens": [
+                {"token_id": "t0", "index": 0, "surface_slp1": "na", "candidates": [{"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:na:1", "pada_linga": "AVY", "pada_vibhakti": 0, "pada_vacana": 0, "vritti_flags": {"is_avyaya": True}}}]},
+                {"token_id": "t1", "index": 1, "surface_slp1": "hi", "candidates": [{"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:hi:1", "pada_linga": "AVY", "pada_vibhakti": 0, "pada_vacana": 0, "vritti_flags": {"is_avyaya": True}}}]},
+                {"token_id": "t2", "index": 2, "surface_slp1": "muKe", "candidates": [{"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:muKa:1", "pada_linga": "N", "pada_vibhakti": 7, "pada_vacana": 1, "vritti_flags": {"is_avyaya": False}}}]},
+                {"token_id": "t3", "index": 3, "surface_slp1": "praviSanti", "candidates": [{"pada_kind": "TINANTA", "tinanta": {"dhatu_id": "DHATU:06.0160", "root_slp1": "viS", "upasargas_slp1": ["pra"], "lakara": "LAT", "purusha": 1, "vacana": 3, "abhihita_slot": "KARTA"}}]},
+            ],
+        }
+        pred_i2 = {
+            "selected_cand_indices": [0, 0, 0, 0],
+            "dag_edges": [
+                {"src": 3, "dst": 0, "label": "NEGATION_PRASAJYA", "rel_prob": 1.0},
+                {"src": 3, "dst": 1, "label": "PARTICLE_FOCUS", "rel_prob": 1.0},
+                {"src": 3, "dst": 2, "label": "ADHIKARANA_AUPASHLESHIKA", "rel_prob": 0.99},
+            ],
+        }
+        doc_i2 = from_v7_prediction(rec_i2, pred_i2)
+        rels_i2 = {e.relation for e in doc_i2.edges}
+        self.assertEqual(rels_i2, {"avyaya", "adhikarana"})
+        self.assertTrue(validate_vkg(dump_vkg(doc_i2)).ok)
+
+    def test_v74_emit_arthapatti_bridge(self) -> None:
+        from vakya_ai_bridge import VidyutBridgeEngine, VakyaAIBridge
+
+        rec = {
+            "text_slp1": "vAgvidAm varam nAradam paripapracCa vAlmIkiH",
+            "tokens": [
+                {"token_id": "t0", "index": 0, "surface_slp1": "vAgvidAm", "candidates": [{"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:vAgvid:1", "pada_linga": "M", "pada_vibhakti": 6, "pada_vacana": 3, "ontology_classes": ["O1_HUMAN_DEVA", "O10_QUALITY_GUNA"], "vritti_flags": {"is_avyaya": False, "is_kridanta": True, "is_samasta_pada": True}}}]},
+                {"token_id": "t1", "index": 1, "surface_slp1": "varam", "candidates": [{"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:vara:1", "pada_linga": "M", "pada_vibhakti": 2, "pada_vacana": 1, "ontology_classes": ["O10_QUALITY_GUNA"], "vritti_flags": {"is_avyaya": False}}}]},
+                {"token_id": "t2", "index": 2, "surface_slp1": "nAradam", "candidates": [{"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:nArada:1", "pada_linga": "M", "pada_vibhakti": 2, "pada_vacana": 1, "ontology_classes": ["O1_HUMAN_DEVA"], "vritti_flags": {"is_avyaya": False}}}]},
+                {"token_id": "t3", "index": 3, "surface_slp1": "paripapracCa", "candidates": [{"pada_kind": "TINANTA", "tinanta": {"dhatu_id": "DHATU:06.0149", "root_slp1": "pracC", "upasargas_slp1": ["pari"], "lakara": "LIT", "purusha": 1, "vacana": 1, "abhihita_slot": "KARTA"}}]},
+                {"token_id": "t4", "index": 4, "surface_slp1": "vAlmIkiH", "candidates": [{"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:vAlmIki:1", "pada_linga": "M", "pada_vibhakti": 1, "pada_vacana": 1, "ontology_classes": ["O1_HUMAN_DEVA"], "vritti_flags": {"is_avyaya": False}}}]},
+            ],
+        }
+        pred_art = {
+            "selected_cand_indices": [0, 0, 0, 0, 0],
+            "virtual_nodes": [
+                {"id": "e_jana", "stem": "jana", "linga": "m", "vacana": 3, "vibhakti": 6, "virtual": "arthapatti", "gloss": "implied visheshya via arthapatti"},
+            ],
+            "dag_edges": [
+                {"src": 3, "dst": 4, "label": "KARTA", "rel_prob": 0.99},
+                {"src": 3, "dst": 2, "label": "KARMA", "rel_prob": 0.98},
+                {"src": 2, "dst": 1, "label": "VISHESHANA_ATTRIBUTIVE", "rel_prob": 0.95},
+                {"src": 1, "dst": "e_jana", "label": "NIRDHARANA", "rel_prob": 0.92, "panini_rule": "2.3.41"},
+                {"src": "e_jana", "dst": 0, "label": "VISHESHANA_ATTRIBUTIVE", "rel_prob": 1.0},
+            ],
+        }
+        mini_dhatus = {
+            "DHATU:06.0149": {"aupadeshika_slp1": "pra\\Ca~", "root_slp1": "pracC", "gana": 6, "padi": "P", "base_karmakatva": "DVIKARMAKA", "tier": "TIER_A_CORE"},
+        }
+        bridge = VakyaAIBridge(vidyut_engine=VidyutBridgeEngine(dhatu_meta=mini_dhatus))
+        vkg = bridge.prediction_to_vkg(rec, pred_art, script="slp1")
+        val, rcs = bridge.recompile_vkg(vkg, script="slp1")
+        self.assertTrue(val.ok, [str(e) for e in val.errors])
+        self.assertIn("virtual: arthapatti", vkg)
+        self.assertIn("e2 -[sambandha]-> e_jana", vkg)
+        self.assertIn("e_jana -[visheshana]-> e1", vkg)
+        self.assertTrue(rcs[0]["validation"]["is_exact"], rcs[0])
+        self.assertEqual(rcs[0]["validation"]["total"], 5)
+
 
 if __name__ == "__main__":
     unittest.main()

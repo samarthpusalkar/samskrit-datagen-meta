@@ -79,7 +79,11 @@ V7_LABEL_TO_DSL_SUB: Dict[str, str] = {
     "VIDHEYA_KARMA": "vidheya",
     "ANGAVIKARA": "angavikara",
     "ITTHAMBHUTA_LAKSHANA": "itthambhuta_lakshana",
+    "ADHIKARANA_AUPASHLESHIKA": "aupashleshika",
+    "ADHIKARANA_VAISHAYIKA": "vaishayika",
+    "ADHIKARANA_ABHIVYAPAKA": "abhivyapaka",
     "KALA_ADHVA_ATYANTASAMYOGA": "kala_adhva",
+    "ATYANTASAMYOGA_KALA_ADHVA": "kala_adhva",
     "NIRDHARANA": "nirdharana",
     "NIRDHARANA_SAPTAMI": "nirdharana",
     "NIRDHARANA_SHASHTHI": "nirdharana",
@@ -218,20 +222,30 @@ V7_LABEL_TO_DSL_REL: Dict[str, str] = {
     "KARANA": "karana",
     "ANGAVIKARA": "karana",
     "ITTHAMBHUTA_LAKSHANA": "karana",
+    "APAVARGA": "karana",
     "SAMPRADANA": "sampradana",
     "APADANA": "apadana",
     "ADHIKARANA": "adhikarana",
+    "ADHIKARANA_AUPASHLESHIKA": "adhikarana",
+    "ADHIKARANA_VAISHAYIKA": "adhikarana",
+    "ADHIKARANA_ABHIVYAPAKA": "adhikarana",
+    "NIMITTA": "adhikarana",
     "KALA_ADHVA_ATYANTASAMYOGA": "adhikarana",
+    "ATYANTASAMYOGA_KALA_ADHVA": "adhikarana",
     "NIRDHARANA_SAPTAMI": "adhikarana",
     "PURVAKALA": "purvakala",
     "KRIYA_SUBORDINATION_PURVAKALA": "purvakala",
     "PRAYOJANA": "prayojana",
     "KRIYA_SUBORDINATION_PRAYOJANA": "prayojana",
+    "KRIYA_SUBORDINATION_HETU_TUMUN": "prayojana",
     "TADARTHYA": "prayojana",
+    "TADARTHYA_PRAYOJANA": "prayojana",
     "SATI_SAPTAMI": "bhavalakshana",
+    "SATI_SAPTAMI_FRAME": "bhavalakshana",
     "BHAVALAKSHANA": "bhavalakshana",
     "KRIYA_SUBORDINATION_SATI_SAPTAMI": "bhavalakshana",
     "KRIYA_SUBORDINATION_BHAVALAKSHANA": "bhavalakshana",
+    "KRIYA_SUBORDINATION_SAMAKALA": "bhavalakshana",
     "SAMANADHIKARANA": "samanadhikarana",
     "SAMANADHIKARANA_SHARED_ENTITY": "visheshana",
     "SAMBANDHA": "sambandha",
@@ -257,7 +271,11 @@ V7_LABEL_TO_DSL_REL: Dict[str, str] = {
     "SAHAYUKTA": "upapada",
     "AVYAYA": "avyaya",
     "PARTICLE": "avyaya",
+    "PARTICLE_FOCUS": "avyaya",
     "NEGATION": "avyaya",
+    "NEGATION_PRASAJYA": "avyaya",
+    "COORDINATION_CA_VA": "avyaya",
+    "QUOTATION_ITI": "avyaya",
     "SAMUCCAYA": "ext:samuccaya",
 }
 
@@ -1126,24 +1144,25 @@ def from_v7_prediction(
     rec: dict,
     pred: dict,
     include_shared: bool = True,
-    ai_model: str = "PaniniGraph-v7.3",
+    ai_model: str = "PaniniGraph-v7.4",
 ) -> VakyaGraphDoc:
     """Convert a PaniniGraphV7Runner (rec, pred) pair directly into a validated VakyaGraphDoc."""
     tokens = rec.get("tokens") or []
     sel_indices = pred.get("selected_cand_indices") or [0] * len(tokens)
     raw_edges = list(pred.get("dag_edges") if include_shared and "dag_edges" in pred else pred.get("edges", []))
 
-    # Determine primary kriya token index (first finite Tinanta with outgoing edges, else first kriya)
+    # Determine primary kriya token index (highest outgoing edges; tie-break to final finite Tinanta per Sanskrit clause order)
     out_counts: Dict[int, int] = {}
     for e in raw_edges:
-        out_counts[e["src"]] = out_counts.get(e["src"], 0) + 1
+        if isinstance(e["src"], int):
+            out_counts[e["src"]] = out_counts.get(e["src"], 0) + 1
 
     primary_idx: Optional[int] = None
     for idx, tok in enumerate(tokens):
         cands = tok.get("candidates") or []
         cand = cands[sel_indices[idx]] if idx < len(sel_indices) and sel_indices[idx] < len(cands) else (cands[0] if cands else {})
         if cand.get("pada_kind") == "TINANTA" or cand.get("tinanta"):
-            if primary_idx is None or out_counts.get(idx, 0) > out_counts.get(primary_idx, 0):
+            if primary_idx is None or out_counts.get(idx, 0) >= out_counts.get(primary_idx, 0):
                 primary_idx = idx
     if primary_idx is None:
         for idx, tok in enumerate(tokens):
@@ -1155,7 +1174,7 @@ def from_v7_prediction(
                 break
 
     nodes: List[VakyaNode] = []
-    idx_to_nid: Dict[int, str] = {}
+    idx_to_nid: Dict[Any, str] = {}
     ki = vki = ei = ai = 1
 
     for idx, tok in enumerate(tokens):
@@ -1225,6 +1244,34 @@ def from_v7_prediction(
             props["surface"] = surf
 
         nodes.append(VakyaNode(id=nid, kind=kind, props=props))
+
+    # Optional v7.4 ISSUE-0004 virtual arthapatti entities (only present when emit_arthapatti=True!)
+    existing_ids = {n.id for n in nodes}
+    for vn in (pred.get("virtual_nodes") or []):
+        vid = str(vn.get("id") or f"e_{vn.get('stem', 'jana')}")
+        base_vid = vid
+        suffix_n = 2
+        while vid in existing_ids:
+            vid = f"{base_vid}_{suffix_n}"
+            suffix_n += 1
+        existing_ids.add(vid)
+        idx_to_nid[vn.get("id", vid)] = vid
+        vprops: Dict[str, Any] = {
+            "stem": str(vn.get("stem") or "jana"),
+            "linga": _normalize_linga(vn.get("linga") or "m"),
+            "virtual": str(vn.get("virtual") or "arthapatti"),
+        }
+        vac_v = vn.get("vacana")
+        if isinstance(vac_v, int) and 1 <= vac_v <= 3:
+            vprops["vacana"] = IDX_TO_VACANA[vac_v - 1]
+        elif isinstance(vac_v, str) and vac_v:
+            vprops["vacana"] = vac_v
+        vib_v = vn.get("vibhakti")
+        if isinstance(vib_v, int) and 1 <= vib_v <= 8:
+            vprops["vibhakti"] = vib_v
+        if vn.get("gloss"):
+            vprops["meta"] = {"gloss": str(vn["gloss"])}
+        nodes.append(VakyaNode(id=vid, kind="entity", props=vprops))
 
     node_by_id = {n.id: n for n in nodes}
     kind_by_id = {n.id: n.kind for n in nodes}

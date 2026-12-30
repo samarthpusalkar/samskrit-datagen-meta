@@ -658,7 +658,306 @@ def main():
     total += 1; passed += int(ok_ood_dag)
     print(f"  [{'PASS' if ok_ood_dag else 'FAIL'}] {'V73_OOD_300_DAG_ACYCLIC':30s} cycles={ood_cycles}/{ood_checked}", flush=True)
 
-    print(f"BLIND OOV & v7.2/v7.3 ISSUE-0001 SUITE ({Path(args.onnx).name}): {passed}/{total} PASSED!", flush=True)
+    # =========================================================================
+    # --- v7.4 UNIFIED VERIFICATION SUITE (ISSUE-0002 + ISSUE-0003 + ISSUE-0004) ---
+    # =========================================================================
+    # Helper to build multi-candidate V5/V6 syncretic token for Shadow V5/V6 tests
+    def _make_v56_tok(surf: str, stem: str, lg: str = "M", vac: int = 1):
+        ont_s = [ONTOLOGY_LIST[i] for i in om.get(stem, [0])] if "ONTOLOGY_LIST" in globals() else []
+        def _c(vb, cid):
+            return {
+                "candidate_id": cid, "pada_kind": "SUBANTA",
+                "subanta": {
+                    "pratipadika_id": f"PRAT:{stem}:1", "pratipadika_linga": lg, "pada_linga": lg,
+                    "pada_vibhakti": vb, "pada_vacana": vac, "ontology_classes": ont_s,
+                    "vritti_flags": {"is_avyaya": False, "is_kridanta": False, "is_taddhitanta": False, "is_samasta_pada": False},
+                },
+            }
+        return {"surface_slp1": surf, "candidates": [_c(5, "c_0"), _c(6, "c_1")]}
+
+    def _build_multi_cand_rec(cid_s: str, toks_raw: list) -> dict:
+        out_toks = []
+        for idx_t, item in enumerate(toks_raw):
+            if "candidates" in item:
+                out_toks.append({"token_id": f"t{idx_t}", "index": idx_t, "surface_slp1": item["surface_slp1"], "candidates": item["candidates"]})
+            else:
+                r1 = build_clean_v7_record(eng, f"{cid_s}_{idx_t}", [item], use_fixed_amarakosha=True)["tokens"][0]
+                r1["token_id"] = f"t{idx_t}"; r1["index"] = idx_t
+                out_toks.append(r1)
+        return {"meta": {"sample_id": cid_s}, "tokens": out_toks}
+
+    # ISSUE-0002.1: Agreeing V6+V6 Visheshana (`na hi suptasya siMhasya praviSanti muKe mfgAH`)
+    spec_i2_lion = [
+        {"surf": "na", "stem": "na", "vib": 0, "linga": "AVY"},
+        {"surf": "hi", "stem": "hi", "vib": 0, "linga": "AVY"},
+        {"surf": "suptasya", "stem": "supta", "vib": 6, "linga": "M", "linga_base": "TRI"},
+        {"surf": "siMhasya", "stem": "siMha", "vib": 6, "linga": "M"},
+        _make_tinanta_tok("praviSanti", "DHATU:06.0160", "SAKARMAKA", "KARTA", upas=["pra"], vac=3),
+        {"surf": "muKe", "stem": "muKa", "vib": 7, "linga": "N"},
+        {"surf": "mfgAH", "stem": "mfga", "vib": 1, "linga": "M", "vac": 3},
+    ]
+    ok_i2_1 = _run_v72_case(
+        "V74_I2_SUPTASYA_SIMHASYA", spec_i2_lion,
+        lambda p: (
+            _has(p, "praviSanti", "mfgAH", "KARTA")
+            and _has(p, "praviSanti", "muKe", "ADHIKARANA_AUPASHLESHIKA")
+            and any(e["src_surface_slp1"] == "muKe" and e["dst_surface_slp1"] == "siMhasya" and e["label"].startswith("SHESHA_SHASHTHI") for e in p["edges"])
+            and _has(p, "siMhasya", "suptasya", "VISHESHANA_ATTRIBUTIVE")
+        ),
+    )
+    total += 1; passed += int(ok_i2_1)
+
+    # ISSUE-0002.2: Shadow V5/V6 Syncretism (guroH vidyAM laBate vs guroH vacanaM SfRoti vs kaveH kAvyaM saBAyAM SfRoti)
+    rec_v56_a = _build_multi_cand_rec("V74_I2_GUROH_LABHATE", [
+        {"surf": "SizyaH", "stem": "Sizya", "vib": 1, "linga": "M"},
+        _make_v56_tok("guroH", "guru", "M", 1),
+        {"surf": "vidyAm", "stem": "vidyA", "vib": 2, "linga": "F"},
+        _make_tinanta_tok("laBate", did("laB"), "SAKARMAKA", "KARTA"),
+    ])
+    p_v56_a = runner.parse_record(rec_v56_a, mode="full")
+    ok_v56_a = _has(p_v56_a, "laBate", "guroH", "APADANA") and _has(p_v56_a, "laBate", "vidyAm", "KARMA") and _has(p_v56_a, "laBate", "SizyaH", "KARTA")
+    print(f"  [{'PASS' if ok_v56_a else 'FAIL'}] {'V74_I2_GUROH_VIDYAM_LABHATE':30s} edges={[(e['src_surface_slp1'],e['dst_surface_slp1'],e['label']) for e in p_v56_a['edges']]}", flush=True)
+    total += 1; passed += int(ok_v56_a)
+
+    rec_v56_b = _build_multi_cand_rec("V74_I2_GUROH_VACANAM", [
+        {"surf": "SizyaH", "stem": "Sizya", "vib": 1, "linga": "M"},
+        _make_v56_tok("guroH", "guru", "M", 1),
+        {"surf": "vacanam", "stem": "vacana", "vib": 2, "linga": "N"},
+        _make_tinanta_tok("SfRoti", did("Sru"), "SAKARMAKA", "KARTA"),
+    ])
+    p_v56_b = runner.parse_record(rec_v56_b, mode="full")
+    ok_v56_b = any(e["src_surface_slp1"] == "vacanam" and e["dst_surface_slp1"] == "guroH" and e["label"].startswith("SHESHA_SHASHTHI") for e in p_v56_b["edges"])
+    print(f"  [{'PASS' if ok_v56_b else 'FAIL'}] {'V74_I2_GUROH_VACANAM_SRNOTI':30s} edges={[(e['src_surface_slp1'],e['dst_surface_slp1'],e['label']) for e in p_v56_b['edges']]}", flush=True)
+    total += 1; passed += int(ok_v56_b)
+
+    rec_v56_c = _build_multi_cand_rec("V74_I2_KAVEH_KAVYAM", [
+        _make_v56_tok("kaveH", "kavi", "M", 1),
+        {"surf": "maDuram", "stem": "maDura", "vib": 2, "linga": "N", "linga_base": "TRI"},
+        {"surf": "kAvyam", "stem": "kAvya", "vib": 2, "linga": "N"},
+        {"surf": "rAjA", "stem": "rAjan", "vib": 1, "linga": "M"},
+        {"surf": "saBAyAm", "stem": "saBA", "vib": 7, "linga": "F"},
+        _make_tinanta_tok("SfRoti", did("Sru"), "SAKARMAKA", "KARTA"),
+    ])
+    p_v56_c = runner.parse_record(rec_v56_c, mode="full")
+    ok_v56_c = any(e["src_surface_slp1"] == "kAvyam" and e["dst_surface_slp1"] == "kaveH" and e["label"].startswith("SHESHA_SHASHTHI") for e in p_v56_c["edges"]) and _has(p_v56_c, "kAvyam", "maDuram", "VISHESHANA_ATTRIBUTIVE")
+    print(f"  [{'PASS' if ok_v56_c else 'FAIL'}] {'V74_I2_KAVEH_KAVYAM_SABHAYAM':30s} edges={[(e['src_surface_slp1'],e['dst_surface_slp1'],e['label']) for e in p_v56_c['edges']]}", flush=True)
+    total += 1; passed += int(ok_v56_c)
+
+    # ISSUE-0002.3: Gita 4.8 Antonymous Shashthi (invariant across scrambled orders — zero position heuristics!)
+    spec_gita48 = [
+        {"surf": "paritrARAya", "stem": "paritrARa", "vib": 4, "linga": "N"},
+        {"surf": "sADUnAm", "stem": "sADu", "vib": 6, "linga": "M", "vac": 3},
+        {"surf": "vinASAya", "stem": "vinASa", "vib": 4, "linga": "M"},
+        {"surf": "ca", "stem": "ca", "vib": 0, "linga": "AVY"},
+        {"surf": "duzkftAm", "stem": "duzkft", "vib": 6, "linga": "M", "vac": 3},
+        {"surf": "DarmasaMsTApanArTAya", "stem": "DarmasaMsTApanArTa", "vib": 4, "linga": "M"},
+        _make_tinanta_tok("samBavAmi", "DHATU:01.0001", "AKARMAKA", "KARTA", upas=["sam"], pur=3),
+        {"surf": "yuge", "stem": "yuga", "vib": 7, "linga": "N"},
+    ]
+    ok_gita48 = _run_v72_case(
+        "V74_I2_GITA_4_8_ANTONYMY", spec_gita48,
+        lambda p: (
+            any(e["src_surface_slp1"] == "paritrARAya" and e["dst_surface_slp1"] == "sADUnAm" for e in p["edges"])
+            and any(e["src_surface_slp1"] == "vinASAya" and e["dst_surface_slp1"] == "duzkftAm" for e in p["edges"])
+        ),
+    )
+    total += 1; passed += int(ok_gita48)
+
+    # ISSUE-0003.1: Unpunctuated Multi-Clause (`vidyA dadAti vinayaM vinayAt yAti pAtratAm`)
+    rec_i3_vidya = build_clean_v7_record(eng, "V74_I3_VIDYA_DADATI", [
+        {"surf": "vidyA", "stem": "vidyA", "vib": 1, "linga": "F"},
+        _make_tinanta_tok("dadAti", "DHATU:03.0010", "SAKARMAKA", "KARTA"),
+        {"surf": "vinayam", "stem": "vinaya", "vib": 2, "linga": "M"},
+        {"surf": "vinayAt", "stem": "vinaya", "vib": 5, "linga": "M"},
+        _make_tinanta_tok("yAti", "DHATU:02.0044", "SAKARMAKA", "KARTA"),
+        {"surf": "pAtratAm", "stem": "pAtratA", "vib": 2, "linga": "F"},
+    ], use_fixed_amarakosha=True)
+    p_i3_v = runner.parse_record(rec_i3_vidya, mode="full")
+    ok_i3_1 = (
+        _has(p_i3_v, "dadAti", "vidyA", "KARTA")
+        and _has(p_i3_v, "dadAti", "vinayam", "KARMA")
+        and _has(p_i3_v, "yAti", "vinayAt", "APADANA")
+        and _has(p_i3_v, "yAti", "pAtratAm", "KARMA")
+    )
+    print(f"  [{'PASS' if ok_i3_1 else 'FAIL'}] {'V74_I3_VIDYA_DADATI_MULTICLAUSE':30s} edges={[(e['src_surface_slp1'],e['dst_surface_slp1'],e['label']) for e in p_i3_v['edges']]}", flush=True)
+    total += 1; passed += int(ok_i3_1)
+
+    # ISSUE-0003.2: Parallel Verbless (`alasasya kutaH vidyA avidyasya kutaH Danam`)
+    rec_i3_alasa = build_clean_v7_record(eng, "V74_I3_ALASASYA_KUTAH", [
+        {"surf": "alasasya", "stem": "alasa", "vib": 6, "linga": "M"},
+        {"surf": "kutaH", "stem": "kutaH", "vib": 0, "linga": "AVY"},
+        {"surf": "vidyA", "stem": "vidyA", "vib": 1, "linga": "F"},
+        {"surf": "avidyasya", "stem": "avidya", "vib": 6, "linga": "M"},
+        {"surf": "kutaH", "stem": "kutaH", "vib": 0, "linga": "AVY"},
+        {"surf": "Danam", "stem": "Dana", "vib": 1, "linga": "N"},
+    ], use_fixed_amarakosha=True)
+    p_i3_a = runner.parse_record(rec_i3_alasa, mode="full")
+    ok_i3_2 = (
+        any(e["src_surface_slp1"] == "vidyA" and e["dst_surface_slp1"] == "alasasya" for e in p_i3_a["edges"])
+        and any(e["src_surface_slp1"] == "Danam" and e["dst_surface_slp1"] == "avidyasya" for e in p_i3_a["edges"])
+    )
+    print(f"  [{'PASS' if ok_i3_2 else 'FAIL'}] {'V74_I3_ALASASYA_KUTAH_VIDYA':30s} edges={[(e['src_surface_slp1'],e['dst_surface_slp1'],e['label']) for e in p_i3_a['edges']]}", flush=True)
+    total += 1; passed += int(ok_i3_2)
+
+    # ISSUE-0003.3: Correlative 2-Clause (`yadi meGaH varzati tarhi sasyaM varDate`)
+    rec_i3_yadi = build_clean_v7_record(eng, "V74_I3_YADI_MEGHAH", [
+        {"surf": "yadi", "stem": "yadi", "vib": 0, "linga": "AVY"},
+        {"surf": "meGaH", "stem": "meGa", "vib": 1, "linga": "M"},
+        _make_tinanta_tok("varzati", "DHATU:01.0803", "AKARMAKA", "KARTA"),
+        {"surf": "tarhi", "stem": "tarhi", "vib": 0, "linga": "AVY"},
+        {"surf": "sasyam", "stem": "sasya", "vib": 1, "linga": "N"},
+        _make_tinanta_tok("varDate", "DHATU:01.0863", "AKARMAKA", "KARTA"),
+    ], use_fixed_amarakosha=True)
+    p_i3_y = runner.parse_record(rec_i3_yadi, mode="full")
+    ok_i3_3 = _has(p_i3_y, "varzati", "meGaH", "KARTA") and _has(p_i3_y, "varDate", "sasyam", "KARTA")
+    print(f"  [{'PASS' if ok_i3_3 else 'FAIL'}] {'V74_I3_YADI_MEGHAH_VARZATI':30s} edges={[(e['src_surface_slp1'],e['dst_surface_slp1'],e['label']) for e in p_i3_y['edges']]}", flush=True)
+    total += 1; passed += int(ok_i3_3)
+
+    # ISSUE-0003 Sec 3 (All 4 Tier-2 Blind Holdout Findings!)
+    # (3.1) Bhave Passive INV-11 (`SiSunA suKaM supyate`)
+    ok_t2_1 = _run_v72_case(
+        "V74_T2_BHAVE_SISUNA_SUPYATE",
+        [
+            {"surf": "SiSunA", "stem": "SiSu", "vib": 3, "linga": "M"},
+            {"surf": "suKam", "stem": "suKa", "vib": 2, "linga": "N", "linga_base": "TRI"},
+            _make_tinanta_tok("supyate", "DHATU:02.0063", "AKARMAKA", "BHAVA"),
+        ],
+        lambda p: (
+            _has(p, "supyate", "SiSunA", "KARTA")
+            and _has(p, "supyate", "suKam", "KRIYA_VISHESHANA")
+            and not any(e["label"] == "KARMA" for e in p["edges"])
+        ),
+    )
+    # (3.2a) Copula VIDHEYA (`devadattaH akzRA kARaH asti`)
+    ok_t2_2a = _run_v72_case(
+        "V74_T2_COPULA_DEVADATTA_KANA",
+        [
+            {"surf": "devadattaH", "stem": "devadatta", "vib": 1, "linga": "M"},
+            {"surf": "akzRA", "stem": "akzi", "vib": 3, "linga": "N"},
+            {"surf": "kARaH", "stem": "kARa", "vib": 1, "linga": "M", "linga_base": "TRI"},
+            _make_tinanta_tok("asti", "DHATU:02.0060", "AKARMAKA", "KARTA"),
+        ],
+        lambda p: (
+            _has(p, "asti", "devadattaH", "KARTA")
+            and _has(p, "asti", "kARaH", "VIDHEYA_VISHESHANA")
+            and _has(p, "asti", "akzRA", "ANGAVIKARA")
+        ),
+    )
+    # (3.2b) Copula VIDHEYA + Nirdharana (`kavizu kAlidAsaH SrezWaH asti`)
+    ok_t2_2b = _run_v72_case(
+        "V74_T2_COPULA_KAVISHU_SHRESHTHA",
+        [
+            {"surf": "kavizu", "stem": "kavi", "vib": 7, "linga": "M", "vac": 3},
+            {"surf": "kAlidAsaH", "stem": "kAlidAsa", "vib": 1, "linga": "M"},
+            {"surf": "SrezWaH", "stem": "SrezWa", "vib": 1, "linga": "M", "linga_base": "TRI"},
+            _make_tinanta_tok("asti", "DHATU:02.0060", "AKARMAKA", "KARTA"),
+        ],
+        lambda p: (
+            _has(p, "asti", "kAlidAsaH", "KARTA")
+            and _has(p, "asti", "SrezWaH", "VIDHEYA_VISHESHANA")
+            and _has(p, "SrezWaH", "kavizu", "NIRDHARANA")
+        ),
+    )
+    # (3.3) Disjunction vA (`rAmaH vA kfzRaH vA gacCati`)
+    ok_t2_3 = _run_v72_case(
+        "V74_T2_DISJUNCTION_VA_KARTA",
+        [
+            {"surf": "rAmaH", "stem": "rAma", "vib": 1, "linga": "M"},
+            {"surf": "vA", "stem": "vA", "vib": 0, "linga": "AVY"},
+            {"surf": "kfzRaH", "stem": "kfzRa", "vib": 1, "linga": "M"},
+            {"surf": "vA", "stem": "vA", "vib": 0, "linga": "AVY"},
+            _make_tinanta_tok("gacCati", did("gam"), "SAKARMAKA", "KARTA"),
+        ],
+        lambda p: (
+            _has(p, "gacCati", "rAmaH", "KARTA")
+            and _has(p, "gacCati", "kfzRaH", "KARTA")
+            and not _has(p, "rAmaH", "kfzRaH", "VISHESHANA_ATTRIBUTIVE")
+        ),
+    )
+    # (3.4) Duplicate-Slot Fallback Guard (`gAyakaH maDuraM gItaM uccEH gAyati` & `rAjYaH putraH nagaraM rakzati`)
+    ok_t2_4a = _run_v72_case(
+        "V74_T2_NO_DUP_KARMA_GAYATI",
+        [
+            {"surf": "gAyakaH", "stem": "gAyaka", "vib": 1, "linga": "M"},
+            {"surf": "maDuram", "stem": "maDura", "vib": 2, "linga": "N", "linga_base": "TRI"},
+            {"surf": "gItam", "stem": "gIta", "vib": 2, "linga": "N"},
+            {"surf": "uccEH", "stem": "uccEH", "vib": 0, "linga": "AVY"},
+            _make_tinanta_tok("gAyati", "DHATU:01.1065", "SAKARMAKA", "KARTA"),
+        ],
+        lambda p: (
+            _has(p, "gAyati", "gAyakaH", "KARTA")
+            and _has(p, "gAyati", "gItam", "KARMA")
+            and sum(1 for e in p["edges"] if e["label"] == "KARMA") == 1
+            and sum(1 for e in p["edges"] if e["label"] == "KARTA") == 1
+        ),
+    )
+    rec_t2_4b = _build_multi_cand_rec("V74_T2_NO_DUP_KARTA_RAJYAH", [
+        _make_v56_tok("rAjYaH", "rAjan", "M", 1),
+        {"surf": "putraH", "stem": "putra", "vib": 1, "linga": "M"},
+        {"surf": "nagaram", "stem": "nagara", "vib": 2, "linga": "N"},
+        _make_tinanta_tok("rakzati", did("rakz"), "SAKARMAKA", "KARTA"),
+    ])
+    p_t2_4b = runner.parse_record(rec_t2_4b, mode="full")
+    ok_t2_4b = (
+        _has(p_t2_4b, "rakzati", "putraH", "KARTA")
+        and _has(p_t2_4b, "rakzati", "nagaram", "KARMA")
+        and any(e["src_surface_slp1"] == "putraH" and e["dst_surface_slp1"] == "rAjYaH" and e["label"].startswith("SHESHA_SHASHTHI") for e in p_t2_4b["edges"])
+        and sum(1 for e in p_t2_4b["edges"] if e["label"] == "KARTA") == 1
+        and sum(1 for e in p_t2_4b["edges"] if e["label"] == "KARMA") == 1
+    )
+    print(f"  [{'PASS' if ok_t2_4b else 'FAIL'}] {'V74_T2_NO_DUP_KARTA_RAJYAH':30s} edges={[(e['src_surface_slp1'],e['dst_surface_slp1'],e['label']) for e in p_t2_4b['edges']]}", flush=True)
+    total += 6; passed += int(ok_t2_1) + int(ok_t2_2a) + int(ok_t2_2b) + int(ok_t2_3) + int(ok_t2_4a) + int(ok_t2_4b)
+
+    # ISSUE-0004: Explicit `vAgvidAm janAnAm varam` (9 nodes, 8 edges, 20/20 permutations = 0% drop!)
+    spec_i4 = [
+        {"surf": "tapaHsvADyAyaniratam", "stem": "tapaHsvADyAyanirata", "vib": 2, "linga": "M", "linga_base": "TRI"},
+        {"surf": "tapasvI", "stem": "tapasvin", "vib": 1, "linga": "M"},
+        {"surf": "vAgvidAm", "stem": "vAgvid", "vib": 6, "linga": "M", "vac": 3},
+        {"surf": "janAnAm", "stem": "jana", "vib": 6, "linga": "M", "vac": 3},
+        {"surf": "varam", "stem": "vara", "vib": 2, "linga": "M", "linga_base": "TRI"},
+        {"surf": "nAradam", "stem": "nArada", "vib": 2, "linga": "M"},
+        _make_tinanta_tok("paripapracCa", "DHATU:06.0149", "DVIKARMAKA", "KARTA", upas=["pari"]),
+        {"surf": "vAlmIkiH", "stem": "vAlmIki", "vib": 1, "linga": "M"},
+        {"surf": "munipuNgavam", "stem": "munipuNgava", "vib": 2, "linga": "M"},
+    ]
+    rec_i4 = build_clean_v7_record(eng, "V74_ISSUE_0004_EXPLICIT_JANANAM", spec_i4, use_fixed_amarakosha=True)
+    p_i4 = runner.parse_record(rec_i4, mode="full")
+    sig_i4 = _edge_signature(p_i4)
+    perm20_i4 = True
+    for _ in range(20):
+        pi = list(range(len(spec_i4)))
+        rng.shuffle(pi)
+        if _edge_signature(runner.parse_record(_permute_record(rec_i4, pi), mode="full")) != sig_i4:
+            perm20_i4 = False
+    ok_i4 = (
+        perm20_i4
+        and len(p_i4["edges"]) == 8
+        and _has(p_i4, "varam", "janAnAm", "NIRDHARANA")
+        and _has(p_i4, "janAnAm", "vAgvidAm", "VISHESHANA_ATTRIBUTIVE")
+        and _has(p_i4, "paripapracCa", "nAradam", "KARMA")
+        and _has(p_i4, "paripapracCa", "vAlmIkiH", "KARTA")
+        and _has(p_i4, "nAradam", "varam", "VISHESHANA_ATTRIBUTIVE")
+        and _has(p_i4, "nAradam", "tapaHsvADyAyaniratam", "VISHESHANA_ATTRIBUTIVE")
+        and _has(p_i4, "nAradam", "munipuNgavam", "VISHESHANA_ATTRIBUTIVE")
+        and _has(p_i4, "vAlmIkiH", "tapasvI", "VISHESHANA_ATTRIBUTIVE")
+    )
+    print(f"  [{'PASS' if ok_i4 else 'FAIL'}] {'V74_ISSUE_0004_JANANAM_20PERM':30s} perm20={perm20_i4} edges={len(p_i4['edges'])}/8", flush=True)
+    total += 1; passed += int(ok_i4)
+
+    # ISSUE-0004: Opt-in --emit-arthapatti on canonical Valmiki 1.1.1 (`vAgvidAm varam`)
+    p_val_art = runner.parse_record(rec_val, mode="dag", emit_arthapatti=True)
+    ok_i4_art = (
+        len(p_val_art.get("virtual_nodes", [])) == 1
+        and p_val_art["virtual_nodes"][0]["id"] == "e_jana"
+        and p_val_art["virtual_nodes"][0]["virtual"] == "arthapatti"
+        and any(e["src_surface_slp1"] == "varam" and e["dst"] == "e_jana" and e["label"] == "NIRDHARANA" for e in p_val_art["edges"])
+        and any(e["src"] == "e_jana" and e["dst_surface_slp1"] == "vAgvidAm" and e["label"] == "VISHESHANA_ATTRIBUTIVE" for e in p_val_art["edges"])
+        and len(p_val_full.get("virtual_nodes", [])) == 0
+    )
+    print(f"  [{'PASS' if ok_i4_art else 'FAIL'}] {'V74_ISSUE_0004_ARTHAPATTI_OPTIN':30s} vnodes={len(p_val_art.get('virtual_nodes', []))} default_vnodes={len(p_val_full.get('virtual_nodes', []))}", flush=True)
+    total += 1; passed += int(ok_i4_art)
+
+    print(f"BLIND OOV & v7.2/v7.3/v7.4 ISSUE-0001..0004 SUITE ({Path(args.onnx).name}): {passed}/{total} PASSED!", flush=True)
     if passed < total:
         raise SystemExit(1)
 

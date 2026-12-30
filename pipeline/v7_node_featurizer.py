@@ -77,6 +77,47 @@ POSSESSIVE_TADDHITA_NOUN_EXCLUSIONS = {
     "Bavat", "himavat", "sarasvat", "sAraTin",
 }
 
+# v7.4 ISSUE-0004: Upapada-Kvip (3.2.61) & Trilinga qualifier stems (visheshya-nighna)
+# Carry O10_QUALITY_GUNA + is_kridanta=1 (+ is_samasta_pada=1 for compounds) so Head 2 & the solver
+# recognize them as attributive qualifiers rather than pure concrete group nouns!
+UPAPADA_KVIP_QUALIFIER_STEMS = {
+    "vAgvid", "vedavid", "Darmavid", "tattvavid", "sarvavid", "SAstravid",
+    "nyAyavid", "brahmavid", "Atmavid", "yogavid", "kalAvid", "kAlavid",
+    "duzkft", "sukft", "pApakft", "puRyakft", "satyakft", "Darmakft",
+    "sarvajYa", "DarmajYa", "vedajYa", "kftajYa", "tattvajYa", "SAstrajYa", "lokajYa",
+    "vidvas",
+}
+
+# Pure concrete group nouns that serve as canonical Visheshya heads under 2.3.41 Nirdharana
+CONCRETE_GROUP_NOUN_STEMS = {
+    "jana", "nara", "muni", "fzi", "deva", "kavi", "dvija", "brAhmaRa",
+    "kzatriya", "rAjan", "nfpa", "CAtra", "Sizya", "bAla", "bAlaka",
+    "vIra", "SUra", "sEnika", "sajjana", "durjana", "prajA",
+    "mfga", "paSu", "Kaga", "pakzin", "gaja", "aSva", "siMha", "vfkza",
+    "nadI", "parvata", "nagara", "grAma", "SAstra", "veda", "granTa",
+}
+
+UPAPADA_KVIP_EXCLUSIONS = {
+    "yajYa", "mahAyajYa", "devayajYa", "pitfyajYa", "brahmayajYa", "BUtayajYa",
+    "aSvameDayajYa", "vidyA", "prajYA", "saMjYA", "AjYA", "pratijYA",
+}
+
+
+def is_upapada_kvip_qualifier_stem(stem: str) -> bool:
+    """Detects Upapada-Kvip (-vid/-kft/-jYa, Panini 3.2.61) & vidvas Trilinga qualifier stems."""
+    st = (stem or "").strip()
+    if not st or st in CONCRETE_GROUP_NOUN_STEMS or st in UPAPADA_KVIP_EXCLUSIONS:
+        return False
+    if st in UPAPADA_KVIP_QUALIFIER_STEMS:
+        return True
+    if len(st) >= 5 and st.endswith(("vid", "kft", "jYa")) and not st.endswith("yajYa"):
+        return True
+    return False
+
+
+def is_upapada_kvip_qualifier_node(node: dict) -> bool:
+    return is_upapada_kvip_qualifier_stem(node.get("stem_slp1") or "")
+
 
 def is_superlative_adj_node(node: dict) -> bool:
     """Detects Panini 2.3.41 superlative/selectional O10 adjective heads."""
@@ -122,6 +163,7 @@ TRILINGA_ADJ_STEMS = {
     "pApa", "puRya", "hita", "ahita", "yogyA", "yogya", "kuSala", "nipuRa", "vidvas",
     "paRqita", "mUrKa", "Dfzwa", "SAnta", "krudDa", "prIta", "duHKita", "suKita",
     "kARa", "KaYja", "baDira", "anDa", "pavitra", "pavitratama", "unnatatama",
+    "supta", "alasa", "avidya", "vAgvid", "vedavid", "Darmavid", "tattvavid", "sarvavid", "duzkft", "DarmajYa", "sarvajYa",
     "pItAmbara", "caturBuja", "nIlakaRWa", "mahAbAhu", "daSAnana", "jitendriya",
     "kftakftya", "prAptakAla", "rAjaputra", "DarmAtman", "mahAtman",
 }
@@ -157,10 +199,10 @@ def compute_effective_karmakatva(
     if root in ("gE", "raca", "rac"):
         base_k = "SAKARMAKA"
 
-    # v7.1 Upgrade 1: Akarmaka root audit (kas / vi+kas vikasati = "blooms", sru, Sram, Bram)
+    # v7.1/v7.4 Upgrade 1: Akarmaka root audit (kas / vi+kas vikasati = "blooms", sru, Sram, Bram, vfz = "rains")
     if (root == "kas" or aup == "kasa") and (not upasargas or "vi" in upasargas):
         base_k = "AKARMAKA"
-    if root in ("sru", "Sram", "Bram") and not upasargas:
+    if root in ("sru", "Sram", "Bram", "vfz") and not upasargas:
         base_k = "AKARMAKA"
 
     # Explicit Panini 1.4.48: upa/anu/aDi/A + vas -> SAKARMAKA (bare vas is AKARMAKA!)
@@ -414,6 +456,15 @@ def featurize_v7_node(
         sub.get("ontology_classes") or [], stem, surf, tail_ont, ont_map, force_fixed_ont=force_fixed_ont,
     )
 
+    # v7.4 ISSUE-0004: Upapada-Kvip & Trilinga qualifier grounding (vAgvid, vedavid, Darmavid, duzkft, vidvas, etc.)
+    if not is_avy and is_upapada_kvip_qualifier_stem(stem_c):
+        ont_vec[ONTOLOGY_TO_ID["O10_QUALITY_GUNA"]] = 1.0
+        if float(np.sum(ont_vec)) < 1.5 and ont_vec[ONTOLOGY_TO_ID["O1_HUMAN_DEVA"]] < 0.5:
+            ont_vec[ONTOLOGY_TO_ID["O1_HUMAN_DEVA"]] = 1.0
+        is_krd = True
+        if stem_c != "vidvas":
+            is_sam = True
+
     # Full Kridanta voice & transitivity enrichment (Gate V7-2!)
     did_str = ks.get("dhatu_id", "") if ks else ""
     d_id = int(d_vocab.get(did_str, 0)) if did_str else 0
@@ -501,6 +552,7 @@ def compute_h2_compat_flags(head_node: dict, mod_node: dict) -> np.ndarray:
         or mod_node["stem_slp1"] in TRILINGA_ADJ_STEMS
         or is_superlative_adj_node(mod_node)
         or is_possessive_taddhita_adj_node(mod_node)
+        or is_upapada_kvip_qualifier_node(mod_node)
         or mod_node["node_krt_class_id"] in (
             KRT_CLASS_TO_ID["KTA"], KRT_CLASS_TO_ID["KTAVATU"],
             KRT_CLASS_TO_ID["SHATRI"], KRT_CLASS_TO_ID["SHANAC"],
