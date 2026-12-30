@@ -1081,6 +1081,7 @@ def _infer_manifest_from_v7_cand(cand: dict, is_primary: bool) -> Tuple[str, str
         "shanac": "shanach",
         "trin_nvul": "trch",
         "kritya_tavyat_aniyar_yat": "tavyat",
+        "lyut_ghan_ktin": "lyut",
     }.get(krt_raw, krt_raw)
 
     if vritti.get("is_avyaya") or str(sub.get("pada_linga", "")).upper() == "AVY":
@@ -1099,7 +1100,7 @@ def _infer_manifest_from_v7_cand(cand: dict, is_primary: bool) -> Tuple[str, str
         if vib == 7 and krt_norm in ("kta", "shatr", "shanach"):
             mf = "sati_kta_kartr" if krt_norm == "kta" else f"sati_{krt_norm}"
             return "kriya.sub", mf
-        if is_primary:
+        if is_primary and vib == 1:
             mf_map = {
                 "ktavatu": "krt_ktavatu",
                 "kta": "krt_kta",
@@ -1107,7 +1108,8 @@ def _infer_manifest_from_v7_cand(cand: dict, is_primary: bool) -> Tuple[str, str
                 "aniyar": "krt_aniyar",
                 "lyut": "krt_lyut",
             }
-            return "kriya.primary", mf_map.get(krt_norm, "krt_kta")
+            if krt_norm in mf_map:
+                return "kriya.primary", mf_map[krt_norm]
         vish_map = {
             "shatr": "vish_shatr",
             "shanach": "vish_shanach",
@@ -1148,7 +1150,7 @@ def from_v7_prediction(
     rec: dict,
     pred: dict,
     include_shared: bool = True,
-    ai_model: str = "PaniniGraph-v7.4",
+    ai_model: str = "PaniniGraph-v7.5",
 ) -> VakyaGraphDoc:
     """Convert a PaniniGraphV7Runner (rec, pred) pair directly into a validated VakyaGraphDoc."""
     tokens = rec.get("tokens") or []

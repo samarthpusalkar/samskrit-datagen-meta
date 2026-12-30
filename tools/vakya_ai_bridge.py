@@ -909,12 +909,18 @@ class VidyutBridgeEngine:
                     has_basic_in_ont = True
 
         # v7.5 WS-3D (AMB-30): On `yukta*`, prefer Sakarmaka 07.0007 (yujir yoge) over Akarmaka 04.0074 (yujA samADO)
-        if key.startswith("yukta"):
-            for c in normed:
-                ks = ((c.get("subanta") or {}).get("kridanta_spec") or {})
-                if ks.get("dhatu_id") == "DHATU:04.0074" and "DHATU:07.0007" in self.dhatu_meta:
+        # Also backfill canonical root_slp1 on kridanta_spec from dhatu_meta (e.g. vidvAn -> root: vid, not vidvAn!)
+        for c in normed:
+            ks = ((c.get("subanta") or {}).get("kridanta_spec") or {})
+            if ks:
+                if key.startswith("yukta") and ks.get("dhatu_id") == "DHATU:04.0074" and "DHATU:07.0007" in self.dhatu_meta:
                     ks["dhatu_id"] = "DHATU:07.0007"
                     ks["karmakatva"] = "SAKARMAKA"
+                did_k = ks.get("dhatu_id", "")
+                if did_k and not ks.get("root_slp1") and did_k in self.dhatu_meta:
+                    rt_k = self.dhatu_meta[did_k].get("root_slp1")
+                    if rt_k:
+                        ks["root_slp1"] = rt_k
 
         # v7.5 WS-5B: Upgrade bare AVYAYA prefixed -ya forms (e.g. parityajya) to Vidyut-verified KTVA_LYAP!
         if (
@@ -1014,16 +1020,23 @@ class VidyutBridgeEngine:
         ):
             par_key = key[:-2] + "ti"
             par_cands = self._server_engine.get_candidates(par_key, max_cands=8)
+            lat_tins = []
             for pc in par_cands:
                 if pc.get("pada_kind") == "TINANTA":
                     pt = pc.get("tinanta") or {}
                     if str(pt.get("lakara") or "").upper() == "LAT" and int(pt.get("purusha") or 1) == 1 and int(pt.get("vacana") or 1) == 1:
-                        pc_a = json.loads(json.dumps(pc))
-                        pc_a["tinanta"]["padi"] = "A"
-                        pc_a["tinanta"]["abhihita_slot"] = "KARTA"
-                        pc_a["tinanta"]["yak_flag"] = False
-                        normed.append(pc_a)
-                        break
+                        did_p = pt.get("dhatu_id", "")
+                        meta_p = self.dhatu_meta.get(did_p) or {}
+                        gana_p = int(meta_p.get("gana") or 99)
+                        tier_p = 0 if meta_p.get("tier") == "TIER_A_CORE" else 1
+                        lat_tins.append(((tier_p, gana_p, did_p), pc))
+            if lat_tins:
+                lat_tins.sort(key=lambda x: x[0])
+                pc_a = json.loads(json.dumps(lat_tins[0][1]))
+                pc_a["tinanta"]["padi"] = "A"
+                pc_a["tinanta"]["abhihita_slot"] = "KARTA"
+                pc_a["tinanta"]["yak_flag"] = False
+                normed.append(pc_a)
 
         # v7.5 WS-3C: Expose basic nominal asat V5/V6 on asataH & neuter vayas V1/V2 on vayaH
         if key == "asataH":
@@ -1454,7 +1467,7 @@ class VidyutBridgeEngine:
         for _, cand_obj in sub_hits:
             push(cand_obj)
 
-        # 5. Graceful OOV fallback (v7.5 WS-1B: explicit -AnAm/-ARAm -> m/n.6.3!)
+        # 5. Graceful OOV fallback (v7.5 WS-1B: explicit -AnAm/-ARAm -> m/n.6.3 & -Ani/-ARi -> n.1/2.3!)
         if not cands:
             if len(key) >= 6 and key.endswith(("AnAm", "ARAm")):
                 stem = key[:-4] + "a"
@@ -1468,6 +1481,22 @@ class VidyutBridgeEngine:
                             "pratipadika_linga": "TRI" if "O10_QUALITY_GUNA" in ont_tags else lg_s,
                             "pada_linga": lg_s,
                             "pada_vibhakti": 6,
+                            "pada_vacana": 3,
+                            "ontology_classes": ont_tags,
+                        },
+                    })
+            elif len(key) >= 6 and key.endswith(("Ani", "ARi")):
+                stem = key[:-3] + "a"
+                ont_tags = self._ont_names_for_stem(stem)
+                for vb_s in (1, 2):
+                    push({
+                        "pada_kind": "SUBANTA",
+                        "subanta": {
+                            "pratipadika_id": f"PRAT:{stem}:1",
+                            "vritti_flags": {"is_avyaya": False, "is_kridanta": False, "is_taddhitanta": False, "is_samasta_pada": (len(stem) >= 8)},
+                            "pratipadika_linga": "N",
+                            "pada_linga": "N",
+                            "pada_vibhakti": vb_s,
                             "pada_vacana": 3,
                             "ontology_classes": ont_tags,
                         },

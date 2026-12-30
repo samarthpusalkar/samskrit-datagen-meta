@@ -222,7 +222,9 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
         for cl in cand_nodes
     )
     has_non_neut_v2_raw = any(
-        any(
+        not any(x["krt_class_str"] == "KTA" for x in cl)
+        and not any(x["node_vibhakti"] == 1 and x["node_linga_used"] == 3 for x in cl)
+        and any(
             not cn["is_tinanta"] and cn["node_pada_kind"] != 4 and cn["node_vibhakti"] == 2
             and cn["node_linga_used"] in (1, 2) and cn["node_linga_base"] != 3
             for cn in cl
@@ -243,11 +245,15 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
     has_12p_active = False
     has_dvik_or_nic_tin = False
     verb_vacs = set()
+    has_prohib_mood_tin = False
     for ti, cl in enumerate(cand_nodes):
         if _is_demoted_rare_tin_tok(ti, cl):
             continue
         for cn in cl:
             if cn["is_tinanta"]:
+                lak_u0 = str(cn.get("lakara") or "").upper()
+                if lak_u0 in ("LOT", "LUN", "VIDHILIN", "ASHIRLIN"):
+                    has_prohib_mood_tin = True
                 if cn["node_vacana"] > 0:
                     verb_vacs.add(cn["node_vacana"])
                 if cn["karmakatva_str"] == "DVIKARMAKA" or "nic" in cn["sanadi"]:
@@ -310,8 +316,8 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
     n_neuter_v12_toks = 0
     for ti, cl in enumerate(cand_nodes):
         surf_t = toks[ti].get("surface_slp1", "")
-        if any(cn["node_linga_used"] == 3 and cn["node_vibhakti"] == 1 and cn["node_linga_base"] != 1 for cn in cl) and any(
-            cn["node_linga_used"] == 3 and cn["node_vibhakti"] == 2 and cn["node_linga_base"] != 1 for cn in cl
+        if any(cn["node_linga_used"] == 3 and cn["node_vibhakti"] == 1 and cn["node_linga_base"] not in (1, 2) for cn in cl) and any(
+            cn["node_linga_used"] == 3 and cn["node_vibhakti"] == 2 and cn["node_linga_base"] not in (1, 2) for cn in cl
         ):
             n_neuter_v12_toks += 1
         is_e_v7_trap = (
@@ -351,12 +357,20 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
         any(cn["stem_slp1"] == "yuzmad" and cn["node_vibhakti"] == 1 for cn in cl)
         for cl in cand_nodes
     )
-    # Count non-`mA` animate V2 nominals (for WS-3C `asataH mA sat gamaya` enclitic `mA` vs prohibitive `mA`!)
+    # Count non-`mA` V2 nominals (for WS-3C `asataH mA sat gamaya` & `3.3.175` `devadattaH mA paSyati`!)
     has_other_anim_v2 = any(
         toks[ti].get("surface_slp1", "") != "mA"
         and any(
             not cn["is_tinanta"] and cn["node_pada_kind"] != 4 and cn["node_vibhakti"] == 2
             and (cn["node_ont_mh"][O1_ID] > 0.5 or cn["node_ont_mh"][O2_ID] > 0.5)
+            for cn in cl
+        )
+        for ti, cl in enumerate(cand_nodes)
+    )
+    has_other_any_v2 = any(
+        toks[ti].get("surface_slp1", "") != "mA"
+        and any(
+            not cn["is_tinanta"] and cn["node_pada_kind"] != 4 and cn["node_vibhakti"] == 2
             for cn in cl
         )
         for ti, cl in enumerate(cand_nodes)
@@ -371,9 +385,10 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
     )
 
     # Detect concrete M / F / N nominal (vibhakti, vacana) slots & animate slots (for WS-1A Bahuvrihi & WS-4A Trilinga!)
-    concrete_m_vibs = set()
-    concrete_f_vibs = set()
-    concrete_n_vibs = set()
+    # Track token indices per slot so a token never self-matches its own homograph candidates!
+    concrete_m_toks: Dict[Tuple[int, int], set] = defaultdict(set)
+    concrete_f_toks: Dict[Tuple[int, int], set] = defaultdict(set)
+    concrete_n_toks: Dict[Tuple[int, int], set] = defaultdict(set)
     animate_vibs_by_lg: Dict[int, set] = {1: set(), 2: set()}
     for ti_c, cl in enumerate(cand_nodes):
         for cn in cl:
@@ -396,9 +411,9 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
             if is_anim_c and cn["node_linga_used"] in (1, 2):
                 animate_vibs_by_lg[cn["node_linga_used"]].add((vb_c, vac_c))
             if cn["node_ont_mh"][O1_ID] > 0.5 and cn["node_linga_used"] == 1:
-                concrete_m_vibs.add((vb_c, vac_c))
+                concrete_m_toks[(vb_c, vac_c)].add(ti_c)
             elif cn["node_linga_used"] == 2 and (cn["node_linga_base"] == 2 or cn["node_ont_mh"][O1_ID] > 0.5):
-                concrete_f_vibs.add((vb_c, vac_c))
+                concrete_f_toks[(vb_c, vac_c)].add(ti_c)
             elif (
                 cn["node_linga_used"] == 1
                 and (
@@ -411,22 +426,25 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
                     )
                 )
             ):
-                concrete_m_vibs.add((vb_c, vac_c))
+                concrete_m_toks[(vb_c, vac_c)].add(ti_c)
             elif (
                 cn["node_linga_used"] == 3
                 and cn["node_ont_mh"][O1_ID] < 0.5
-                and cn["node_linga_base"] != 1
+                and cn["node_linga_base"] not in (1, 2)
                 and (
                     cn["node_linga_base"] == 3
                     or not any(
-                        x["node_linga_used"] == 1
+                        x["node_linga_used"] in (1, 2)
                         and x["node_vibhakti"] == vb_c
                         and x["krt_class_str"] in ("<NA>", "NONE_TINANTA")
                         for x in cl
                     )
                 )
             ):
-                concrete_n_vibs.add((vb_c, vac_c))
+                concrete_n_toks[(vb_c, vac_c)].add(ti_c)
+    concrete_m_vibs = set(concrete_m_toks.keys())
+    concrete_f_vibs = set(concrete_f_toks.keys())
+    concrete_n_vibs = set(concrete_n_toks.keys())
 
     sel_idx = [0] * T
     sel_nodes: List[dict] = []
@@ -483,9 +501,12 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
             if surf in GANAPATHA_AVYS and cn["node_pada_kind"] == 4:
                 sc += 8.0
 
-            # WS-3C: Enclitic `mA` (asmad V2.1) vs prohibitive `mA` (AVYAYA)
+            # WS-3C: Enclitic `mA` (asmad V2.1) vs prohibitive `mA` (AVYAYA, Panini 3.3.175 mANi luN / Lot)
             if surf == "mA":
-                if has_dvik_or_nic_tin and not has_other_anim_v2:
+                is_indicative_needs_v2 = (
+                    has_tinanta and not has_prohib_mood_tin and has_sakarmaka_kriya and not has_other_any_v2
+                )
+                if (has_dvik_or_nic_tin and not has_other_anim_v2) or is_indicative_needs_v2:
                     sc += 10.0 if (cn["stem_slp1"] == "asmad" and cn["node_vibhakti"] == 2) else -4.0
                 else:
                     sc += 8.0 if cn["node_pada_kind"] == 4 else -2.0
@@ -530,8 +551,12 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
             elif cn["krt_class_str"] in ("KTVA_LYAP", "TUMUN", "KTAVATU"):
                 sc += 2.5
             elif cn["krt_class_str"] == "TRIN_NVUL":
-                if not has_basic_o1_sub:
+                # Guard: do NOT let spurious TRIN_NVUL (`pU->pavitrA`, `pusti->pustakam`) beat grounded basic nouns/adjs!
+                is_agentive_trin_surf = surf.endswith(("tA", "tAraH", "tAram", "tAraM", "akaH", "akAH"))
+                if not has_basic_o1_sub and (not has_basic_in_ont or is_agentive_trin_surf):
                     sc += 3.0
+                elif has_basic_in_ont:
+                    sc -= 1.5
             elif cn["krt_class_str"] in ("KTA", "SHATRI", "SHANAC", "KRITYA_TAVYAT_ANIYAR_YAT"):
                 if cn["krt_class_str"] == "SHATRI" and len(cn["stem_slp1"]) <= 2 and has_basic_o1_sub:
                     pass
@@ -548,24 +573,33 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
                 elif (
                     cn["krt_class_str"] == "KTA"
                     and not has_tinanta
-                    and is_dual_voice_3_4_72_kta(cn)
                     and has_v3_agent_raw
                     and not has_non_neut_v2_raw
+                    and (is_dual_voice_3_4_72_kta(cn) or cn["abhihita_str"] == "KARMA")
                 ):
-                    # WS-5C 3.4.70-72: tena PalaM prAptam -> prefer verbal KTA over static nominal!
-                    sc += 4.5
+                    # WS-5C 3.4.70-72: Verbless passive KTA (`tena PalaM prAptam`, `SizyeRa SAstraM paWitam`)
+                    # MUST select V1 agreeing with the passive Karma rather than V2 or static nominal!
+                    sc += 5.5 if cn["node_vibhakti"] == 1 else -2.0
+                    if cn["node_vibhakti"] == 1:
+                        vb_k, vac_k, lg_k = cn["node_vibhakti"], cn["node_vacana"], cn["node_linga_used"]
+                        if lg_k == 3 and any(tc != ti for tc in concrete_n_toks.get((vb_k, vac_k), ())):
+                            sc += 2.5
+                        elif lg_k == 1 and any(tc != ti for tc in concrete_m_toks.get((vb_k, vac_k), ())):
+                            sc += 2.5
+                        elif lg_k == 2 and any(tc != ti for tc in concrete_f_toks.get((vb_k, vac_k), ())):
+                            sc += 2.5
                 elif cn["krt_class_str"] == "KTA" and cn["node_vibhakti"] != 7 and (has_basic_in_ont or has_basic_o10_sub):
                     sc -= 1.0
                 else:
                     sc += 1.5
-                # WS-3B: Feminine SHATRI agreement (`bAlikA hasantI gfhaM gacCati`: F.1.1 beats N.1.2/2.2!)
+                # WS-3B: Non-V7 SHATRI/SHANAC gender agreement (`bAlikA hasantI gfhaM gacCati`: F.1.1 beats N.1.2/2.2!)
                 if cn["krt_class_str"] in ("SHATRI", "SHANAC") and cn["node_vibhakti"] != 7:
                     vb_k, vac_k, lg_k = cn["node_vibhakti"], cn["node_vacana"], cn["node_linga_used"]
-                    if lg_k == 2 and (vb_k, vac_k) in concrete_f_vibs:
+                    if lg_k == 2 and any(tc != ti for tc in concrete_f_toks.get((vb_k, vac_k), ())):
                         sc += 4.5
-                    elif lg_k == 1 and (vb_k, vac_k) in concrete_m_vibs:
+                    elif lg_k == 1 and any(tc != ti for tc in concrete_m_toks.get((vb_k, vac_k), ())):
                         sc += 3.0
-                    elif lg_k == 3 and (vb_k, vac_k) in concrete_n_vibs:
+                    elif lg_k == 3 and any(tc != ti for tc in concrete_n_toks.get((vb_k, vac_k), ())):
                         sc += 3.0
             elif cn["krt_class_str"] in ("OTHER_KRIT", "LYUT_GHAN_KTIN") and has_basic_sub:
                 sc -= 0.8
@@ -603,6 +637,11 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
                 vb = cn["node_vibhakti"]
                 vac = cn["node_vacana"]
                 st_c = cn["stem_slp1"]
+                is_trilinga_participle = cn["krt_class_str"] in ("KTA", "KTAVATU", "SHATRI", "SHANAC", "KRITYA_TAVYAT_ANIYAR_YAT")
+                is_ungrounded_krit_over_basic = (
+                    has_basic_in_ont
+                    and cn["krt_class_str"] in ("OTHER_KRIT", "LYUT_GHAN_KTIN", "TRIN_NVUL")
+                )
                 if surf_m.endswith(("AnAm", "InAm", "UnAm", "fRAm", "RAm", "nAm")) and vb == 6:
                     sc += 3.0
                 elif surf_m.endswith("Am") and not st_c.endswith("A") and vb == 6 and vac == 3:
@@ -614,6 +653,8 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
                     and surf_m.endswith(("am", "Am", "im", "um"))
                     and cn["node_linga_used"] in (1, 2)
                     and cn["node_linga_base"] not in (3, TRI_ID)
+                    and not is_trilinga_participle
+                    and not is_ungrounded_krit_over_basic
                 ):
                     if vb == 2:
                         sc += 3.5
@@ -665,9 +706,12 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
                             sc -= 2.0
 
                 # WS-5A: Protect fixed-masculine `-am` nouns (`praSnam M.2.1` under `pfcCyate`) from bogus N.1.1 coercion!
+                # NEVER apply to Trilinga participles (`KTA`/`SHATRI`) or ungrounded kridantas overriding basic nouns (`Dana`/`liNga`/`pustaka`)!
                 if (
                     cn["node_linga_base"] == 1
                     and surf_m.endswith("am")
+                    and not is_trilinga_participle
+                    and not is_ungrounded_krit_over_basic
                     and not cn.get("is_structural_bahuvrihi")
                     and not (tail_fl and cn["node_vritti_flags"][3] > 0.5)
                 ):
@@ -693,17 +737,17 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
                     has_m_same = any(x["node_linga_used"] == 1 and x["node_vibhakti"] == vb and x["node_vacana"] == vac for x in cl)
                     has_n_same = any(x["node_linga_used"] == 3 and x["node_vibhakti"] == vb and x["node_vacana"] == vac for x in cl)
                     if has_m_same and has_n_same:
-                        in_m = (vb, vac) in concrete_m_vibs
-                        in_n = (vb, vac) in concrete_n_vibs
+                        in_m = any(tc != ti for tc in concrete_m_toks.get((vb, vac), ()))
+                        in_n = any(tc != ti for tc in concrete_n_toks.get((vb, vac), ()))
                         if in_m and not in_n:
                             sc += 3.2 if cn["node_linga_used"] == 1 else -1.8
                         elif in_n and not in_m:
                             sc += 3.2 if cn["node_linga_used"] == 3 else -1.8
 
-            # Neuter V1/V2 syncretism disambiguation (Panini 2.3.46 / 3.4.69 / 1.4.105-108 + Bhave INV-11 + WS-5A fixed-M guard!)
+            # Neuter V1/V2 syncretism disambiguation (Panini 2.3.46 / 3.4.69 / 1.4.105-108 + Bhave INV-11 + WS-5A fixed-M/F guard!)
             if (
                 cn["node_linga_used"] == 3
-                and cn["node_linga_base"] != 1
+                and cn["node_linga_base"] not in (1, 2)
                 and cn["node_vibhakti"] in (1, 2)
                 and not (cl[0]["is_tinanta"] or (has_tin_cand and cn["krt_class_str"] in ("SHATRI", "OTHER_KRIT")))
                 and not (surf.endswith("e") and has_v7_1 and has_v1_2 and verb_vacs and (2 not in verb_vacs))
@@ -724,6 +768,10 @@ def _select_best_morph_candidates(rec: dict, d_vocab, p_vocab, ont_map, dhatu_me
                         or (not main_bhave and has_akarmaka_main and not has_sakarmaka_kriya and not is_neut_adv and not has_12p_active)
                     ):
                         sc += 4.0 if cn["node_vibhakti"] == 1 else -2.0
+                    elif main_passive and has_dvik_or_nic_tin and has_non_neuter_v1:
+                        # WS-5A (Panini 1.4.51): Karmani passive Dvikarmaka (`rAjA yAcakena vasu yAcyate`):
+                        # non-neuter V1 (`rAjA`) fills Abhihita Karma, so neuter `vasu` takes V2 Anukta Karma!
+                        sc += 3.5 if cn["node_vibhakti"] == 2 else -1.5
                     elif main_active and (has_non_neuter_v1 or has_12p_active):
                         sc += 3.5 if cn["node_vibhakti"] == 2 else -1.5
                     elif main_active and not has_non_neuter_v1 and not has_12p_active and n_neuter_v12_toks == 1:
@@ -1026,10 +1074,12 @@ class PaniniGraphV7Runner:
         return res
 
     @staticmethod
-    def _make_virtual_asti_token() -> dict:
-        """Synthetic nitya_adhyahara [asti] token for verbless Mahavakya sub-clause scoring."""
+    def _make_virtual_asti_token(vacana: int = 1) -> dict:
+        """Synthetic nitya_adhyahara [asti]/[staH]/[santi] token for verbless Mahavakya sub-clause scoring."""
+        v_int = int(vacana) if vacana in (1, 2, 3) else 1
+        surf = {1: "[asti]", 2: "[staH]", 3: "[santi]"}[v_int]
         return {
-            "surface_slp1": "[asti]",
+            "surface_slp1": surf,
             "candidates": [{
                 "pada_kind": "TINANTA",
                 "tinanta": {
@@ -1037,7 +1087,7 @@ class PaniniGraphV7Runner:
                     "root_slp1": "as",
                     "lakara": "Lat",
                     "purusha": 1,
-                    "vacana": 1,
+                    "vacana": v_int,
                     "abhihita_slot": "KARTA",
                     "karmakatva": "AKARMAKA",
                     "upasargas_slp1": [],
@@ -1160,9 +1210,20 @@ class PaniniGraphV7Runner:
                     )
                     return has_non_q_v1
 
-                slice_cache: Dict[Tuple[int, int], Tuple[dict, float, bool, Optional[int]]] = {}
+                def _infer_slice_vacana(lo: int, hi: int) -> int:
+                    v1_vacs = [
+                        int(raw_nodes[j]["node_vacana"])
+                        for j in range(lo, hi)
+                        if raw_nodes[j]["node_vibhakti"] == 1 and raw_nodes[j]["node_vacana"] in (1, 2, 3)
+                    ]
+                    if not v1_vacs:
+                        return 1
+                    # Majority / unanimous vacana among V1 nominals in the sub-clause (respects 1.4.101!)
+                    return max((1, 2, 3), key=lambda v: (v1_vacs.count(v), -v))
 
-                def _eval_q_slice(lo: int, hi: int) -> Tuple[dict, float, bool, Optional[int]]:
+                slice_cache: Dict[Tuple[int, int], Tuple[dict, float, bool, Optional[int], int]] = {}
+
+                def _eval_q_slice(lo: int, hi: int) -> Tuple[dict, float, bool, Optional[int], int]:
                     key = (lo, hi)
                     if key in slice_cache:
                         return slice_cache[key]
@@ -1179,13 +1240,14 @@ class PaniniGraphV7Runner:
                             # Check if trailing token(s) after overt predicate are obliques (V3..V7)
                             if any(raw_nodes[j]["node_vibhakti"] in (3, 4, 5, 6, 7) for j in range(pred_last + 1, hi)):
                                 sc_s -= 1.5
-                        res_s = (out_s, float(sc_s), False, overt_preds[0] - lo)
+                        res_s = (out_s, float(sc_s), False, overt_preds[0] - lo, 1)
                     else:
-                        # Verbless sub-clause -> parse with synthetic virtual [asti] at local index (hi - lo)
+                        # Verbless sub-clause -> parse with synthetic virtual [asti]/[staH]/[santi] matching V1 vacana!
+                        s_vac = _infer_slice_vacana(lo, hi)
                         sub_rec_v = dict(sub_rec)
-                        sub_rec_v["tokens"] = list(sub_rec["tokens"]) + [self._make_virtual_asti_token()]
+                        sub_rec_v["tokens"] = list(sub_rec["tokens"]) + [self._make_virtual_asti_token(s_vac)]
                         out_s, sc_s = self._parse_single_clause(sub_rec_v, mode=mode, emit_dag_in_edges=emit_dag_in_edges)
-                        res_s = (out_s, float(sc_s), True, hi - lo)
+                        res_s = (out_s, float(sc_s), True, hi - lo, s_vac)
                     slice_cache[key] = res_s
                     return res_s
 
@@ -1194,7 +1256,7 @@ class PaniniGraphV7Runner:
                 # First slice m=0 starts at lo=0, ends at hi in [q_pos[0]+1 .. q_pos[1]]
                 for hi in range(q_pos[0] + 1, q_pos[1] + 1):
                     if _is_valid_q_slice(0, hi, q_pos[0]):
-                        _, sc_0, _, _ = _eval_q_slice(0, hi)
+                        _, sc_0, _, _, _ = _eval_q_slice(0, hi)
                         dp[0][hi] = (sc_0, 0)
 
                 for m in range(1, K):
@@ -1210,7 +1272,7 @@ class PaniniGraphV7Runner:
                         for hi in hi_range:
                             if not _is_valid_q_slice(lo, hi, q_pos[m]):
                                 continue
-                            _, sc_m, _, _ = _eval_q_slice(lo, hi)
+                            _, sc_m, _, _, _ = _eval_q_slice(lo, hi)
                             tot = prev_sc + sc_m
                             if hi not in dp[m] or tot > dp[m][hi][0]:
                                 dp[m][hi] = (tot, lo)
@@ -1227,22 +1289,25 @@ class PaniniGraphV7Runner:
 
                     # Assemble unified 1-vakya Mahavakya complex graph:
                     # - Overt predicates in clauses m < K become kriya.sub { clause: sub }
-                    # - Verbless clauses synthesize virtual: nitya_adhyahara [asti]
+                    # - Verbless clauses synthesize virtual: nitya_adhyahara [asti]/[staH]/[santi]
                     #   (kriya.sub { clause: sub } for m < K, kriya.primary for m == K)
                     # - Final clause root k_K links k_K -[SAMUCCAYA]-> k_1..k_{K-1}!
                     merged_parts: List[Tuple[int, dict]] = []
                     clause_root_ids: List[Any] = []
                     virt_k_counter = 1
+                    _vac_str_map = {1: "sg", 2: "du", 3: "pl"}
+                    _vac_surf_map = {1: "[asti]", 2: "[staH]", 3: "[santi]"}
 
-                    # First pass: count overt kriyas so virtual IDs don't collide
+                    # First pass: assemble clauses with unique virtual IDs
                     for m, (lo, hi) in enumerate(bounds):
-                        out_raw, _, is_virt, local_root = _eval_q_slice(lo, hi)
+                        out_raw, _, is_virt, local_root, s_vac = _eval_q_slice(lo, hi)
                         L = hi - lo
                         out_c = dict(out_raw)
                         if is_virt:
                             vid = f"vk_asti_{m + 1}"
                             virt_k_counter += 1
                             vkind = "kriya.primary" if m == K - 1 else "kriya.sub"
+                            v_surf = _vac_surf_map.get(s_vac, "[asti]")
                             vn_entry = {
                                 "id": vid,
                                 "kind": vkind,
@@ -1251,28 +1316,28 @@ class PaniniGraphV7Runner:
                                 "manifest": "tin_kartari",
                                 "lakara": "Lat",
                                 "purusha": "prathama",
-                                "vacana": "sg",
-                                "surface": "[asti]",
+                                "vacana": _vac_str_map.get(s_vac, "sg"),
+                                "surface": v_surf,
                                 "virtual": "nitya_adhyahara",
                             }
                             if vkind == "kriya.sub":
                                 vn_entry["clause"] = "sub"
 
-                            def _remap_virt_edges(elist: List[dict], v_local: int, v_id: str) -> List[dict]:
+                            def _remap_virt_edges(elist: List[dict], v_local: int, v_id: str, vsf: str) -> List[dict]:
                                 new_e = []
                                 for e in elist:
                                     ec = dict(e)
                                     if ec["src"] == v_local:
                                         ec["src"] = v_id
-                                        ec["src_surface_slp1"] = "[asti]"
+                                        ec["src_surface_slp1"] = vsf
                                     if ec["dst"] == v_local:
                                         ec["dst"] = v_id
-                                        ec["dst_surface_slp1"] = "[asti]"
+                                        ec["dst_surface_slp1"] = vsf
                                     new_e.append(ec)
                                 return new_e
 
-                            out_c["primary_edges"] = _remap_virt_edges(out_raw.get("primary_edges", []), L, vid)
-                            out_c["shared_edges"] = _remap_virt_edges(out_raw.get("shared_edges", []), L, vid)
+                            out_c["primary_edges"] = _remap_virt_edges(out_raw.get("primary_edges", []), L, vid, v_surf)
+                            out_c["shared_edges"] = _remap_virt_edges(out_raw.get("shared_edges", []), L, vid, v_surf)
                             out_c["selected_cand_indices"] = list((out_raw.get("selected_cand_indices") or [])[:L])
                             out_c["adhyahara_predictions"] = [
                                 a for a in out_raw.get("adhyahara_predictions", [])
@@ -2234,6 +2299,17 @@ class PaniniGraphV7Runner:
             opts_a = list(pruned_opts[a_i])
             if not live_kriyas and nodes[a_i]["node_vibhakti"] == 1:
                 opts_a.append(("ROOT", -1, "ROOT", 0.0, 1.0))
+            elif (
+                has_neg
+                and nodes[a_i]["node_vibhakti"] == 1
+                and any(
+                    o_i != a_i
+                    and nodes[o_i]["node_vibhakti"] == 1
+                    and _is_antonym_pair(nodes[a_i]["stem_slp1"], nodes[o_i]["stem_slp1"])
+                    for o_i in range(T)
+                )
+            ):
+                opts_a.append(("ROOT", -1, "ROOT", -4.0, 1.0))
 
             for base_sc, asgn in beam:
                 for opt in opts_a:
@@ -2338,11 +2414,25 @@ class PaniniGraphV7Runner:
                     elif "PRADHANA_KARMA" in k_roles and "GAUNA_KARMA" in k_roles:
                         ak_bonus += 3.0
                     elif "PRAYOJYA_KARTA" in k_roles and "KARMA" in k_roles:
-                        ak_bonus += 3.0
+                        ak_bonus += 5.5 if "nic" in kn["sanadi"] else 3.0
                     elif "KARMA" in k_roles:
                         ak_bonus += 1.0 if k_i in shatri_set else 2.2
                     elif "PRADHANA_KARMA" in k_roles or "GAUNA_KARMA" in k_roles:
                         ak_bonus -= 2.0
+                # WS-5C (position-free): Contrastive `na` + `eva` with privative antonym pair (`satyam eva jayate na anftam`):
+                # prefer the positive member (`satya`) over its privative `a-/an-` counterpart (`anfta`) for KARTA!
+                if has_neg and "KARTA" in k_roles and any(n["stem_slp1"] == "eva" for n in nodes):
+                    for c_i, v in asgn.items():
+                        if v[0] == "KRIYA" and v[1] == k_i and v[2] == "KARTA":
+                            st_k = nodes[c_i]["stem_slp1"]
+                            if st_k.startswith(("a", "an")) and any(
+                                o_i != c_i
+                                and nodes[o_i]["node_vibhakti"] == 1
+                                and not nodes[o_i]["stem_slp1"].startswith(("a", "an"))
+                                and _is_antonym_pair(st_k, nodes[o_i]["stem_slp1"])
+                                for o_i in range(T)
+                            ):
+                                ak_bonus -= 6.0
                 # WS-5B: VIDHEYA_KARMA requires a primary KARMA on the same Kriya (never orphaned!)
                 if "VIDHEYA_KARMA" in k_roles:
                     if any(r in k_roles for r in ("KARMA", "PRADHANA_KARMA", "GAUNA_KARMA")):

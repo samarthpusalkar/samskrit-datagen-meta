@@ -186,15 +186,15 @@
       "kri_pustaka_karma_prob_int8": 0.9847
     },
     "disjoint_vocab_eval_canon_vs_scram": {
-      "canon_pipe_las_pct": 90.21,
-      "scram_pipe_las_pct": 90.21,
-      "canon_raw_las_pct": 86.54,
-      "scram_raw_las_pct": 86.54,
+      "canon_pipe_las_pct": 90.29,
+      "scram_pipe_las_pct": 90.29,
+      "canon_raw_las_pct": 86.61,
+      "scram_raw_las_pct": 86.61,
       "drop_pct": 0.0
     },
     "test_vakyagraph_dsl_py": {
-      "passed": 12,
-      "total": 12
+      "passed": 13,
+      "total": 13
     }
   }
 }

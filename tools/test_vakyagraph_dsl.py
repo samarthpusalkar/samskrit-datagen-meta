@@ -677,6 +677,99 @@ edges:
         self.assertTrue(any(n.props.get("stem") == "hita" and n.kind == "entity" for n in doc_maha.nodes), "AMB-30 Rudha hita must be entity")
         self.assertTrue(any(e.relation == "ext:samuccaya" for e in doc_maha.edges), vkg_maha)
 
+    def test_v75_review_edge_case_regressions(self) -> None:
+        from vakya_ai_bridge import VidyutBridgeEngine
+        from vakyagraph_dsl import _infer_manifest_from_v7_cand
+
+        ve = VidyutBridgeEngine(dhatu_meta={
+            "DHATU:02.0059": {"aupadeshika_slp1": "vida~", "root_slp1": "vid", "gana": 2, "padi": "P", "base_karmakatva": "SAKARMAKA", "tier": "TIER_A_CORE"},
+        })
+
+        # 1. Neuter plural -Ani/-ARi OOV fallback (patrARi -> patra N.1/2.3)
+        c_patrani = ve.get_candidates("patrARi")
+        self.assertTrue(
+            any(
+                c["subanta"]["pratipadika_id"] == "PRAT:patra:1"
+                and c["subanta"]["pada_linga"] == "N"
+                and c["subanta"]["pada_vibhakti"] == 1
+                and c["subanta"]["pada_vacana"] == 3
+                for c in c_patrani
+            ),
+            c_patrani,
+        )
+
+        # 2. _infer_manifest_from_v7_cand: OTHER_KRIT and non-V1 KTA must NEVER default to kriya.primary krt_kta;
+        # LYUT_GHAN_KTIN V1 maps to krt_lyut (not krt_kta)
+        cand_other_krit = {
+            "pada_kind": "SUBANTA",
+            "subanta": {
+                "pratipadika_id": "PRAT:Dan:1",
+                "pada_linga": "M",
+                "pada_vibhakti": 2,
+                "pada_vacana": 1,
+                "vritti_flags": {"is_avyaya": False, "is_kridanta": True},
+                "kridanta_spec": {"dhatu_id": "DHATU:03.0024", "kridanta_class": "OTHER_KRIT"},
+            },
+        }
+        self.assertEqual(_infer_manifest_from_v7_cand(cand_other_krit, is_primary=True), ("entity", ""))
+
+        cand_lyut_v1 = {
+            "pada_kind": "SUBANTA",
+            "subanta": {
+                "pratipadika_id": "PRAT:paW:1",
+                "pada_linga": "N",
+                "pada_vibhakti": 1,
+                "pada_vacana": 1,
+                "vritti_flags": {"is_avyaya": False, "is_kridanta": True},
+                "kridanta_spec": {"dhatu_id": "DHATU:01.0381", "kridanta_class": "LYUT_GHAN_KTIN"},
+            },
+        }
+        self.assertEqual(_infer_manifest_from_v7_cand(cand_lyut_v1, is_primary=True), ("kriya.primary", "krt_lyut"))
+
+        cand_kta_v2 = {
+            "pada_kind": "SUBANTA",
+            "subanta": {
+                "pratipadika_id": "PRAT:paW:1",
+                "pada_linga": "N",
+                "pada_vibhakti": 2,
+                "pada_vacana": 1,
+                "vritti_flags": {"is_avyaya": False, "is_kridanta": True},
+                "kridanta_spec": {"dhatu_id": "DHATU:01.0381", "kridanta_class": "KTA"},
+            },
+        }
+        self.assertEqual(_infer_manifest_from_v7_cand(cand_kta_v2, is_primary=True), ("kriya.visheshana", "krt_kta"))
+
+        # 3. Plural Mahavakya virtual [santi] preserves vacana: pl and validates cleanly
+        rec_pl = {
+            "text_slp1": "ke vIrAH ke paRqitAH",
+            "tokens": [
+                {"token_id": "t0", "index": 0, "surface_slp1": "ke", "candidates": [{"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:kim:1", "pada_linga": "M", "pada_vibhakti": 1, "pada_vacana": 3, "vritti_flags": {"is_avyaya": False}}}]},
+                {"token_id": "t1", "index": 1, "surface_slp1": "vIrAH", "candidates": [{"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:vIra:1", "pada_linga": "M", "pada_vibhakti": 1, "pada_vacana": 3, "vritti_flags": {"is_avyaya": False}}}]},
+                {"token_id": "t2", "index": 2, "surface_slp1": "ke", "candidates": [{"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:kim:1", "pada_linga": "M", "pada_vibhakti": 1, "pada_vacana": 3, "vritti_flags": {"is_avyaya": False}}}]},
+                {"token_id": "t3", "index": 3, "surface_slp1": "paRqitAH", "candidates": [{"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:paRqita:1", "pada_linga": "M", "pada_vibhakti": 1, "pada_vacana": 3, "vritti_flags": {"is_avyaya": False}}}]},
+            ],
+        }
+        pred_pl = {
+            "selected_cand_indices": [0, 0, 0, 0],
+            "virtual_nodes": [
+                {"id": "vk_asti_1", "kind": "kriya.sub", "clause": "sub", "dhatu": "02.0060", "root": "as", "manifest": "tin_kartari", "lakara": "Lat", "purusha": "prathama", "vacana": "pl", "virtual": "nitya_adhyahara"},
+                {"id": "vk_asti_2", "kind": "kriya.primary", "dhatu": "02.0060", "root": "as", "manifest": "tin_kartari", "lakara": "Lat", "purusha": "prathama", "vacana": "pl", "virtual": "nitya_adhyahara"},
+            ],
+            "dag_edges": [
+                {"src": "vk_asti_1", "dst": 0, "label": "KARTA", "rel_prob": 0.99},
+                {"src": "vk_asti_1", "dst": 1, "label": "VIDHEYA_VISHESHANA", "rel_prob": 0.99},
+                {"src": "vk_asti_2", "dst": 2, "label": "KARTA", "rel_prob": 0.99},
+                {"src": "vk_asti_2", "dst": 3, "label": "VIDHEYA_VISHESHANA", "rel_prob": 0.99},
+                {"src": "vk_asti_2", "dst": "vk_asti_1", "label": "SAMUCCAYA", "rel_prob": 1.0},
+            ],
+        }
+        doc_pl = from_v7_prediction(rec_pl, pred_pl)
+        vkg_pl = dump_vkg(doc_pl)
+        val_pl = validate_vkg(vkg_pl)
+        self.assertTrue(val_pl.ok, [str(e) for e in val_pl.errors])
+        self.assertEqual([n.props.get("vacana") for n in doc_pl.nodes if n.kind.startswith("kriya.")], ["pl", "pl"])
+        self.assertEqual(doc_pl.meta.get("ai_model"), "PaniniGraph-v7.5")
+
 
 if __name__ == "__main__":
     unittest.main()
