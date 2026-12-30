@@ -22,4 +22,4 @@ Every issue uses the canonical **Sanskrit Specific Language (`.ssl`)** format (`
 
 | Issue | Status | Severity | Layers | Summary |
 |---|---|---|---|---|
-| [`ISSUE-0001`](./ISSUE-0001_valmiki_1_1_samasa_collapse_and_visheshana_chaining.md) | `OPEN` | `P1` | `L0`, `L2`, `L3` | Valmiki Ramayana 1.1.1: Auto-Samasa Collapse (`tapaH + svADyAyaniratam`), `adj->adj` Visheshana chaining (`nAradaM -> varam`), and Dvikarmaka `1.4.51` Karma grounding |
+| [`ISSUE-0001`](./ISSUE-0001_valmiki_1_1_samasa_collapse_and_visheshana_chaining.md) | `OPEN` | `P1` | `L1`, `L2`, `L3` | Valmiki Ramayana 1.1.1 (canonical unspaced): `adj->adj` Visheshana chaining (`nAradaM -> varam`), `vara` missing from `SUPERLATIVE_ADJ_STEMS` (`2.3.41`), `nirata`/`vAgvid`/`tapasvin` ontology & H1/H2 confidence |

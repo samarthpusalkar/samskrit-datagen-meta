@@ -1,4 +1,4 @@
-# `ISSUE-0001` — Valmiki Ramayana 1.1.1: Auto-Samasa Collapse (`8.3.36`), `adj->adj` Visheshana Chaining & Dvikarmaka `1.4.51` Head/Modifier Stability
+# `ISSUE-0001` — Valmiki Ramayana 1.1.1: `adj->adj` Visheshana Chaining (L2), `2.3.41` Nirdharana Label on `vara` (L1/L3) & Negative H2 Logits on Compound / `-vin` Adjectives (L1/L3)
 
 ```yaml
 issue_id: ISSUE-0001
@@ -8,21 +8,21 @@ created_at: 2026-12-30
 updated_at: 2026-12-30
 reporter: usage-team
 owners:
-  - L0_TOKENIZATION
+  - L1_MORPH_ONTOLOGY
   - L2_VYAKARANA_SOLVER
   - L3_NEURAL_SEMANTICS
 sutras:
-  - "SUTRA:1.4.51"   # akathitaM ca (Dvikarmaka pracC: Gauna Karma nAradam + Pradhana Karma question)
-  - "SUTRA:2.3.41"   # yataSca nirDAraRam (vAgvidAm -> varam)
-  - "SUTRA:2.3.46"   # prAtipadikArTaliNgaparimARavacanamAtre praTamA (Abhihita Karta vAlmIkiH)
+  - "SUTRA:1.4.51"   # akathitaM ca (Dvikarmaka pracC: Gauna Karma nAradam + Pradhana Karma in 1.1.2-5)
+  - "SUTRA:2.3.41"   # yataSca nirDAraRam (vAgvidAm -> varam: NIRDHARANA_SHASHTHI)
+  - "SUTRA:2.3.46"   # Abhihita Karta (vAlmIkiH)
   - "SUTRA:8.2.66"   # sasajuzo ruH (vAlmIkirmunipuNgavam -> vAlmIkiH + munipuNgavam)
-  - "SUTRA:8.3.36"   # vA Sari (internal visarga retained inside tapaHsvADyAyaniratam)
+  - "SUTRA:8.3.36"   # vA Sari (internal visarga retained inside single compound tapaHsvADyAyaniratam)
   - "SUTRA:2.1.56"   # upamitaM vyAGrAdiBiH sAmAnyAprayoge (munipuNgavam)
-  - "SUTRA:5.2.102"  # tapas + vini -> tapasvin -> tapasvI (m.1.1)
+  - "SUTRA:5.2.102"  # tapas + vini -> tapasvin -> tapasvI (m.1.1 possessive adjective)
 ambiguity_codes:
   - "AMB-15"         # Dvikarmaka Pradhana vs Gauna Karma
-  - "AMB-24"         # Visheshana vs Visheshya head selection among multiple agreeing V2 nouns
-  - "AMB-29"         # Nirdharana Shashthi (2.3.41) attachment to superlative adjective
+  - "AMB-24"         # Visheshana vs Visheshya head selection & star vs chain attachment
+  - "AMB-29"         # Nirdharana Shashthi (2.3.41) on superlative/selectional adjectives (vara)
 repro_env:
   hf_model: "CodeIsAbstract/PaniniGraph-70M"
   model_revision: "v7.2"
@@ -37,46 +37,49 @@ repro_env:
 
 ## 1. Summary & Vakya Under Analysis
 
-- **Source:** Valmiki Ramayana, Balakanda 1.1.1 (*Adi-Kavya*)
-- **Input A (Spaced printing variant — common in user input):**
-  - Devanagari: `तपः स्वाध्यायनिरतं तपस्वी वाग्विदां वरम् । नारदं परिपप्रच्छ वाल्मीकिर्मुनिपुङ्गवम् ॥`
-  - SLP1: `tapaH svADyAyanirataM tapasvI vAgvidAM varam | nAradaM paripapracCa vAlmIkirmunipuNgavam ||`
-- **Input B (Canonical joined compound):**
-  - Devanagari: `तपःस्वाध्यायनिरतं तपस्वी वाग्विदां वरम् । नारदं परिपप्रच्छ वाल्मीकिर्मुनिपुङ्गवम् ॥`
-  - SLP1: `tapaHsvADyAyanirataM tapasvI vAgvidAM varam | nAradaM paripapracCa vAlmIkirmunipuNgavam ||`
+- **Source:** Valmiki Ramayana, Balakanda 1.1.1 (*Adi-Kavya*) — canonical unspaced compound `tapaHsvADyAyanirataM`
+- **Input Text (Devanagari):** `तपःस्वाध्यायनिरतं तपस्वी वाग्विदां वरम् । नारदं परिपप्रच्छ वाल्मीकिर्मुनिपुङ्गवम् ॥`
+- **Input Text (SLP1):** `tapaHsvADyAyanirataM tapasvI vAgvidAM varam | nAradaM paripapracCa vAlmIkirmunipuNgavam ||`
 - **Expected Anvaya:** *(tapasvI)* **vAlmIkiH** *(tapaHsvADyAyaniratam, [vAgvidAm] varam, munipuNgavam)* **nAradam** **paripapracCa**
   — *"The ascetic Valmiki thoroughly inquired of Narada, the pre-eminent sage, foremost among the eloquent, ever-devoted to austerity and Vedic self-study."*
-- **Symptoms:**
-  1. **Case B (Joined compound) reaches 6/7 edges exact**, with **1 clean L2 solver defect**: Head 2 / Solver chains `tapaHsvADyAyanirataM -[visheshana]-> varam` (`adj -> adj`) instead of attaching `varam` directly to the noun *visheshya* `nAradam` in a flat star (`nAradam -[visheshana]-> varam`).
-  2. **Case A (Spaced `tapaH svADyAyanirataM`) drops to 5/7 LAS F1 (`0.6667`)** because `tapaH` splits off as a stray `n.2.1` noun (`L0_TOKENIZATION`), which fills the 2nd Karma slot of Dvikarmaka `pracC` (`k1 -[karma]-> tapaH`) and triggers a cascading **L3 Head 2 inversion** (`k1 -[karma]-> varam`, `varam -[visheshana]-> nAradaM`).
+- **Verified Invariance:** `10/10` random word-order permutations produce the exact same graph (`unique graphs = 1`, `0%` order drop).
+- **4 Genuine Issues Found (1 topological error + 3 deep L1/L3 semantic/label issues):**
+  1. **`L2_VYAKARANA_SOLVER` (1/7 edge error):** Solver chains `tapaHsvADyAyaniratam -[VISHESHANA_ATTRIBUTIVE]-> varam` (`adj -> adj`) instead of flat star `nAradam -[VISHESHANA_ATTRIBUTIVE]-> varam`.
+  2. **`L1_MORPH_ONTOLOGY` + `L3` (`2.3.41` label error):** `varam -> vAgvidAm` predicts `SHESHA_SHASHTHI_OTHER` (`2.3.50`) instead of **`NIRDHARANA_SHASHTHI` (`2.3.41`)** because **`vara` is missing from `SUPERLATIVE_ADJ_STEMS`** in `pipeline/v7_node_featurizer.py`!
+  3. **`L1_MORPH_ONTOLOGY` (missing compound-tail / stem grounding):** `nirata` (tail of `tapaHsvADyAyanirata`, `2.4.26`) and `vAgvid` are missing from `amarakosha_ontology.json` (`None`) and `prat_vocab.json`, and `tapasvin` is tagged only `[0]` (`O1_HUMAN_DEVA`) with no `-vin` possessive-adjective flag in `h2_compat_flags`.
+  4. **`L3_NEURAL_SEMANTICS` (fragile RAW H1 / negative H2 logits):**
+     - In **RAW H1**, ungrounded OOV adjective `tapaHsvADyAyaniratam` (`prob=0.754, score=+1.122`) **outranks** `O1_HUMAN_DEVA` proper noun `nAradam` (`prob=0.709, score=+0.888`) as Karma of `paripapracCa`!
+     - In **H2**, `vAlmIkiH -> tapasvI` gets **`score=-2.978 (prob=0.144)`** and `nAradam -> tapaHsvADyAyaniratam` gets **`score=-0.796 (prob=0.382)`** (both strongly negative; they only survive because the global solver forces attachment).
 
 ---
 
 ## 2. Exact Reproducibility Steps
 
 ```bash
-# 1. Pull exact commits / model revision
-#    - samskrit-datagen-meta @ 5badb69 (or HEAD)
-#    - SamskritLearning @ 37c045f (or HEAD)
-#    - HF model: CodeIsAbstract/PaniniGraph-70M @ revision v7.2 (paninigraph_v7_yogyata_int8.onnx)
-
-# 2. Save Section 3 below to /tmp/valmiki_gold.ssl and validate + recompile via Rust Python Vidyut:
+# 1. Verify Gold .ssl (Section 3) via Python validator & Rust Vidyut recompiler:
 python3 tools/vakyagraph_dsl.py validate /tmp/valmiki_gold.ssl
 python3 tools/vakya_ai_bridge.py recompile /tmp/valmiki_gold.ssl --revision v7.2 --script slp1 --trace
 # Expected: OK (1 vakya, 8 nodes, 7 edges, 0 warnings) & 8/8 exact=True
 
-# 3. Reproduce Case A (Spaced) & Case B (Joined) via the Hybrid parser + v7.2 ONNX
-#    (using SamskritLearning/vakya/parser.js + paninigraph_v7_client.js with V7_REV=v7.2),
-#    export to /tmp/valmiki_pred_spaced.ssl and /tmp/valmiki_pred_joined.ssl, then diff:
-python3 tools/ssl_diff.py /tmp/valmiki_gold.ssl /tmp/valmiki_pred_spaced.ssl --markdown
-python3 tools/ssl_diff.py /tmp/valmiki_gold.ssl /tmp/valmiki_pred_joined.ssl --markdown
+# 2. Inspect ontology & prat_vocab gaps directly from HF v7.2:
+python3 -c '
+import json
+from huggingface_hub import hf_hub_download
+ont = json.load(open(hf_hub_download("CodeIsAbstract/PaniniGraph-70M", "amarakosha_ontology.json", revision="v7.2")))
+pv = json.load(open(hf_hub_download("CodeIsAbstract/PaniniGraph-70M", "prat_vocab.json", revision="v7.2")))
+for st in ["vAlmIki", "tapasvin", "nArada", "tapaHsvADyAyanirata", "nirata", "vara", "vAgvid", "munipuNgava", "puNgava"]:
+    print(f"{st:22s} | ont={str(ont.get(st)):10s} | pVocab={(\"PRAT:\"+st+\":1\") in pv}")
+'
+
+# 3. Diff Gold .ssl vs Predicted .ssl (Section 4):
+python3 tools/ssl_diff.py /tmp/valmiki_gold.ssl /tmp/valmiki_pred.ssl --markdown
 ```
 
 ---
 
 ## 3. Human-Verified Gold Graph (`.ssl`)
 
-> Validated **0 errors / 0 warnings** via `tools/vakyagraph_dsl.py validate` and verified **`8/8 exact=True`** in both Rust Python Vidyut (`tools/vakya_ai_bridge.py recompile`) and JS WASM Vidyut (`vakya/dsl.js`).
+> Validated **0 errors / 0 warnings** via `tools/vakyagraph_dsl.py validate` and verified **`8/8 exact=True`** in both Rust Python Vidyut and JS WASM Vidyut.
 
 ```yaml
 ssl: 1
@@ -118,41 +121,14 @@ edges:
 
 ---
 
-## 4. Actual System Output (`.ssl`, Hybrid `parser.js` + `PaniniGraph v7.2` INT8 ONNX)
+## 4. Actual System Output (`.ssl` + Raw `v7.2` Diagnostic Scores)
 
-### Case A — Spaced Input (`tapaH svADyAyanirataM ...`)
-```yaml
-ssl: 1
-meta:
-  text: "tapaH svADyAyanirataM tapasvI vAgvidAM varam | nAradaM paripapracCa vAlmIkirmunipuNgavam ||"
-  script: slp1
-nodes:
-  e1: entity { stem: tapas, linga: n, vacana: sg, vibhakti: 2, surface: tapaH }
-  e2: entity { stem: svADyAyanirata, linga: m, vacana: sg, vibhakti: 2, surface: svADyAyanirataM }
-  e3: entity { stem: tapasvin, linga: m, vacana: sg, vibhakti: 1, surface: tapasvI }
-  e4: entity { stem: vAgvid, linga: m, vacana: pl, vibhakti: 6, surface: vAgvidAM }
-  e5: entity { stem: vara, linga: m, vacana: sg, vibhakti: 2, surface: varam }
-  e6: entity { stem: nArada, linga: m, vacana: sg, vibhakti: 2, surface: nAradaM }
-  k1: kriya.primary { dhatu: "06.0149", root: pracC, prefix: pari, manifest: tin_kartari, lakara: Lit, purusha: prathama, vacana: sg, surface: paripapracCa }
-  e7: entity { stem: vAlmIki, linga: m, vacana: sg, vibhakti: 1, surface: vAlmIkiH }
-  e8: entity { stem: munipuNgava, linga: m, vacana: sg, vibhakti: 2, surface: munipuNgavam }
-edges:
-  - e5 -[sambandha]-> e4
-  - e5 -[visheshana]-> e6
-  - e6 -[visheshana]-> e2
-  - e6 -[visheshana]-> e8
-  - k1 -[karma]-> e1
-  - k1 -[karma]-> e5
-  - k1 -[karta @abhihita]-> e7
-  - e7 -[visheshana]-> e3
-```
-
-### Case B — Joined Compound (`tapaHsvADyAyanirataM ...`)
 ```yaml
 ssl: 1
 meta:
   text: "tapaHsvADyAyanirataM tapasvI vAgvidAM varam | nAradaM paripapracCa vAlmIkirmunipuNgavam ||"
   script: slp1
+  ai_model: PaniniGraph-v7.2
 nodes:
   e1: entity { stem: tapaHsvADyAyanirata, linga: m, vacana: sg, vibhakti: 2, surface: tapaHsvADyAyanirataM }
   e2: entity { stem: tapasvin, linga: m, vacana: sg, vibhakti: 1, surface: tapasvI }
@@ -163,38 +139,32 @@ nodes:
   e6: entity { stem: vAlmIki, linga: m, vacana: sg, vibhakti: 1, surface: vAlmIkiH }
   e7: entity { stem: munipuNgava, linga: m, vacana: sg, vibhakti: 2, surface: munipuNgavam }
 edges:
-  - e1 -[visheshana]-> e4
-  - e4 -[sambandha]-> e3
-  - e5 -[visheshana]-> e1
-  - e5 -[visheshana]-> e7
-  - k1 -[karma]-> e5
-  - k1 -[karta @abhihita]-> e6
-  - e6 -[visheshana]-> e2
+  - e1 -[visheshana]-> e4 { src: ai, meta: { prob: 0.341, v7_score: -1.139, v7_label: VISHESHANA_ATTRIBUTIVE } }
+  - e4 -[sambandha]-> e3 { src: ai, meta: { prob: 0.690, v7_score: 1.314, v7_label: SHESHA_SHASHTHI_OTHER } }
+  - e5 -[visheshana]-> e1 { src: ai, meta: { prob: 0.382, v7_score: -0.796, v7_label: VISHESHANA_ATTRIBUTIVE } }
+  - e5 -[visheshana]-> e7 { src: ai, meta: { prob: 0.600, v7_score: 0.644, v7_label: VISHESHANA_ATTRIBUTIVE } }
+  - k1 -[karma]-> e5 { src: ai, meta: { prob: 0.709, v7_score: 0.888, v7_label: KARMA } }
+  - k1 -[karta @abhihita]-> e6 { src: ai, meta: { prob: 0.711, v7_score: 0.901, v7_label: KARTA } }
+  - e6 -[visheshana]-> e2 { src: ai, meta: { prob: 0.144, v7_score: -2.978, v7_label: VISHESHANA_ATTRIBUTIVE } }
 ```
+
+**Additional RAW H1 Diagnostic (`mode="raw"`, `PaniniGraph v7.2` INT8):**
+- `paripapracCa -[KARMA]-> tapaHsvADyAyaniratam`: **`prob=0.754, score=+1.122`** *(beats `nAradam`!)*
+- `paripapracCa -[KARMA]-> munipuNgavam`: `prob=0.711, score=+0.897`
+- `paripapracCa -[KARMA]-> nAradam`: `prob=0.709, score=+0.888`
+- `paripapracCa -[KARMA]-> varam`: `prob=0.290, score=-0.899`
+- `paripapracCa -[KARTA]-> vAlmIkiH`: `prob=0.711, score=+0.901`
+- `paripapracCa -[KARTA]-> tapasvI`: `prob=0.461, score=-0.156`
 
 ---
 
 ## 5. Automated `.ssl` Diff & Layered Fault Attribution
 
-### Case A — Spaced Input (`tools/ssl_diff.py` verbatim output)
-- **Exact Match:** `FAIL`
-- **Nodes:** `8/8` aligned (pred=9, Node F1=`0.9412`)
-- **Edges (LAS):** `5/7` (pred=8, LAS F1=`0.6667`, UAS F1=`0.6667`)
-- **Fault Layers:** `L0_TOKENIZATION`=3, `L3_NEURAL_SEMANTICS`=2
-
-| Layer | Code | Gold | Predicted | Diagnosis |
-|---|---|---|---|---|
-| `L0_TOKENIZATION` | `EXTRA_NODE_SPLIT` | `(absent)` | `e1:tapaH` | Extra predicted node 'e1:tapaH' — appears to be split prefix of compound 'e4:tapaHsvADyAyaniratam' (Auto-Samasa Collapse candidate!) |
-| `L0_TOKENIZATION` | `PARTIAL_COMPOUND_BOUNDARY` | `e4:tapaHsvADyAyaniratam` | `e2:svADyAyanirataM` | Token boundary mismatch: gold 'tapaHsvADyAyaniratam' vs pred 'svADyAyaniratam' |
-| `L3_NEURAL_SEMANTICS` | `EDGE_ATTACHMENT_OR_REL_DIFF` | `k1:paripapracCa -[karma]-> e3:nAradam` | `e5:varam -[visheshana]-> e6:nAradaM` | Missing gold edge k1:paripapracCa -[karma]-> e3:nAradam |
-| `L3_NEURAL_SEMANTICS` | `HEAD_MODIFIER_INVERSION` | `e3:nAradam -[visheshana]-> e5:varam` | `k1:paripapracCa -[karma]-> e5:varam` | Inverted head/modifier direction between 'e3:nAradam' and 'e5:varam' |
-| `L0_TOKENIZATION` | `CASCADING_EDGE_FROM_EXTRA_NODE` | `(none)` | `k1:paripapracCa -[karma]-> e1:tapaH` | Spurious edge caused by extra/unaligned token: k1:paripapracCa -[karma]-> e1:tapaH |
-
-### Case B — Joined Compound (`tools/ssl_diff.py` verbatim output)
+### `tools/ssl_diff.py` Verbatim Output
 - **Exact Match:** `FAIL`
 - **Nodes:** `8/8` aligned (pred=8, Node F1=`1.0000`)
 - **Edges (LAS):** `6/7` (pred=7, LAS F1=`0.8571`, UAS F1=`0.8571`)
-- **Fault Layers:** `L2_VYAKARANA_SOLVER`=1
+- **Fault Layers:** `L2_VYAKARANA_SOLVER`=1 *(plus sub-label `SHESHA_SHASHTHI_OTHER` vs `NIRDHARANA_SHASHTHI` & L1/L3 diagnostics below)*
 
 | Layer | Code | Gold | Predicted | Diagnosis |
 |---|---|---|---|---|
@@ -204,31 +174,27 @@ edges:
 
 ## 6. Deep Root-Cause Breakdown (By Layer)
 
-1. **`L0_TOKENIZATION` — Missing Auto-Samasa Collapse (`8.3.36 vA Sari`):**
-   - In printed Sanskrit texts and user input, internal-visarga Samasas (`tapaH + svADyAyaniratam`, `manaH + SAntiH`, `antaH + puram`, `yaSaH + kAyaH`, `punaH + janma`, `prAtaH + kAle`, `bahiH + dvAram`, `niH + sAraH`) frequently contain a typographic space after the visarga (`ः`).
-   - Splitting `tapaH` breaks vibhakti/linga consistency: `tapas` (`n.1/2.1`) becomes an orphan noun, and on Dvikarmaka verbs (`1.4.51`) it illegally consumes the 2nd Karma slot.
-   - **Recommended L0 Mechanism:** Add a deterministic/scored **Auto-Samasa Collapse** pre-pass (or candidate lattice merge) whenever a known `s`-stem visarga prefix (`tapaH`, `manaH`, `yaSaH`, `antaH`, `punaH`, `prAtaH`, `bahiH`, `niH`, `duH`, `tejaH`, `ojaH`, `vayaH`, `SiraH`, `uraH`) precedes a voiceless/sibilant-initial token (`8.3.36`) and collapsing eliminates a gender/karaka-inconsistent orphan. Log the collapse transparently in `.ssl` `meta.sandhi_ops`.
-2. **`L2_VYAKARANA_SOLVER` — `adj -> adj` Same-Vibhakti Visheshana Chaining (Star-on-Visheshya Invariant):**
-   - Even on the clean joined input (Case B), the solver allowed `tapaHsvADyAyanirataM -[visheshana]-> varam` (creating a 2-hop chain `nAradaM -> tapaHsvADyAyanirataM -> varam`) instead of a flat star on the noun *visheshya* `nAradaM`.
-   - **Recommended L2 Mechanism (both `pipeline/v7_factorizer_solver.py` and `vakya/paninigraph_v7_client.js`):** Enforce a **Star-on-Visheshya** constraint in Stage 1/4: if node `H` is itself attached as a same-vibhakti `VISHESHANA_ATTRIBUTIVE` of a concrete head `V`, another agreeing `VISHESHANA_ATTRIBUTIVE` `M` MUST attach directly to `V` (star), NOT chain onto `H`! (Note: cross-vibhakti modifiers like `2.3.41` `vAgvidAm (V6) -> varam (V2)` are NOT same-vibhakti and remain cleanly attached to `varam`!)
-3. **`L3_NEURAL_SEMANTICS` — Head/Modifier Priority on `O1_HUMAN_DEVA` Proper Nouns vs. Superlative Adjectives (`varam`) + Dvikarmaka `1.4.51`:**
-   - In Case A, Head 2 inverted `varam -> nAradaM` (making the superlative adjective `varam` the Karma of `paripapracCa` instead of the proper noun `nAradaM`) once `tapaH` occupied the second Karma slot.
-   - **AI Team Consideration (`v7.3` / next data bank):**
-     - Ensure H2 training/negative mining strongly penalizes `superlative_adj (vara/SrezWa/uttama) -[VISHESHANA]-> proper_noun (O1_HUMAN_DEVA)` direction inversions even when the superlative already owns a `2.3.41` Nirdharana Shashthi (`vAgvidAm -> varam`).
-     - Ensure Dvikarmaka `pracC` (`1.4.51`) distinguishes `GAUNA_KARMA` (animate `O1_HUMAN_DEVA` addressee, e.g. `nAradam`) vs. `PRADHANA_KARMA` (`O12_KNOWLEDGE_SPEECH` question/topic, e.g. `praSnam` / `vfttAntam`), and penalizes `O11_ACTION_BHAVA` / `O13` abstract stray nouns (`tapaH`) as false Karmas of `pracC`.
-4. **`.ssl` DSL Evolution Considerations (Future `ssl/1.1`):**
-   - Optional structured `samasa:` metadata on `entity` nodes (`samasa: { class: saptami_tatpurusha, parts: [tapas, svADyAya, nirata], sutra: "8.3.36" }`) so compounds remain **1 node** at the vakya graph level while exposing internal compound structure cleanly.
-   - Optional `sandhi_ops:` in doc `meta:` to audit every L0 split (`8.2.66`) and collapse (`8.3.36`).
-   - Optional `sub_role` metadata (`gauna_karma` vs `pradhana_karma`; `nirdharana_shashthi` vs `shesha_shashthi`).
+1. **`L2_VYAKARANA_SOLVER` — `adj -> adj` Same-Vibhakti Visheshana Chaining (Star-on-Visheshya Invariant):**
+   - In `pipeline/v7_factorizer_solver.py` (and mirrored JS `vakya/paninigraph_v7_client.js`), Stage 1/4 allows a `VISHESHANA_ATTRIBUTIVE` node (`tapaHsvADyAyaniratam`) to act as the head of another same-vibhakti `VISHESHANA_ATTRIBUTIVE` (`varam`), producing a 2-hop chain `nAradam -> tapaHsvADyAyaniratam -> varam`.
+   - **Fix:** Enforce **Star-on-Visheshya** in Stage 4 (either as a hard solver constraint or post-assignment canonical flattening): whenever `M` attaches via same-vibhakti `VISHESHANA_ATTRIBUTIVE` to `H`, and `H` itself attaches via same-vibhakti `VISHESHANA_ATTRIBUTIVE` to `V`, re-parent `M` directly onto `V`! Cross-vibhakti modifiers (`vAgvidAm V6 -> varam V2`) are untouched.
+2. **`L1_MORPH_ONTOLOGY` — 3 Concrete Lexical / Featurizer Gaps:**
+   - **`vara` missing from `SUPERLATIVE_ADJ_STEMS`** (`pipeline/v7_node_featurizer.py:66-71`): `varizWa`, `SrezWa`, `uttama`, `pramuKa`, `agrya` are listed, but **`vara`** ("foremost/best") is absent! Adding `"vara"` immediately activates `h2_compat_flags` for **`2.3.41` `NIRDHARANA_SHASHTHI`** (`varam -> vAgvidAm`).
+   - **`nirata` & `vAgvid` missing from `amarakosha_ontology.json`:** `tapaHsvADyAyanirata` has compound tail `nirata` (`ni+ram+kta` = "devoted to"), which maps to `None` instead of `O10_QUALITY_GUNA` (`[9]`); `vAgvid` ("knower of speech", tail `vid`) maps to `None` instead of `O1_HUMAN_DEVA` (`[0]`). Adding `nirata -> [9]` (and common `-rata`/`-nirata`/`-yukta`/`-sTa`/`-parAyaRa` compound adjective tails) plus `vAgvid -> [0]` gives `2.4.26` compound-tail grounding exact signal.
+   - **`tapasvin` (`-vin`/`-in`/`-mat`/`-vat` possessive Taddhita adjectives `5.2.94/102`):** `tapasvin` is tagged only `[0]` (`O1_HUMAN_DEVA`), so `h2_compat_flags[3]` (`is_trilinga_adj`) is `0`, causing Head 2 to score `vAlmIkiH -[VISHESHANA]-> tapasvI` at **`-2.978 (prob=0.144)`**! Detecting productive possessive adjective suffixes (`-in`, `-vin`, `-min`, `-mat`, `-vat`) in `h2_compat_flags[3]` (or dual-tagging `[0, 9]`) generalizes cleanly across the entire language without hardcoding stems!
+3. **`L3_NEURAL_SEMANTICS` — RAW H1 Proper-Noun vs. OOV-Compound Ranking & H2 Attributive Calibration:**
+   - In RAW H1, `tapaHsvADyAyaniratam` (`0.754`) outranked `nAradam` (`0.709`) as Karma of `pracC`, and in H2 both `vAlmIkiH -> tapasvI` (`-2.978`) and `nAradam -> tapaHsvADyAyaniratam` (`-0.796`) were negative. Fixing the L1 ontology/adjective-flag gaps above + adding multi-epithet shloka frames (1 proper noun + 2-3 agreeing compound/`-vin`/superlative epithets + `2.3.41` Nirdharana Shashthi) will make both RAW H1 and H2 cleanly positive and well-calibrated.
+4. **Optional Non-Blocking Note (UX / Pre-Parser Only):**
+   - In the canonical verse `tapaHsvADyAyanirataM` has **no space** after `tapaH` (`8.3.36`). If a user accidentally types a space (`tapaH svADyAyanirataM`), `tapaH` splits off as a stray `n.2.1` node; an optional frontend/pre-parser `8.3.36` Auto-Samasa Collapse hint can be explored separately without conflating it with the core L1/L2/L3 fixes above.
 
 ---
 
 ## 7. Acceptance Criteria
 
-- [ ] **Case B (Joined Compound):** `python3 tools/ssl_diff.py gold.ssl pred_joined.ssl` exits `0` (`Exact Match: PASS`, `7/7 LAS F1 = 1.0000`, `0` `ADJ_ON_ADJ_VISHESHANA_CHAINING` faults) on BOTH `pipeline/v7_factorizer_solver.py` and `vakya/paninigraph_v7_client.js`.
-- [ ] **Case A (Spaced Input):** L0 Auto-Samasa Collapse collapses `tapaH + svADyAyanirataM -> tapaHsvADyAyanirataM` (logging `8.3.36` in `meta.sandhi_ops`) OR H2/H1 never inverts `varam -> nAradaM`; `ssl_diff.py` exits `0` (`Exact Match: PASS`).
-- [ ] **Permutation Invariance:** `0%` edge diff across 20 random word-order permutations of the 8 padas.
-- [ ] **Zero Regression:** All existing `v7.2` locked 7-split gates, `13-family`, `204-perm`, and `SamskritLearning/tests/vakya_audit.mjs` stay at `100%`.
+- [ ] `python3 tools/ssl_diff.py gold.ssl pred.ssl` exits `0` (`Exact Match: PASS`, `7/7 LAS F1 = 1.0000`, `0` `ADJ_ON_ADJ_VISHESHANA_CHAINING` faults) on BOTH `pipeline/v7_factorizer_solver.py` and `vakya/paninigraph_v7_client.js`.
+- [ ] `varam -> vAgvidAm` predicts **`NIRDHARANA_SHASHTHI`** (`2.3.41`, not `SHESHA_SHASHTHI_OTHER`).
+- [ ] `vAlmIkiH -> tapasvI` and `nAradam -> tapaHsvADyAyaniratam` achieve positive H2 attachment logits (`score > 0`, `prob > 0.50`), and `nAradam` outranks `tapaHsvADyAyaniratam` in RAW H1 `KARMA`.
+- [ ] `10/10` random word-order permutations remain `100%` identical (`0%` order drop).
+- [ ] Zero regression across `v7.2` locked 7-split gates, `13-family`, `204-perm`, `tools/test_vakyagraph_dsl.py`, and `SamskritLearning/tests/vakya_audit.mjs`.
 
 ---
 
@@ -237,4 +203,9 @@ edges:
 ### `[2026-12-30 08:22 IST] @usage-team (SamskritLearning + Scholar Review)`
 - **Action:** `REPORTED`
 - **Commit / Tag:** `samskrit-datagen-meta@5badb69` / `SamskritLearning@37c045f` / `PaniniGraph-70M@v7.2`
-- **Notes:** Filed as the inaugural `.ssl`-driven cross-team issue using `tools/ssl_diff.py` + `issues/ISSUE_TEMPLATE.md`. Scholar review confirmed: (1) `tapasvI` (`m.1.1`) strictly attaches to `vAlmIkiH` (`m.1.1`), NOT `nAradam` (`m.2.1`); (2) `tapaHsvADyAyaniratam` (`m.2.1`) must stay a single compound node for vibhakti consistency (`8.3.36`); (3) `munipuNgavam` (`m.2.1`) attaches to `nAradam` despite sandhi adjacency to `vAlmIkiH` (`8.2.66`); (4) `vAgvidAm` (`m.6.3`) attaches to `varam` via `2.3.41` Nirdharana Shashthi. Ready for AI + Grammar teams to triage L0/L2/L3 fixes independently!
+- **Notes:** Filed inaugural `.ssl`-driven issue using `tools/ssl_diff.py` + `issues/ISSUE_TEMPLATE.md`.
+
+### `[2026-12-30 08:35 IST] @usage-team (Refinement & Deep Verification)`
+- **Action:** `TRIAGED`
+- **Commit / Tag:** `PaniniGraph-70M@v7.2` (`onnx_int8`)
+- **Notes:** Clarified that the canonical shloka has **no space** in `tapaHsvADyAyanirataM` (`8.3.36`) and removed the accidental-space variant from primary scope so the AI team has zero distraction. Live `RAW` vs `FULL` + ontology audit on the true unspaced shloka isolated 4 genuine L1/L2/L3 root causes: (1) L2 `adj->adj` Visheshana chaining (`tapaHsvADyAyaniratam -> varam` instead of `nAradam -> varam`); (2) `vara` missing from `SUPERLATIVE_ADJ_STEMS` causing `SHESHA_SHASHTHI_OTHER` instead of `2.3.41` `NIRDHARANA_SHASHTHI` on `varam -> vAgvidAm`; (3) `nirata`/`vAgvid` missing from `amarakosha_ontology.json` + missing `-vin`/`-in`/`-mat`/`-vat` possessive-adjective compat flag on `tapasvin`; (4) RAW H1 (`tapaHsvADyAyaniratam 0.754 > nAradam 0.709`) and negative H2 logits (`vAlmIkiH->tapasvI -2.978`, `nAradam->tapaHsvADyAyaniratam -0.796`).
