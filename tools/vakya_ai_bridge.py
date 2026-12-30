@@ -1,0 +1,1214 @@
+#!/usr/bin/env python3
+"""
+tools/vakya_ai_bridge.py — Bidirectional Python Vidyut + Multi-Model AI <-> VakyaGraph DSL (vkg/1) Bridge
+=========================================================================================================
+Full cross-team communication system uniting:
+  1. Native Rust Python `vidyut` (vidyut.prakriya + vidyut.lipi + optional vidyut.kosha)
+     — portable across Linux GPU servers (with full Kosha) AND dev laptops/macOS (without Kosha!)
+  2. `PaniniGraphV7Runner` (v7.2 / v7.1 / v7.0 ONNX — Head 1 Yogyata, Head 2 Samarthya,
+     Head 3 Sub-Clause Reranker, Stage 5 Shared-Akanksha DAG & Adhyahara)
+  3. Optional `PaniniGraphPipeline` (v6.0 Main + Samasa ONNX compound analyzer)
+  4. Schema-validated `VakyaGraph DSL (vkg/1)` (`tools/vakyagraph_dsl.py`)
+     — 100% compatible with `/vakya/` Web Studio's Graph DSL Import/Export modal!
+  5. Reverse Paninian Recompiler (`recompile_doc` / `recompile_vkg`)
+     — synthesizes Sanskrit sentences from any `.vkg` via Rust `vidyut.prakriya` with sutra traceability.
+
+Quick CLI examples:
+  python3 tools/vakya_ai_bridge.py parse "रामः वनं गत्वा रावणं हत्वा सीताम् आनयति ।" --recompile
+  python3 tools/vakya_ai_bridge.py parse "bAlakaH BojanaM kftvA pAWaM paWati ." --script slp1 -o out.vkg
+  python3 tools/vakya_ai_bridge.py recompile out.vkg --trace
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+for _p in (str(REPO_ROOT / "pipeline"), str(REPO_ROOT / "tools")):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+from vidyut import lipi as vlipi  # type: ignore
+from vidyut import prakriya as vprak  # type: ignore
+
+from vakyagraph_dsl import (  # noqa: E402
+    DSL_VERSION,
+    IDX_TO_PURUSHA,
+    IDX_TO_VACANA,
+    PURUSHA_TO_IDX,
+    VACANA_TO_IDX,
+    ValidationResult,
+    VakyaEdge,
+    VakyaGraphDoc,
+    VakyaNode,
+    dump_vkg,
+    from_v7_prediction,
+    validate_vkg,
+)
+
+# ============================================================================
+# 1. VIDYUT ENUM MAPS & SCRIPT CONVERSION
+# ============================================================================
+GANA_NUM_TO_ENUM = {
+    1: vprak.Gana.Bhvadi,
+    2: vprak.Gana.Adadi,
+    3: vprak.Gana.Juhotyadi,
+    4: vprak.Gana.Divadi,
+    5: vprak.Gana.Svadi,
+    6: vprak.Gana.Tudadi,
+    7: vprak.Gana.Rudhadi,
+    8: vprak.Gana.Tanadi,
+    9: vprak.Gana.Kryadi,
+    10: vprak.Gana.Curadi,
+}
+
+LAKARA_TO_ENUM = {
+    "Lat": vprak.Lakara.Lat, "LAT": vprak.Lakara.Lat,
+    "Lit": vprak.Lakara.Lit, "LIT": vprak.Lakara.Lit,
+    "Lut": vprak.Lakara.Lut, "LUT": vprak.Lakara.Lut,
+    "Lrt": vprak.Lakara.Lrt, "LRT": vprak.Lakara.Lrt,
+    "Lot": vprak.Lakara.Lot, "LOT": vprak.Lakara.Lot,
+    "Lan": vprak.Lakara.Lan, "LAN": vprak.Lakara.Lan,
+    "VidhiLin": vprak.Lakara.VidhiLin, "VIDHILIN": vprak.Lakara.VidhiLin,
+    "AshirLin": vprak.Lakara.AshirLin, "ASHIRLIN": vprak.Lakara.AshirLin,
+    "Lun": vprak.Lakara.Lun, "LUN": vprak.Lakara.Lun,
+    "Lrn": vprak.Lakara.Lrn, "LRN": vprak.Lakara.Lrn,
+}
+
+LINGA_TO_ENUM = {
+    "m": vprak.Linga.Pum, "M": vprak.Linga.Pum,
+    "f": vprak.Linga.Stri, "F": vprak.Linga.Stri,
+    "n": vprak.Linga.Napumsaka, "N": vprak.Linga.Napumsaka,
+    "t": vprak.Linga.Pum, "T": vprak.Linga.Pum,
+}
+
+VIB_INT_TO_ENUM = {
+    1: vprak.Vibhakti.Prathama,
+    2: vprak.Vibhakti.Dvitiya,
+    3: vprak.Vibhakti.Trtiya,
+    4: vprak.Vibhakti.Caturthi,
+    5: vprak.Vibhakti.Panchami,
+    6: vprak.Vibhakti.Sasthi,
+    7: vprak.Vibhakti.Saptami,
+    8: vprak.Vibhakti.Sambodhana,
+}
+
+VAC_INT_TO_ENUM = {
+    1: vprak.Vacana.Eka,
+    2: vprak.Vacana.Dvi,
+    3: vprak.Vacana.Bahu,
+}
+
+PUR_INT_TO_ENUM = {
+    1: vprak.Purusha.Prathama,
+    2: vprak.Purusha.Madhyama,
+    3: vprak.Purusha.Uttama,
+}
+
+SANADI_TO_ENUM = {
+    "nic": vprak.Sanadi.Ric,
+    "Ric": vprak.Sanadi.Ric,
+    "san": vprak.Sanadi.san,
+    "yan": vprak.Sanadi.yaN,
+    "yaN": vprak.Sanadi.yaN,
+    "yanluk": vprak.Sanadi.yaNluk,
+    "kyac": vprak.Sanadi.kyac,
+    "kyan": vprak.Sanadi.kyaN,
+    "kyaN": vprak.Sanadi.kyaN,
+    "kamyac": vprak.Sanadi.kAmyac,
+    "kAmyac": vprak.Sanadi.kAmyac,
+}
+
+MANIFEST_TO_KRT_ENUM = {
+    "krt_ktavatu": vprak.Krt.ktavatu,
+    "krt_kta": vprak.Krt.kta,
+    "krt_kta_kartr": vprak.Krt.kta,
+    "krt_tavyat": vprak.Krt.tavyat,
+    "krt_aniyar": vprak.Krt.anIyar,
+    "krt_lyut": vprak.Krt.lyuw,
+    "sub_ktva": vprak.Krt.ktvA,
+    "sub_lyap": vprak.Krt.ktvA,  # 7.1.37: vidyut derives lyap automatically from ktvA + upasarga!
+    "sub_tumun": vprak.Krt.tumun,
+    "sati_kta_kartr": vprak.Krt.kta,
+    "sati_kta_karma": vprak.Krt.kta,
+    "sati_shatr": vprak.Krt.Satf,
+    "sati_shanach": vprak.Krt.SAnac,
+    "vish_shatr": vprak.Krt.Satf,
+    "vish_shanach": vprak.Krt.SAnac,
+    "vish_trch": vprak.Krt.tfc,
+    "vish_nvul": vprak.Krt.Rvul,
+}
+
+COMMON_AVYAYAS: Dict[str, str] = {
+    "na": "negation", "mA": "prohibition", "hi": "indeed", "ca": "and", "vA": "or",
+    "aTavA": "or", "iti": "quotative", "eva": "only/indeed", "api": "also/even",
+    "tu": "but", "kintu": "but", "parantu": "but", "yadi": "if", "tarhi": "then",
+    "yadA": "when", "tadA": "then", "yatra": "where", "tatra": "there", "atra": "here",
+    "kutra": "where?", "sarvatra": "everywhere", "kadA": "when?", "sadA": "always",
+    "aDunA": "now", "adya": "today", "SvaH": "tomorrow", "hyaH": "yesterday",
+    "saha": "with (upapada V3)", "sArDam": "with", "sAkam": "with", "samam": "with",
+    "vinA": "without", "namaH": "salutation (upapada V4)", "svasti": "blessing",
+    "alam": "enough", "aBitaH": "around", "paritaH": "around", "prati": "towards",
+    "BUyaH": "again", "punaH": "again", "SIram": "quickly", "SIGram": "quickly",
+    "SanEH": "slowly", "uccEH": "loudly", "tUzRIm": "silently", "nIcEH": "lowly",
+    "kila": "indeed", "Kalu": "indeed", "nanu": "surely", "aho": "oh",
+}
+
+# High-frequency pronouns for portable fallback when vidyut-kosha binary is not mounted
+PRONOUN_TABLE: Dict[str, List[Tuple[str, str, int, int]]] = {
+    "aham": [("asmad", "m", 1, 1)], "mAm": [("asmad", "m", 2, 1)], "mayA": [("asmad", "m", 3, 1)],
+    "mahyam": [("asmad", "m", 4, 1)], "mat": [("asmad", "m", 5, 1)], "mama": [("asmad", "m", 6, 1)],
+    "mayi": [("asmad", "m", 7, 1)], "vayam": [("asmad", "m", 1, 3)], "asmAn": [("asmad", "m", 2, 3)],
+    "asmABiH": [("asmad", "m", 3, 3)], "asmAkam": [("asmad", "m", 6, 3)],
+    "tvam": [("yuzmad", "m", 1, 1)], "tvAm": [("yuzmad", "m", 2, 1)], "tvayA": [("yuzmad", "m", 3, 1)],
+    "tuByam": [("yuzmad", "m", 4, 1)], "tava": [("yuzmad", "m", 6, 1)], "tvayi": [("yuzmad", "m", 7, 1)],
+    "yUyam": [("yuzmad", "m", 1, 3)], "yuzmAkam": [("yuzmad", "m", 6, 3)],
+    "saH": [("tad", "m", 1, 1)], "sa": [("tad", "m", 1, 1)], "tam": [("tad", "m", 2, 1)],
+    "tena": [("tad", "m", 3, 1)], "tasmE": [("tad", "m", 4, 1)], "tasmAt": [("tad", "m", 5, 1)],
+    "tasya": [("tad", "m", 6, 1)], "tasmin": [("tad", "m", 7, 1)],
+    "sA": [("tad", "f", 1, 1)], "tAm": [("tad", "f", 2, 1)], "tayA": [("tad", "f", 3, 1)],
+    "tasyAH": [("tad", "f", 6, 1)], "tat": [("tad", "n", 1, 1), ("tad", "n", 2, 1)],
+    "te": [("tad", "m", 1, 3), ("tad", "f", 1, 2)], "tAn": [("tad", "m", 2, 3)], "tEH": [("tad", "m", 3, 3)],
+    "tezAm": [("tad", "m", 6, 3)],
+    "ayam": [("idam", "m", 1, 1)], "iyam": [("idam", "f", 1, 1)], "idam": [("idam", "n", 1, 1), ("idam", "n", 2, 1)],
+    "kaH": [("kim", "m", 1, 1)], "kA": [("kim", "f", 1, 1)], "kim": [("kim", "n", 1, 1), ("kim", "n", 2, 1)],
+    "kam": [("kim", "m", 2, 1)], "kena": [("kim", "m", 3, 1)], "kasya": [("kim", "m", 6, 1)],
+    "yaH": [("yad", "m", 1, 1)], "yA": [("yad", "f", 1, 1)], "yat": [("yad", "n", 1, 1), ("yad", "n", 2, 1)],
+}
+
+UPASARGA_LIST_SLP1: List[str] = [
+    "samA", "upA", "prati", "pari", "aBi", "aDi", "ati", "anu", "apa", "ava",
+    "upa", "nir", "nis", "dur", "dus", "sam", "pra", "parA", "vi", "ni", "ut", "ud", "su", "api", "A",
+]
+
+# Common subanta endings for portable Vidyut-verified stem recovery when Kosha binary is absent
+PORTABLE_SUBANTA_PATTERNS: List[Tuple[str, str, str, int, int]] = [
+    # (suffix, stem_replace, linga, vibhakti, vacana)
+    ("AByAm", "a", "m", 3, 2), ("AByAm", "a", "m", 4, 2), ("AByAm", "a", "m", 5, 2),
+    ("eByaH", "a", "m", 4, 3), ("eByaH", "a", "m", 5, 3),
+    ("AnAm", "a", "m", 6, 3), ("ARAm", "a", "m", 6, 3),
+    ("ezu", "a", "m", 7, 3),
+    ("ena", "a", "m", 3, 1), ("eRa", "a", "m", 3, 1),
+    ("Aya", "a", "m", 4, 1),
+    ("At", "a", "m", 5, 1),
+    ("asya", "a", "m", 6, 1),
+    ("e", "a", "m", 7, 1),
+    ("AH", "a", "m", 1, 3), ("An", "a", "m", 2, 3), ("EH", "a", "m", 3, 3),
+    ("aH", "a", "m", 1, 1), ("am", "a", "m", 2, 1), ("am", "a", "n", 1, 1), ("am", "a", "n", 2, 1),
+    ("Ani", "a", "n", 1, 3), ("Ani", "a", "n", 2, 3),
+    ("ayA", "A", "f", 3, 1), ("AyE", "A", "f", 4, 1), ("AyAH", "A", "f", 5, 1), ("AyAH", "A", "f", 6, 1),
+    ("AyAm", "A", "f", 7, 1), ("Am", "A", "f", 2, 1), ("A", "A", "f", 1, 1), ("ABiH", "A", "f", 3, 3),
+    ("In", "i", "m", 2, 3), ("iH", "i", "m", 1, 1), ("im", "i", "m", 2, 1), ("inA", "i", "m", 3, 1),
+    ("aye", "i", "m", 4, 1), ("eH", "i", "m", 5, 1), ("eH", "i", "m", 6, 1), ("O", "i", "m", 7, 1),
+    ("uH", "u", "m", 1, 1), ("um", "u", "m", 2, 1), ("unA", "u", "m", 3, 1), ("ave", "u", "m", 4, 1),
+    ("oH", "u", "m", 5, 1), ("oH", "u", "m", 6, 1),
+    ("I", "in", "m", 1, 1), ("inam", "in", "m", 2, 1), ("inA", "in", "m", 3, 1),
+    ("Am", "", "m", 6, 3), ("Am", "", "f", 6, 3),
+]
+
+
+def has_devanagari(text: str) -> bool:
+    return any("\u0900" <= ch <= "\u097F" for ch in (text or ""))
+
+
+def to_slp1(text: str) -> str:
+    s = (text or "").strip()
+    if not s:
+        return ""
+    if has_devanagari(s):
+        return vlipi.transliterate(s, vlipi.Scheme.Devanagari, vlipi.Scheme.Slp1)
+    if any(ch in s for ch in "āīūṛṝḷṃḥṅñṭḍṇśṣĀĪŪṚ"):
+        return vlipi.transliterate(s, vlipi.Scheme.Iast, vlipi.Scheme.Slp1)
+    return s
+
+
+def to_deva(text: str) -> str:
+    s = (text or "").strip()
+    if not s or has_devanagari(s):
+        return s
+    return vlipi.transliterate(s, vlipi.Scheme.Slp1, vlipi.Scheme.Devanagari)
+
+
+def normalize_final_anusvara_slp1(tok: str) -> str:
+    """Normalize final anusvara M -> m for Vidyut Kosha/Prakriya lookup (e.g. vanaM -> vanam)."""
+    s = re.sub(r"[|।॥,.!?;:\"'\(\)\[\]]+", "", (tok or "").strip())
+    if s.endswith("M"):
+        s = s[:-1] + "m"
+    return s
+
+
+def split_into_vakyas(text: str) -> List[str]:
+    """
+    Split prose multi-sentence input into independent vakyas while keeping
+    2-hemistich shlokas (`... । ... ॥` or `... | ... ||`) together as one vakya!
+    """
+    raw = (text or "").strip()
+    if not raw:
+        return []
+    # Keep shloka half-verse `। ... ॥` or `| ... ||` intact; split on `॥`, `||`, `.`, `?`, `!`
+    if ("॥" in raw or "||" in raw):
+        parts = re.split(r"(?:॥|\|\|)+", raw)
+        out = [re.sub(r"[।|]+", " ", p).strip() for p in parts if p.strip()]
+        return [x for x in out if x]
+    parts = re.split(r"[।|.?!;\n]+", raw)
+    return [p.strip() for p in parts if p.strip()]
+
+
+# ============================================================================
+# 2. PORTABLE PYTHON VIDYUT ANALYZER & RECOMPILER
+# ============================================================================
+class VidyutBridgeEngine:
+    """
+    Portable Python Vidyut 0.4.0 analyzer + Paninian recompiler.
+      - Uses full Rust `vidyut.kosha.Kosha` automatically when mounted (AI server / VIDYUT_KOSHA_DIR)
+      - Falls back cleanly to Vidyut Prakriya-verified morphological analysis on laptops/CI!
+      - Synthesizes Tinanta, Krdanta, and Subanta forms directly via Rust `vidyut.prakriya.Vyakarana`.
+    """
+
+    def __init__(
+        self,
+        dhatu_meta: Optional[Dict[str, dict]] = None,
+        ont_map: Optional[Dict[str, List[Any]]] = None,
+        kosha_dir: Optional[Union[str, Path]] = None,
+    ):
+        self.vyakarana = vprak.Vyakarana()
+        self.dhatu_meta: Dict[str, dict] = dhatu_meta or {}
+        self.ont_map: Dict[str, List[Any]] = ont_map or {}
+        self._derive_cache: Dict[tuple, List[str]] = {}
+        self._cand_cache: Dict[str, List[dict]] = {}
+        self._root_to_dhatu_ids: Dict[str, List[str]] = {}
+        self._rebuild_dhatu_index()
+
+        # Optional Rust Vidyut Kosha (auto-discovered if available on disk)
+        self.kosha = None
+        self._server_engine = None
+        self._try_mount_kosha(kosha_dir)
+
+        # Portable reverse-form index (built lazily from common roots if no Kosha mounted)
+        self._portable_verb_index: Optional[Dict[str, List[dict]]] = None
+
+    def _rebuild_dhatu_index(self) -> None:
+        self._root_to_dhatu_ids.clear()
+        for did, meta in self.dhatu_meta.items():
+            for key in (meta.get("root_slp1", ""), meta.get("aupadeshika_slp1", "")):
+                if key:
+                    self._root_to_dhatu_ids.setdefault(key, []).append(did)
+                    clean = re.sub(r"[~^\\]", "", key)
+                    if clean and clean != key:
+                        self._root_to_dhatu_ids.setdefault(clean, []).append(did)
+
+    def _try_mount_kosha(self, kosha_dir: Optional[Union[str, Path]]) -> None:
+        candidates = []
+        if kosha_dir:
+            candidates.append(Path(kosha_dir))
+        if os.environ.get("VIDYUT_KOSHA_DIR"):
+            candidates.append(Path(os.environ["VIDYUT_KOSHA_DIR"]))
+        candidates.append(Path("/home/samarth/AIExp/samskrit-ml/reference_data/vidyut-data/kosha"))
+        for kp in candidates:
+            if kp.exists():
+                try:
+                    from vidyut import kosha as vkosha  # type: ignore
+                    self.kosha = vkosha.Kosha(str(kp))
+                    # Also try reusing pipeline.panini_engine.PaniniEngine if server artifacts exist
+                    if Path("/home/samarth/AIExp/samskrit-ml/artifacts/profiles/dhatu_meta.json").exists():
+                        from panini_engine import PaniniEngine as ServerPaniniEngine  # type: ignore
+                        self._server_engine = ServerPaniniEngine(load_kosha=True)
+                    break
+                except Exception:
+                    self.kosha = None
+
+    # ---- Vidyut Prakriya Direct Derivation ----
+    def resolve_dhatu_id(self, dhatu_code_or_root: str) -> Optional[str]:
+        s = (dhatu_code_or_root or "").strip()
+        if not s:
+            return None
+        if s in self.dhatu_meta:
+            return s
+        if f"DHATU:{s}" in self.dhatu_meta:
+            return f"DHATU:{s}"
+        slp = to_slp1(s)
+        hits = self._root_to_dhatu_ids.get(slp) or self._root_to_dhatu_ids.get(re.sub(r"[~^\\]", "", slp))
+        if hits:
+            # Prefer TIER_A_CORE
+            hits_sorted = sorted(hits, key=lambda d: (0 if self.dhatu_meta[d].get("tier") == "TIER_A_CORE" else 1, d))
+            return hits_sorted[0]
+        return None
+
+    def derive_tinanta(
+        self,
+        dhatu_id: str,
+        abhihita_slot: str = "KARTA",
+        lakara: str = "Lat",
+        purusha: int = 1,
+        vacana: int = 1,
+        upasargas: Optional[List[str]] = None,
+        sanadi: Optional[List[str]] = None,
+    ) -> List[str]:
+        did = self.resolve_dhatu_id(dhatu_id) or dhatu_id
+        meta = self.dhatu_meta.get(did)
+        if not meta:
+            return []
+        upas = tuple(u for u in (upasargas or []) if u)
+        sans = tuple(s for s in (sanadi or []) if s)
+        ckey = ("T", did, abhihita_slot, lakara, purusha, vacana, upas, sans)
+        if ckey in self._derive_cache:
+            return self._derive_cache[ckey]
+        try:
+            d = vprak.Dhatu.mula(
+                meta["aupadeshika_slp1"],
+                GANA_NUM_TO_ENUM[meta["gana"]],
+                prefixes=list(upas),
+                sanadi=[SANADI_TO_ENUM[s] for s in sans if s in SANADI_TO_ENUM],
+            )
+            prayoga = (
+                vprak.Prayoga.Kartari if abhihita_slot == "KARTA"
+                else (vprak.Prayoga.Karmani if abhihita_slot == "KARMA" else vprak.Prayoga.Bhave)
+            )
+            pada = vprak.Pada.Tinanta(
+                dhatu=d,
+                prayoga=prayoga,
+                lakara=LAKARA_TO_ENUM.get(lakara, vprak.Lakara.Lat),
+                purusha=PUR_INT_TO_ENUM.get(purusha, vprak.Purusha.Prathama),
+                vacana=VAC_INT_TO_ENUM.get(vacana, vprak.Vacana.Eka),
+            )
+            forms = [p.text for p in self.vyakarana.derive(pada)]
+        except Exception:
+            forms = []
+        self._derive_cache[ckey] = forms
+        return forms
+
+    def derive_kridanta(
+        self,
+        dhatu_id: str,
+        manifest: str,
+        linga: Optional[str] = None,
+        vibhakti: Optional[int] = None,
+        vacana: Optional[int] = None,
+        upasargas: Optional[List[str]] = None,
+        sanadi: Optional[List[str]] = None,
+    ) -> List[str]:
+        did = self.resolve_dhatu_id(dhatu_id) or dhatu_id
+        meta = self.dhatu_meta.get(did)
+        krt_enum = MANIFEST_TO_KRT_ENUM.get(manifest)
+        if not meta or krt_enum is None:
+            return []
+        upas = tuple(u for u in (upasargas or []) if u)
+        sans = tuple(s for s in (sanadi or []) if s)
+        ckey = ("K", did, manifest, linga, vibhakti, vacana, upas, sans)
+        if ckey in self._derive_cache:
+            return self._derive_cache[ckey]
+        try:
+            d = vprak.Dhatu.mula(
+                meta["aupadeshika_slp1"],
+                GANA_NUM_TO_ENUM[meta["gana"]],
+                prefixes=list(upas),
+                sanadi=[SANADI_TO_ENUM[s] for s in sans if s in SANADI_TO_ENUM],
+            )
+            pr = vprak.Pratipadika.krdanta(dhatu=d, krt=krt_enum)
+            if manifest in ("sub_ktva", "sub_lyap", "sub_tumun") or linga is None or vibhakti == 0:
+                pada = vprak.Pada.make_avyaya(pratipadika=pr)
+            else:
+                pada = vprak.Pada.Subanta(
+                    pratipadika=pr,
+                    linga=LINGA_TO_ENUM.get(linga, vprak.Linga.Pum),
+                    vibhakti=VIB_INT_TO_ENUM.get(vibhakti or 1, vprak.Vibhakti.Prathama),
+                    vacana=VAC_INT_TO_ENUM.get(vacana or 1, vprak.Vacana.Eka),
+                )
+            forms = [p.text for p in self.vyakarana.derive(pada)]
+        except Exception:
+            forms = []
+        self._derive_cache[ckey] = forms
+        return forms
+
+    def derive_subanta(self, stem_slp1: str, linga: str = "m", vibhakti: int = 1, vacana: int = 1) -> List[str]:
+        if not stem_slp1 or linga.upper() == "AVY" or vibhakti == 0:
+            return [stem_slp1] if stem_slp1 else []
+        ckey = ("S", stem_slp1, linga, vibhakti, vacana)
+        if ckey in self._derive_cache:
+            return self._derive_cache[ckey]
+        try:
+            pr = vprak.Pratipadika.basic(stem_slp1)
+            pada = vprak.Pada.Subanta(
+                pratipadika=pr,
+                linga=LINGA_TO_ENUM.get(linga, vprak.Linga.Pum),
+                vibhakti=VIB_INT_TO_ENUM.get(vibhakti, vprak.Vibhakti.Prathama),
+                vacana=VAC_INT_TO_ENUM.get(vacana, vprak.Vacana.Eka),
+            )
+            forms = [p.text for p in self.vyakarana.derive(pada)]
+        except Exception:
+            forms = []
+        self._derive_cache[ckey] = forms
+        return forms
+
+    # ---- Portable Reverse Verb Index (when full Kosha binary is not mounted) ----
+    def _ensure_portable_verb_index(self) -> Dict[str, List[dict]]:
+        if self._portable_verb_index is not None:
+            return self._portable_verb_index
+        idx: Dict[str, List[dict]] = {}
+        tier_a = [
+            (did, m) for did, m in self.dhatu_meta.items()
+            if m.get("tier") == "TIER_A_CORE"
+        ]
+        # Index common TIER_A verbs across Lat/Lan/Lot/Lrt/Lit (3p sg/pl + 1p sg) & ktva/tumun/kta/ktavatu
+        for did, meta in tier_a:
+            base_karm = meta.get("base_karmakatva", "SAKARMAKA")
+            padi = meta.get("padi", "P")
+            for lak in ("Lat", "Lan", "Lot", "Lrt", "Lit", "VidhiLin"):
+                for abhi in ("KARTA", "KARMA"):
+                    if abhi == "KARMA" and (lak != "Lat" or base_karm == "AKARMAKA"):
+                        continue
+                    for pur, vac in ((1, 1), (1, 3), (2, 1), (3, 1)):
+                        if lak not in ("Lat", "Lit") and (pur, vac) != (1, 1):
+                            continue
+                        for form in self.derive_tinanta(did, abhi, lak, pur, vac):
+                            idx.setdefault(form, []).append({
+                                "pada_kind": "TINANTA",
+                                "tinanta": {
+                                    "dhatu_id": did,
+                                    "root_slp1": meta.get("root_slp1", ""),
+                                    "upasargas_slp1": [],
+                                    "derivation_origin": "AUPADESHIKA",
+                                    "sanadi_chain": [],
+                                    "yak_flag": abhi != "KARTA",
+                                    "padi": "A" if padi == "A" or abhi != "KARTA" else "P",
+                                    "karmakatva": base_karm,
+                                    "lakara": lak.upper(),
+                                    "purusha": pur,
+                                    "vacana": vac,
+                                    "abhihita_slot": abhi,
+                                },
+                            })
+            for mf, krt_cls, v7_krt_cls in (("sub_ktva", "ktva", "KTVA_LYAP"), ("sub_tumun", "tumun", "TUMUN")):
+                for form in self.derive_kridanta(did, mf):
+                    idx.setdefault(form, []).append({
+                        "pada_kind": "SUBANTA",
+                        "subanta": {
+                            "pratipadika_id": f"PRAT:{meta.get('root_slp1', form)}:1",
+                            "vritti_flags": {"is_avyaya": True, "is_kridanta": True, "is_taddhitanta": False, "is_samasta_pada": False},
+                            "pratipadika_linga": "AVY",
+                            "pada_linga": "AVY",
+                            "pada_vibhakti": 0,
+                            "pada_vacana": 0,
+                            "ontology_classes": [],
+                            "kridanta_spec": {
+                                "dhatu_id": did,
+                                "root_slp1": meta.get("root_slp1", ""),
+                                "upasargas_slp1": [],
+                                "krt_class": krt_cls,
+                                "kridanta_class": v7_krt_cls,
+                            },
+                        },
+                    })
+            for mf, krt_cls in (("krt_kta", "kta"), ("krt_ktavatu", "ktavatu")):
+                for lg, vib in (("m", 1), ("n", 1), ("f", 1), ("m", 7)):
+                    if mf == "krt_ktavatu" and vib == 7:
+                        continue
+                    for form in self.derive_kridanta(did, mf, lg, vib, 1):
+                        idx.setdefault(form, []).append({
+                            "pada_kind": "SUBANTA",
+                            "subanta": {
+                                "pratipadika_id": f"PRAT:{meta.get('root_slp1', form)}:1",
+                                "vritti_flags": {"is_avyaya": False, "is_kridanta": True, "is_taddhitanta": False, "is_samasta_pada": False},
+                                "pratipadika_linga": "TRI",
+                                "pada_linga": lg.upper(),
+                                "pada_vibhakti": vib,
+                                "pada_vacana": 1,
+                                "ontology_classes": [],
+                                "kridanta_spec": {
+                                    "dhatu_id": did,
+                                    "root_slp1": meta.get("root_slp1", ""),
+                                    "upasargas_slp1": [],
+                                    "krt_class": krt_cls,
+                                    "kridanta_class": krt_cls.upper(),
+                                },
+                            },
+                        })
+        self._portable_verb_index = idx
+        return idx
+
+    def _lookup_prefixed_verb(self, form: str, vidx: Dict[str, List[dict]]) -> List[dict]:
+        """Try stripping common Upasargas (e.g. Anayati -> A + nayati, prApya -> pra + Apya)."""
+        out: List[dict] = []
+        for upa in UPASARGA_LIST_SLP1:
+            if not form.startswith(upa) or len(form) <= len(upa) + 2:
+                continue
+            rem = form[len(upa):]
+            hits = vidx.get(rem, [])
+            for h in hits:
+                cand = json.loads(json.dumps(h))
+                if cand["pada_kind"] == "TINANTA":
+                    cand["tinanta"]["upasargas_slp1"] = [upa]
+                elif cand.get("subanta", {}).get("kridanta_spec"):
+                    cand["subanta"]["kridanta_spec"]["upasargas_slp1"] = [upa]
+                out.append(cand)
+            # Also try lyap (`-ya`) directly for prefixed TIER_A roots
+            if form.endswith("ya") and not hits:
+                for did, meta in self.dhatu_meta.items():
+                    if meta.get("tier") != "TIER_A_CORE":
+                        continue
+                    r = meta.get("root_slp1", "")
+                    if r and (rem.startswith(r[:2]) or rem.startswith(r[0])):
+                        lyap_forms = self.derive_kridanta(did, "sub_lyap", upasargas=[upa])
+                        if form in lyap_forms:
+                            out.append({
+                                "pada_kind": "SUBANTA",
+                                "subanta": {
+                                    "pratipadika_id": f"PRAT:{r}:1",
+                                    "vritti_flags": {"is_avyaya": True, "is_kridanta": True, "is_taddhitanta": False, "is_samasta_pada": False},
+                                    "pratipadika_linga": "AVY",
+                                    "pada_linga": "AVY",
+                                    "pada_vibhakti": 0,
+                                    "pada_vacana": 0,
+                                    "ontology_classes": [],
+                                    "kridanta_spec": {
+                                        "dhatu_id": did,
+                                        "root_slp1": r,
+                                        "upasargas_slp1": [upa],
+                                        "krt_class": "lyap",
+                                        "kridanta_class": "KTVA_LYAP",
+                                    },
+                                },
+                            })
+                            break
+        return out
+
+    def get_candidates(self, surface_slp1: str, max_cands: int = 12) -> List[dict]:
+        """Return CandidateReading dicts for a token (full Rust Kosha if mounted, else portable Vidyut)."""
+        key = normalize_final_anusvara_slp1(surface_slp1)
+        if not key:
+            return []
+        if key in self._cand_cache:
+            return json.loads(json.dumps(self._cand_cache[key]))
+
+        # Fast path 1: full server PaniniEngine with Rust Vidyut Kosha
+        if self._server_engine is not None:
+            cands = self._server_engine.get_candidates(key, max_cands=max_cands)
+            if cands:
+                self._cand_cache[key] = cands
+                return json.loads(json.dumps(cands))
+
+        # Portable Vidyut Prakriya path
+        cands: List[dict] = []
+        seen = set()
+
+        def push(c: dict) -> None:
+            sig = json.dumps(c, sort_keys=True)
+            if sig not in seen and len(cands) < max_cands:
+                seen.add(sig)
+                c = dict(c)
+                c["candidate_id"] = f"c_{len(cands)}"
+                cands.append(c)
+
+        # 1. Avyayas
+        if key in COMMON_AVYAYAS:
+            push({
+                "pada_kind": "SUBANTA",
+                "subanta": {
+                    "pratipadika_id": f"PRAT:{key}:1",
+                    "vritti_flags": {"is_avyaya": True, "is_kridanta": False, "is_taddhitanta": False, "is_samasta_pada": False},
+                    "pratipadika_linga": "AVY",
+                    "pada_linga": "AVY",
+                    "pada_vibhakti": 0,
+                    "pada_vacana": 0,
+                    "ontology_classes": [],
+                },
+            })
+
+        # 2. Pronouns
+        if key in PRONOUN_TABLE:
+            for stem, lg, vib, vac in PRONOUN_TABLE[key]:
+                push({
+                    "pada_kind": "SUBANTA",
+                    "subanta": {
+                        "pratipadika_id": f"PRAT:{stem}:1",
+                        "vritti_flags": {"is_avyaya": False, "is_kridanta": False, "is_taddhitanta": False, "is_samasta_pada": False},
+                        "pratipadika_linga": lg.upper(),
+                        "pada_linga": lg.upper(),
+                        "pada_vibhakti": vib,
+                        "pada_vacana": vac,
+                        "ontology_classes": list(self.ont_map.get(stem, [])),
+                    },
+                })
+
+        # 3. Verbs & Krdantas via Vidyut-verified portable index
+        vidx = self._ensure_portable_verb_index()
+        for h in vidx.get(key, []):
+            push(h)
+        if not vidx.get(key):
+            for h in self._lookup_prefixed_verb(key, vidx):
+                push(h)
+
+        # 4. Subantas via Vidyut-verified stem recovery (prefer Amarakosha-grounded stems!)
+        sub_hits: List[Tuple[int, dict]] = []
+        for suf, rep, lg, vib, vac in PORTABLE_SUBANTA_PATTERNS:
+            if not key.endswith(suf) or len(key) <= len(suf):
+                continue
+            stem = key[:-len(suf)] + rep
+            if not stem:
+                continue
+            in_ont = stem in self.ont_map
+            # Guard empty-replacement consonant-stem V6.3 (e.g. sItAm -> sItA f.2.1, NOT bogus sIt m.6.3!)
+            if rep == "" and not in_ont:
+                continue
+            if not in_ont and len(sub_hits) >= 4:
+                continue
+            derived = self.derive_subanta(stem, lg, vib, vac)
+            if key in derived or (key.endswith("m") and (key[:-1] + "M") in derived):
+                ont_tags = list(self.ont_map.get(stem, []))
+                # Rank Amarakosha-verified stems first, and masculine over neuter for human/animate -am
+                is_anim = any(t in (0, 1, "O1_HUMAN_DEVA", "O2_ANIMAL_PRANI") for t in ont_tags)
+                rank = (0 if in_ont else 1, 0 if (is_anim and lg == "m") or (not is_anim and lg == "n") else 1, vib)
+                sub_hits.append((rank, {
+                    "pada_kind": "SUBANTA",
+                    "subanta": {
+                        "pratipadika_id": f"PRAT:{stem}:1",
+                        "vritti_flags": {"is_avyaya": False, "is_kridanta": False, "is_taddhitanta": False, "is_samasta_pada": False},
+                        "pratipadika_linga": lg.upper(),
+                        "pada_linga": lg.upper(),
+                        "pada_vibhakti": vib,
+                        "pada_vacana": vac,
+                        "ontology_classes": ont_tags,
+                    },
+                }))
+        sub_hits.sort(key=lambda x: x[0])
+        for _, cand_obj in sub_hits:
+            push(cand_obj)
+
+        # 5. Graceful OOV fallback
+        if not cands:
+            stem = re.sub(r"(H|am|ena|Aya|At|asya|e|m)$", "a", key) if len(key) > 3 else key
+            vib = 2 if key.endswith("m") else (1 if key.endswith("H") else 1)
+            push({
+                "pada_kind": "SUBANTA",
+                "subanta": {
+                    "pratipadika_id": f"PRAT:{stem}:1",
+                    "vritti_flags": {"is_avyaya": False, "is_kridanta": False, "is_taddhitanta": False, "is_samasta_pada": False},
+                    "pratipadika_linga": "M",
+                    "pada_linga": "M",
+                    "pada_vibhakti": vib,
+                    "pada_vacana": 1,
+                    "ontology_classes": list(self.ont_map.get(stem, [])),
+                },
+            })
+
+        self._cand_cache[key] = cands
+        return json.loads(json.dumps(cands))
+
+    def build_vakya_record(self, text: str) -> dict:
+        """Tokenize raw Devanagari/SLP1/IAST sentence into a v7/v6-compatible Vakya record."""
+        text_slp1 = to_slp1(text)
+        raw_toks = [t for t in re.split(r"\s+", text_slp1.strip()) if t]
+        tokens: List[dict] = []
+        for tok in raw_toks:
+            clean = normalize_final_anusvara_slp1(tok)
+            if not clean:
+                continue
+            cands = self.get_candidates(clean)
+            tokens.append({
+                "token_id": f"t{len(tokens)}",
+                "index": len(tokens),
+                "surface_slp1": clean,
+                "candidates": cands,
+            })
+        return {
+            "meta": {"sample_id": "bridge_live"},
+            "text_slp1": " ".join(t["surface_slp1"] for t in tokens),
+            "tokens": tokens,
+        }
+
+    # ---- Reverse Path: VakyaGraphDoc (vkg/1) -> Python Vidyut Recompiler ----
+    def _select_entity_vibhakti(
+        self,
+        node: VakyaNode,
+        doc: VakyaGraphDoc,
+        node_by_id: Dict[str, VakyaNode],
+        resolved_vibs: Dict[str, Tuple[int, str]],
+    ) -> Tuple[int, str]:
+        if node.id in resolved_vibs:
+            return resolved_vibs[node.id]
+        incoming = [e for e in doc.edges if e.target_id == node.id and not e.props.get("shared")]
+        if not incoming:
+            incoming = [e for e in doc.edges if e.target_id == node.id]
+        if not incoming:
+            vib = int(node.props.get("vibhakti") or 1)
+            return vib, "2.3.46 (unattached default)"
+
+        e = incoming[0]
+        src = node_by_id.get(e.source_id)
+        rel = e.relation
+        src_mf = str(src.props.get("manifest", "")) if src else ""
+
+        if e.props.get("abhihita"):
+            if src and src_mf.startswith("sati_"):
+                return 7, "2.3.37 (Sati-Saptami)"
+            return 1, "2.3.46 (Abhihita Prathama)"
+
+        if rel == "karta":
+            if src_mf in ("krt_tavyat", "krt_aniyar") and doc.meta.get("krtya_karta_vib") == 6:
+                return 6, "2.3.71 (Krtya Shashthi Karta)"
+            if src_mf == "krt_lyut":
+                return 6, "2.3.65 (Krdanta Shashthi Karta)"
+            if src_mf.startswith("sati_"):
+                return 7, "2.3.37 (Sati-Saptami Karta)"
+            return 3, "2.3.18 (Anukta Karta Tritiya)"
+        if rel == "karma":
+            if src_mf in ("vish_trch", "vish_nvul", "krt_lyut"):
+                return 6, "2.3.65 (Krdanta Shashthi Karma)"
+            return 2, "2.3.2 (Anukta Karma Dvitiya)"
+        if rel == "karana":
+            return 3, "2.3.18 / 1.4.42 (Karana Tritiya)"
+        if rel == "sampradana":
+            return 4, "2.3.13 (Sampradana Chaturthi)"
+        if rel == "prayojana":
+            return 4, "2.3.15 (Tadarthya Chaturthi)"
+        if rel == "apadana":
+            return 5, "2.3.28 (Apadana Panchami)"
+        if rel == "sambandha":
+            return 6, "2.3.50 (Shashthi Sambandha)"
+        if rel == "adhikarana":
+            return 7, "2.3.36 (Adhikarana Saptami)"
+        if rel == "hetu":
+            return 3, "2.3.23 (Hetu Tritiya)"
+        if rel == "sambodhana":
+            return 8, "2.3.47 (Sambodhana)"
+        if rel == "kriyavisheshana":
+            return 2, "Kriyavisheshana (Napumsaka Dvitiya)"
+        if rel == "visheshana" and src and src.kind == "entity":
+            hv, _ = self._select_entity_vibhakti(src, doc, node_by_id, resolved_vibs)
+            return hv, "Visheshana Agreement"
+        vib = int(node.props.get("vibhakti") or 1)
+        return vib, f"preserved ({rel})"
+
+    def recompile_doc(self, doc: VakyaGraphDoc, script: str = "deva") -> dict:
+        """Synthesize Sanskrit forms for every node in a VakyaGraphDoc via Rust vidyut.prakriya."""
+        doc_script = doc.meta.get("script", "deva")
+        node_by_id = {n.id: n for n in doc.nodes}
+        resolved_vibs: Dict[str, Tuple[int, str]] = {}
+        trace: List[dict] = []
+        manifested_slp1_words: List[str] = []
+        matched = 0
+        total = 0
+
+        # Precompute entity vibhaktis
+        for n in doc.nodes:
+            if n.kind == "entity":
+                resolved_vibs[n.id] = self._select_entity_vibhakti(n, doc, node_by_id, resolved_vibs)
+
+        for n in doc.nodes:
+            p = n.props
+            orig_surf = str(p.get("surface") or "")
+            orig_slp1 = normalize_final_anusvara_slp1(to_slp1(orig_surf)) if orig_surf else ""
+            derived_slp1 = orig_slp1
+            sutra = ""
+
+            if n.kind == "avyaya":
+                derived_slp1 = normalize_final_anusvara_slp1(to_slp1(str(p.get("surface") or p.get("norm") or n.id)))
+                sutra = "1.1.37 (Avyaya)"
+            elif n.kind == "entity":
+                stem_slp1 = to_slp1(str(p.get("stem") or orig_surf or n.id))
+                linga = str(p.get("linga") or "m")
+                vac_int = VACANA_TO_IDX.get(str(p.get("vacana", "sg")), 0) + 1
+                vib_int, sutra = resolved_vibs[n.id]
+                forms = self.derive_subanta(stem_slp1, linga, vib_int, vac_int)
+                if orig_slp1 and orig_slp1 in forms:
+                    derived_slp1 = orig_slp1
+                elif forms:
+                    derived_slp1 = forms[0]
+            else:
+                # kriya.primary | kriya.sub | kriya.visheshana
+                if p.get("virtual"):
+                    derived_slp1 = "[asti]"
+                    sutra = "Adhyahara (Implied Copula)"
+                else:
+                    did = self.resolve_dhatu_id(str(p.get("dhatu") or p.get("root") or ""))
+                    mf = str(p.get("manifest") or ("tin_kartari" if n.kind == "kriya.primary" else "sub_ktva"))
+                    upas = [to_slp1(u) for u in str(p.get("prefix") or "").split("+") if u]
+                    sanadi = list(p.get("sanadi") or [])
+                    if mf.startswith("tin_") and did:
+                        abhi = "KARMA" if mf == "tin_karmani" else ("BHAVA" if mf == "tin_bhave" else "KARTA")
+                        lak = str(p.get("lakara") or "Lat")
+                        pur = PURUSHA_TO_IDX.get(str(p.get("purusha", "prathama")), 0) + 1
+                        vac = VACANA_TO_IDX.get(str(p.get("vacana", "sg")), 0) + 1
+                        # Agreement with abhihita entity if present
+                        abhi_edge = next((e for e in doc.edges if e.source_id == n.id and e.props.get("abhihita")), None)
+                        if abhi_edge and abhi_edge.target_id in node_by_id:
+                            ae = node_by_id[abhi_edge.target_id]
+                            if ae.kind == "entity":
+                                vac = VACANA_TO_IDX.get(str(ae.props.get("vacana", "sg")), vac - 1) + 1
+                                st_slp = to_slp1(str(ae.props.get("stem") or ""))
+                                if st_slp == "asmad":
+                                    pur = 3
+                                elif st_slp == "yuzmad":
+                                    pur = 2
+                        forms = self.derive_tinanta(did, abhi, lak, pur, vac, upas, sanadi)
+                        sutra = f"3.4.69 / {lak} ({mf})"
+                        if orig_slp1 and orig_slp1 in forms:
+                            derived_slp1 = orig_slp1
+                        elif forms:
+                            derived_slp1 = forms[0]
+                    elif did:
+                        # Krdanta (sub / sati / visheshana / primary krdanta)
+                        lg, vib, vac = None, None, None
+                        if mf.startswith("sati_"):
+                            sati_edge = next((e for e in doc.edges if e.source_id == n.id and e.relation in ("karta", "karma")), None)
+                            he = node_by_id.get(sati_edge.target_id) if sati_edge else None
+                            lg = str(he.props.get("linga", "m")) if he else "m"
+                            vac = VACANA_TO_IDX.get(str(he.props.get("vacana", "sg")), 0) + 1 if he else 1
+                            vib = 7
+                            sutra = f"2.3.37 ({mf})"
+                        elif n.kind == "kriya.visheshana":
+                            sam_edge = next((e for e in doc.edges if e.source_id == n.id and e.relation == "samanadhikarana"), None)
+                            he = node_by_id.get(sam_edge.target_id) if sam_edge else None
+                            lg = str(he.props.get("linga", "m")) if he else "m"
+                            vac = VACANA_TO_IDX.get(str(he.props.get("vacana", "sg")), 0) + 1 if he else 1
+                            vib = resolved_vibs.get(he.id, (1, ""))[0] if he else 1
+                            sutra = f"Samanadhikarana ({mf})"
+                        elif mf.startswith("krt_"):
+                            abhi_edge = next((e for e in doc.edges if e.source_id == n.id and e.props.get("abhihita")), None)
+                            he = node_by_id.get(abhi_edge.target_id) if abhi_edge else None
+                            lg = "n" if mf == "krt_lyut" else (str(he.props.get("linga", "m")) if he else "m")
+                            vac = 1 if mf == "krt_lyut" else (VACANA_TO_IDX.get(str(he.props.get("vacana", "sg")), 0) + 1 if he else 1)
+                            vib = 1
+                            sutra = f"Krdanta Primary ({mf})"
+                        else:
+                            sutra = "3.4.21 / 7.1.37 / 3.3.10 (Avyaya Krdanta)"
+                        forms = self.derive_kridanta(did, mf, lg, vib, vac, upas, sanadi)
+                        if orig_slp1 and orig_slp1 in forms:
+                            derived_slp1 = orig_slp1
+                        elif forms:
+                            derived_slp1 = forms[0]
+
+            if derived_slp1 and derived_slp1 != "[asti]":
+                manifested_slp1_words.append(derived_slp1)
+            is_match = (not orig_slp1) or (derived_slp1 == orig_slp1) or (derived_slp1 == "[asti]")
+            if orig_slp1 and derived_slp1 != "[asti]":
+                total += 1
+                if is_match:
+                    matched += 1
+
+            disp_out = to_deva(derived_slp1) if script == "deva" else derived_slp1
+            trace.append({
+                "node_id": n.id,
+                "kind": n.kind,
+                "input_surface": orig_surf,
+                "manifested_slp1": derived_slp1,
+                "manifested": disp_out,
+                "matches_input": is_match,
+                "sutra": sutra,
+            })
+
+        sent_slp1 = " ".join(manifested_slp1_words)
+        sent_deva = to_deva(sent_slp1)
+        return {
+            "sentence_slp1": sent_slp1,
+            "sentence_deva": sent_deva,
+            "sentence": sent_deva if script == "deva" else sent_slp1,
+            "trace": trace,
+            "validation": {
+                "matched": matched,
+                "total": total,
+                "is_exact": matched == total,
+                "diffs": [t for t in trace if not t["matches_input"]],
+            },
+        }
+
+
+# ============================================================================
+# 3. UNIFIED MULTI-MODEL AI <-> VAKYAGRAPH DSL BRIDGE
+# ============================================================================
+@dataclass
+class BridgeResult:
+    docs: List[VakyaGraphDoc]
+    vkg_text: str
+    predictions: List[dict]
+    recompiled: List[dict] = field(default_factory=list)
+    validation: Optional[ValidationResult] = None
+
+
+def _convert_doc_script(doc: VakyaGraphDoc, target_script: str) -> VakyaGraphDoc:
+    """Convert text fields in a VakyaGraphDoc between 'slp1' and 'deva' cleanly."""
+    conv = to_deva if target_script == "deva" else to_slp1
+    meta = dict(doc.meta)
+    if meta.get("text"):
+        meta["text"] = conv(str(meta["text"]))
+    if target_script == "deva":
+        meta.pop("script", None)
+    else:
+        meta["script"] = "slp1"
+
+    new_nodes: List[VakyaNode] = []
+    for n in doc.nodes:
+        p = dict(n.props)
+        for fk in ("root", "prefix", "stem", "surface", "norm"):
+            if p.get(fk):
+                p[fk] = conv(str(p[fk]))
+        new_nodes.append(VakyaNode(id=n.id, kind=n.kind, props=p, line_no=n.line_no))
+
+    return VakyaGraphDoc(
+        version=doc.version,
+        meta=meta,
+        nodes=new_nodes,
+        edges=[VakyaEdge(e.source_id, e.target_id, e.relation, dict(e.props), e.line_no) for e in doc.edges],
+        line_no=doc.line_no,
+    )
+
+
+class VakyaAIBridge:
+    """
+    Full Python communication bridge uniting:
+      - PaniniGraphV7Runner (v7.2 / v7.1 / v7.0 ONNX)
+      - Optional PaniniGraphPipeline (v6.0 Main + Samasa ONNX)
+      - VidyutBridgeEngine (Rust Vidyut Prakriya + Lipi + optional Kosha)
+      - VakyaGraph DSL (vkg/1) serializer, validator & Vidyut recompiler
+    """
+
+    def __init__(
+        self,
+        v7_runner: Any = None,
+        v6_pipeline: Any = None,
+        vidyut_engine: Optional[VidyutBridgeEngine] = None,
+        v7_revision: str = "v7.2",
+    ):
+        self.v7_runner = v7_runner
+        self.v6_pipeline = v6_pipeline
+        self.v7_revision = v7_revision
+        if vidyut_engine is not None:
+            self.vidyut = vidyut_engine
+        else:
+            dm = getattr(v7_runner, "dhatu_meta", None) or {}
+            om = getattr(v7_runner, "ont_map", None) or getattr(v6_pipeline, "ontology_map", None) or {}
+            self.vidyut = VidyutBridgeEngine(dhatu_meta=dm, ont_map=om)
+
+    @classmethod
+    def from_pretrained(
+        cls,
+        repo_id: str = "CodeIsAbstract/PaniniGraph-70M",
+        v7_revision: str = "v7.2",
+        backend: str = "onnx_int8",
+        enable_v6_samasa: bool = False,
+        kosha_dir: Optional[Union[str, Path]] = None,
+    ) -> "VakyaAIBridge":
+        from v7_factorizer_solver import PaniniGraphV7Runner  # type: ignore
+
+        v7 = PaniniGraphV7Runner.from_pretrained(repo_id=repo_id, backend=backend, revision=v7_revision)
+        v6 = None
+        if enable_v6_samasa:
+            from inference import PaniniGraphPipeline  # type: ignore
+            v6 = PaniniGraphPipeline.from_pretrained(repo_id=repo_id, backend=backend, revision="v6.0")
+        vidyut = VidyutBridgeEngine(dhatu_meta=v7.dhatu_meta, ont_map=v7.ont_map, kosha_dir=kosha_dir)
+        return cls(v7_runner=v7, v6_pipeline=v6, vidyut_engine=vidyut, v7_revision=v7_revision)
+
+    def prediction_to_doc(
+        self,
+        rec: dict,
+        pred: dict,
+        script: str = "deva",
+        include_shared: bool = True,
+        samasa_preds: Optional[Dict[int, dict]] = None,
+        ai_model: Optional[str] = None,
+    ) -> VakyaGraphDoc:
+        """Convert any (rec, pred) from v7 or v6 (+ optional Samasa predictions) into a validated VakyaGraphDoc."""
+        model_tag = ai_model if ai_model is not None else f"PaniniGraph-{self.v7_revision}"
+        doc = from_v7_prediction(rec, pred, include_shared=include_shared, ai_model=model_tag)
+
+        # Attach Adhyahara predictions cleanly into doc.meta
+        if pred.get("adhyahara_predictions"):
+            doc.meta["adhyahara"] = pred["adhyahara_predictions"]
+
+        # Attach Samasa ONNX compound metadata onto matching entity nodes
+        if samasa_preds:
+            for tidx, sm_info in samasa_preds.items():
+                if 0 <= tidx < len(doc.nodes):
+                    n = doc.nodes[tidx]
+                    n_meta = dict(n.props.get("meta") or {})
+                    n_meta["samasa"] = sm_info
+                    n.props["meta"] = n_meta
+
+        if script == "deva":
+            doc = _convert_doc_script(doc, "deva")
+        return doc
+
+    def prediction_to_vkg(
+        self,
+        rec: dict,
+        pred: dict,
+        script: str = "deva",
+        include_shared: bool = True,
+        include_meta: bool = True,
+        samasa_preds: Optional[Dict[int, dict]] = None,
+        ai_model: Optional[str] = None,
+    ) -> str:
+        doc = self.prediction_to_doc(
+            rec, pred, script=script, include_shared=include_shared,
+            samasa_preds=samasa_preds, ai_model=ai_model,
+        )
+        return dump_vkg(doc, include_layout=False, include_meta=include_meta)
+
+    def parse_record(
+        self,
+        rec: dict,
+        mode: str = "dag",
+        engine: str = "v7",
+        script: str = "deva",
+        include_meta: bool = True,
+        recompile_check: bool = False,
+    ) -> BridgeResult:
+        """Run AI model(s) on a pre-built Vakya record and emit validated VakyaGraph DSL."""
+        samasa_preds: Optional[Dict[int, dict]] = None
+        if engine == "v6":
+            if self.v6_pipeline is None:
+                raise RuntimeError("v6_pipeline is not loaded (pass enable_v6_samasa=True)")
+            pred = self.v6_pipeline.parse_record(rec)
+            samasa_preds = pred.get("samasa_predictions")
+            model_tag = "PaniniGraph-v6.0"
+        else:
+            if self.v7_runner is None:
+                raise RuntimeError("v7_runner is not loaded")
+            pred = self.v7_runner.parse_record(rec, mode=mode)
+            model_tag = f"PaniniGraph-{self.v7_revision}"
+            if self.v6_pipeline is not None:
+                try:
+                    v6_out = self.v6_pipeline.parse_record(rec)
+                    if v6_out.get("samasa_predictions"):
+                        samasa_preds = v6_out["samasa_predictions"]
+                except Exception:
+                    pass
+
+        doc = self.prediction_to_doc(
+            rec, pred,
+            script=script,
+            include_shared=(mode == "dag"),
+            samasa_preds=samasa_preds,
+            ai_model=model_tag,
+        )
+        recompiled: List[dict] = []
+        if recompile_check:
+            rc = self.vidyut.recompile_doc(doc, script=script)
+            recompiled.append(rc)
+            doc.meta["vidyut_recompiled"] = rc["sentence"]
+            doc.meta["vidyut_exact"] = rc["validation"]["is_exact"]
+
+        vkg_text = dump_vkg(doc, include_layout=False, include_meta=include_meta)
+        val = validate_vkg(vkg_text)
+        return BridgeResult(docs=[doc], vkg_text=vkg_text, predictions=[pred], recompiled=recompiled, validation=val)
+
+    def parse_text(
+        self,
+        text: str,
+        mode: str = "dag",
+        engine: str = "v7",
+        script: str = "deva",
+        include_meta: bool = True,
+        recompile_check: bool = False,
+    ) -> BridgeResult:
+        """End-to-end: Raw Sanskrit text (single or multi-sentence) -> Vidyut -> AI -> validated vkg/1."""
+        sentences = split_into_vakyas(text)
+        docs: List[VakyaGraphDoc] = []
+        preds: List[dict] = []
+        recompiled: List[dict] = []
+        for s in sentences:
+            rec = self.vidyut.build_vakya_record(s)
+            res = self.parse_record(
+                rec, mode=mode, engine=engine, script=script,
+                include_meta=include_meta, recompile_check=recompile_check,
+            )
+            docs.extend(res.docs)
+            preds.extend(res.predictions)
+            recompiled.extend(res.recompiled)
+        vkg_text = dump_vkg(docs, include_layout=False, include_meta=include_meta)
+        val = validate_vkg(vkg_text)
+        return BridgeResult(docs=docs, vkg_text=vkg_text, predictions=preds, recompiled=recompiled, validation=val)
+
+    def recompile_vkg(self, vkg_text: str, script: str = "deva") -> Tuple[ValidationResult, List[dict]]:
+        """Reverse path: validate `.vkg` and synthesize Sanskrit sentence(s) via Python Vidyut."""
+        val = validate_vkg(vkg_text)
+        if not val.ok:
+            return val, []
+        out = [self.vidyut.recompile_doc(doc, script=script) for doc in val.docs]
+        return val, out
+
+
+# ============================================================================
+# 4. CLI
+# ============================================================================
+def _cli(argv: Optional[List[str]] = None) -> int:
+    ap = argparse.ArgumentParser(description="Python Vidyut + PaniniGraph AI <-> VakyaGraph DSL (vkg/1) Bridge")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p_parse = sub.add_parser("parse", help="Parse Sanskrit text via Vidyut + PaniniGraph AI -> .vkg")
+    p_parse.add_argument("text", help="Sanskrit text (Devanagari, SLP1, or IAST)")
+    p_parse.add_argument("--revision", default="v7.2", help="HF tag/revision (default: v7.2)")
+    p_parse.add_argument("--backend", default="onnx_int8", choices=["onnx_int8", "onnx_web_int8", "onnx_fp32"])
+    p_parse.add_argument("--engine", default="v7", choices=["v7", "v6"])
+    p_parse.add_argument("--mode", default="dag", choices=["dag", "full", "raw"])
+    p_parse.add_argument("--script", default="deva", choices=["deva", "slp1"])
+    p_parse.add_argument("--samasa", action="store_true", help="Also run v6.0 Samasa ONNX compound analyzer")
+    p_parse.add_argument("--recompile", action="store_true", help="Verify via Python Vidyut recompiler")
+    p_parse.add_argument("--no-meta", action="store_true")
+    p_parse.add_argument("-o", "--output", type=Path, default=None)
+
+    p_rec = sub.add_parser("recompile", help="Synthesize Sanskrit sentence(s) from a .vkg file via Python Vidyut")
+    p_rec.add_argument("vkg_file", type=Path)
+    p_rec.add_argument("--revision", default="v7.2")
+    p_rec.add_argument("--script", default="deva", choices=["deva", "slp1"])
+    p_rec.add_argument("--trace", action="store_true")
+
+    args = ap.parse_args(argv)
+
+    if args.cmd == "parse":
+        bridge = VakyaAIBridge.from_pretrained(
+            v7_revision=args.revision,
+            backend=args.backend,
+            enable_v6_samasa=(args.samasa or args.engine == "v6"),
+        )
+        res = bridge.parse_text(
+            args.text,
+            mode=args.mode,
+            engine=args.engine,
+            script=args.script,
+            include_meta=not args.no_meta,
+            recompile_check=args.recompile,
+        )
+        if not res.validation or not res.validation.ok:
+            for err in (res.validation.errors if res.validation else []):
+                print(f"ERR {err}", file=sys.stderr)
+            return 1
+        if args.output:
+            args.output.write_text(res.vkg_text, encoding="utf-8")
+            print(f"Wrote {args.output} ({len(res.docs)} vakya)", file=sys.stderr)
+        else:
+            sys.stdout.write(res.vkg_text)
+        return 0
+
+    if args.cmd == "recompile":
+        from huggingface_hub import hf_hub_download
+
+        dm = json.loads(Path(hf_hub_download("CodeIsAbstract/PaniniGraph-70M", "v7_dhatu_meta.json", revision=args.revision)).read_text(encoding="utf-8"))
+        om = json.loads(Path(hf_hub_download("CodeIsAbstract/PaniniGraph-70M", "amarakosha_ontology.json", revision=args.revision)).read_text(encoding="utf-8"))
+        bridge = VakyaAIBridge(vidyut_engine=VidyutBridgeEngine(dhatu_meta=dm, ont_map=om))
+        val, results = bridge.recompile_vkg(args.vkg_file.read_text(encoding="utf-8"), script=args.script)
+        if not val.ok:
+            for err in val.errors:
+                print(f"ERR {err}", file=sys.stderr)
+            return 1
+        for idx, rc in enumerate(results, 1):
+            v = rc["validation"]
+            print(f"[Vakya #{idx}] {rc['sentence']}  (match: {v['matched']}/{v['total']}, exact={v['is_exact']})")
+            if args.trace:
+                for t in rc["trace"]:
+                    mark = "OK" if t["matches_input"] else "DIFF"
+                    print(f"  {mark:4s} {t['node_id']:4s} ({t['kind']:16s}): {t['manifested']}  <- {t['sutra']}")
+        return 0
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_cli())

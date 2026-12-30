@@ -153,7 +153,7 @@ edges:
                         "tinanta": {
                             "dhatu_id": "DHATU:01.0381", "root_slp1": "paW",
                             "upasargas_slp1": [], "sanadi_chain": [],
-                            "lakara": "LAT", "purusha": 3, "vacana": 1, "abhihita_slot": "KARTA",
+                            "lakara": "LAT", "purusha": 1, "vacana": 1, "abhihita_slot": "KARTA",
                         },
                     }],
                 },
@@ -234,6 +234,40 @@ edges:
             rec = json.loads(p_jsonl.read_text(encoding="utf-8").strip())
             self.assertEqual(len(rec["tokens"]), 3)
             self.assertEqual(len(rec["gold_edges"]), 2)
+
+    def test_vidyut_bridge_engine_and_recompiler(self) -> None:
+        from vakya_ai_bridge import VidyutBridgeEngine, VakyaAIBridge
+
+        mini_dhatus = {
+            "DHATU:01.0381": {"aupadeshika_slp1": "paWa~", "root_slp1": "paW", "gana": 1, "padi": "P", "base_karmakatva": "SAKARMAKA", "tier": "TIER_A_CORE"},
+            "DHATU:08.0010": {"aupadeshika_slp1": "qukf\\Y", "root_slp1": "kf", "gana": 8, "padi": "U", "base_karmakatva": "SAKARMAKA", "tier": "TIER_A_CORE"},
+        }
+        mini_ont = {"bAlaka": [0], "Bojana": [6], "pAWa": [11]}
+        ve = VidyutBridgeEngine(dhatu_meta=mini_dhatus, ont_map=mini_ont)
+        rec = ve.build_vakya_record("bAlakaH BojanaM kftvA pAWaM paWati")
+        self.assertEqual(len(rec["tokens"]), 5)
+        self.assertEqual(rec["tokens"][2]["candidates"][0]["subanta"]["kridanta_spec"]["kridanta_class"], "KTVA_LYAP")
+        self.assertEqual(rec["tokens"][4]["candidates"][0]["pada_kind"], "TINANTA")
+
+        pred = {
+            "selected_cand_indices": [0, 0, 0, 0, 0],
+            "dag_edges": [
+                {"src": 4, "dst": 0, "label": "KARTA", "rel_prob": 0.99},
+                {"src": 4, "dst": 3, "label": "KARMA", "rel_prob": 0.98},
+                {"src": 4, "dst": 2, "label": "KRIYA_SUBORDINATION_PURVAKALA", "rel_prob": 1.0},
+                {"src": 2, "dst": 0, "label": "KARTA", "rel_prob": 1.0, "is_shared": True, "panini_rule": "3.4.21"},
+                {"src": 2, "dst": 1, "label": "KARMA", "rel_prob": 0.97},
+            ],
+        }
+        bridge = VakyaAIBridge(vidyut_engine=ve)
+        vkg = bridge.prediction_to_vkg(rec, pred, script="slp1")
+        val, rcs = bridge.recompile_vkg(vkg, script="slp1")
+        self.assertTrue(val.ok, [str(e) for e in val.errors])
+        self.assertTrue(rcs[0]["validation"]["is_exact"], rcs[0])
+        self.assertEqual(rcs[0]["sentence_slp1"], "bAlakaH Bojanam kftvA pAWam paWati")
+        self.assertIn("-[purvakala]->", vkg)
+        self.assertIn("@abhihita", vkg)
+        self.assertIn("@shared", vkg)
 
 
 if __name__ == "__main__":

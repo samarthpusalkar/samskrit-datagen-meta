@@ -156,24 +156,39 @@ V7_LABEL_TO_DSL_REL: Dict[str, str] = {
     "KARTA": "karta",
     "PRAYOJAKA_KARTA": "karta",
     "PRAYOJYA_KARTA": "karma",
+    "KARTA_SHASHTHI": "karta",
     "KARMA": "karma",
     "PRADHANA_KARMA": "karma",
     "GAUNA_KARMA": "karma",
     "VIDHEYA_KARMA": "karma",
+    "KARMA_SHASHTHI": "karma",
     "KARANA": "karana",
+    "ANGAVIKARA": "karana",
+    "ITTHAMBHUTA_LAKSHANA": "karana",
     "SAMPRADANA": "sampradana",
     "APADANA": "apadana",
     "ADHIKARANA": "adhikarana",
+    "KALA_ADHVA_ATYANTASAMYOGA": "adhikarana",
+    "NIRDHARANA_SAPTAMI": "adhikarana",
     "PURVAKALA": "purvakala",
+    "KRIYA_SUBORDINATION_PURVAKALA": "purvakala",
     "PRAYOJANA": "prayojana",
+    "KRIYA_SUBORDINATION_PRAYOJANA": "prayojana",
     "TADARTHYA": "prayojana",
     "SATI_SAPTAMI": "bhavalakshana",
     "BHAVALAKSHANA": "bhavalakshana",
+    "KRIYA_SUBORDINATION_SATI_SAPTAMI": "bhavalakshana",
+    "KRIYA_SUBORDINATION_BHAVALAKSHANA": "bhavalakshana",
     "SAMANADHIKARANA": "samanadhikarana",
     "SAMBANDHA": "sambandha",
     "SHASHTHI_SAMBANDHA": "sambandha",
+    "SHESHA_SHASHTHI_OTHER": "sambandha",
+    "SHESHA_SHASHTHI": "sambandha",
+    "NIRDHARANA_SHASHTHI": "sambandha",
     "VISHESHANA": "visheshana",
+    "VISHESHANA_ATTRIBUTIVE": "visheshana",
     "VIDHEYA_VISHESHANA": "visheshana",
+    "APPOSITION": "visheshana",
     "KRIYA_VISHESHANA": "kriyavisheshana",
     "KRIYAVISHESHANA": "kriyavisheshana",
     "HETU": "hetu",
@@ -942,21 +957,27 @@ def _infer_manifest_from_v7_cand(cand: dict, is_primary: bool) -> Tuple[str, str
 
     sub = cand.get("subanta") or cand
     vritti = sub.get("vritti_flags") or {}
+    krt = sub.get("kridanta_spec") or {}
+    krt_raw = str(krt.get("krt_class") or krt.get("kridanta_class") or krt.get("pratyaya") or "").lower()
+    krt_norm = {
+        "ktva_lyap": ("lyap" if (krt.get("upasargas_slp1") or []) else "ktva"),
+        "shatri": "shatr",
+        "shanac": "shanach",
+        "trin_nvul": "trch",
+        "kritya_tavyat_aniyar_yat": "tavyat",
+    }.get(krt_raw, krt_raw)
+
     if vritti.get("is_avyaya") or str(sub.get("pada_linga", "")).upper() == "AVY":
-        krt = sub.get("kridanta_spec") or {}
-        krt_cls = str(krt.get("krt_class", krt.get("pratyaya", ""))).lower()
-        if krt_cls in ("ktva", "lyap", "tumun"):
-            return "kriya.sub", f"sub_{krt_cls}"
+        if krt_norm in ("ktva", "lyap", "tumun"):
+            return "kriya.sub", f"sub_{krt_norm}"
         return "avyaya", ""
 
     if vritti.get("is_kridanta") or sub.get("kridanta_spec"):
-        krt = sub.get("kridanta_spec") or {}
-        krt_cls = str(krt.get("krt_class", krt.get("pratyaya", ""))).lower()
         vib = int(sub.get("pada_vibhakti", 1) or 1)
-        if krt_cls in ("ktva", "lyap", "tumun"):
-            return "kriya.sub", f"sub_{krt_cls}"
-        if vib == 7 and krt_cls in ("kta", "shatr", "shanach"):
-            mf = "sati_kta_kartr" if krt_cls == "kta" else f"sati_{krt_cls}"
+        if krt_norm in ("ktva", "lyap", "tumun"):
+            return "kriya.sub", f"sub_{krt_norm}"
+        if vib == 7 and krt_norm in ("kta", "shatr", "shanach"):
+            mf = "sati_kta_kartr" if krt_norm == "kta" else f"sati_{krt_norm}"
             return "kriya.sub", mf
         if is_primary:
             mf_map = {
@@ -966,7 +987,7 @@ def _infer_manifest_from_v7_cand(cand: dict, is_primary: bool) -> Tuple[str, str
                 "aniyar": "krt_aniyar",
                 "lyut": "krt_lyut",
             }
-            return "kriya.primary", mf_map.get(krt_cls, "krt_kta")
+            return "kriya.primary", mf_map.get(krt_norm, "krt_kta")
         vish_map = {
             "shatr": "vish_shatr",
             "shanach": "vish_shanach",
@@ -975,8 +996,8 @@ def _infer_manifest_from_v7_cand(cand: dict, is_primary: bool) -> Tuple[str, str
             "kta": "krt_kta",
             "ktavatu": "krt_ktavatu",
         }
-        if krt_cls in vish_map:
-            return "kriya.visheshana", vish_map[krt_cls]
+        if krt_norm in vish_map:
+            return "kriya.visheshana", vish_map[krt_norm]
 
     return "entity", ""
 
@@ -1077,8 +1098,8 @@ def from_v7_prediction(
                 props["lakara"] = LAKARA_UPPER_TO_CANON.get(lak_raw, "Lat")
                 pur = tin.get("purusha")
                 if pur in (1, 2, 3):
-                    # vakya_sample uses 3=prathama, 2=madhyama, 1=uttama OR 1..3; emit canonical purusha
-                    pur_map = {3: "prathama", 2: "madhyama", 1: "uttama"}
+                    # pipeline/panini_engine.py: 1=Prathama (saH), 2=Madhyama (tvam), 3=Uttama (aham)
+                    pur_map = {1: "prathama", 2: "madhyama", 3: "uttama"}
                     props["purusha"] = pur_map[pur]
                 vac = tin.get("vacana")
                 if vac in (1, 2, 3):
@@ -1107,8 +1128,12 @@ def from_v7_prediction(
 
         nodes.append(VakyaNode(id=nid, kind=kind, props=props))
 
+    node_by_id = {n.id: n for n in nodes}
     kind_by_id = {n.id: n.kind for n in nodes}
     edges: List[VakyaEdge] = []
+    KARTARI_MODES = {"tin_kartari", "krt_ktavatu", "krt_kta_kartr", "sati_kta_kartr", "sati_shatr", "sati_shanach"}
+    KARMANI_MODES = {"tin_karmani", "krt_kta", "krt_tavyat", "krt_aniyar", "sati_kta_karma"}
+
     for e in raw_edges:
         s_id = idx_to_nid.get(e["src"])
         t_id = idx_to_nid.get(e["dst"])
@@ -1122,8 +1147,14 @@ def from_v7_prediction(
             slug = re.sub(r"[^a-z0-9_-]+", "_", raw_lbl.lower()).strip("_") or "rel"
             rel = f"ext:{slug}"
         eprops: Dict[str, Any] = {"src": "ai"}
-        if e.get("is_shared"):
+        is_shared = bool(e.get("is_shared"))
+        if is_shared:
             eprops["shared"] = True
+        else:
+            src_node = node_by_id.get(s_id)
+            src_mf = str(src_node.props.get("manifest", "")) if src_node else ""
+            if (rel == "karta" and src_mf in KARTARI_MODES) or (rel == "karma" and src_mf in KARMANI_MODES) or rel == "samanadhikarana":
+                eprops["abhihita"] = True
         if e.get("panini_rule"):
             eprops["sutra"] = str(e["panini_rule"])
         emeta: Dict[str, Any] = {}
@@ -1224,7 +1255,7 @@ def to_v7_record(doc: VakyaGraphDoc) -> dict:
                         "upasargas_slp1": upasargas,
                         "sanadi_chain": list(p.get("sanadi") or []),
                         "lakara": str(p.get("lakara") or "Lat").upper(),
-                        "purusha": 3 - pur_idx,  # prathama->3, madhyama->2, uttama->1
+                        "purusha": pur_idx + 1,  # prathama->1, madhyama->2, uttama->3 (panini_engine.py)
                         "vacana": vac_idx + 1,
                         "abhihita_slot": abhi,
                     },

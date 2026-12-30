@@ -121,3 +121,40 @@ python3 tools/vakyagraph_dsl.py fmt path/to/file.vkg
 python3 tools/vakyagraph_dsl.py from-jsonl data/eval.jsonl --limit 20 -o sample.vkg
 python3 tools/vakyagraph_dsl.py to-jsonl sample.vkg -o sample.jsonl
 ```
+
+---
+
+## 6. Full Python Vidyut + Multi-Model AI Bridge (`tools/vakya_ai_bridge.py`)
+
+For end-to-end communication (`Raw Sanskrit Text <-> Python Vidyut + PaniniGraph v7.2 (+ optional v6.0 Samasa ONNX) <-> vkg/1 DSL`), use `tools/vakya_ai_bridge.py`:
+
+```python
+from tools.vakya_ai_bridge import VakyaAIBridge
+
+bridge = VakyaAIBridge.from_pretrained(
+    v7_revision="v7.2",
+    backend="onnx_int8",
+    enable_v6_samasa=False,  # set True to also enrich compounds with v6.0 Samasa ONNX
+)
+
+# Forward: Raw Sanskrit (Devanagari / SLP1 / IAST) -> Vidyut -> PaniniGraph v7.2 (DAG) -> validated .vkg
+res = bridge.parse_text("rAmaH vanaM gatvA rAvaRaM hatvA sItAm Anayati .", mode="dag", script="slp1", recompile_check=True)
+assert res.validation.ok
+print(res.vkg_text)
+
+# Direct adapter for eval scripts that already have (rec, pred):
+vkg = bridge.prediction_to_vkg(rec, pred, script="slp1")
+
+# Reverse: Any .vkg (from /vakya/ Web Studio, human author, or AI) -> Rust Python Vidyut Recompiler
+val, recompiled = bridge.recompile_vkg(res.vkg_text, script="deva")
+print(recompiled[0]["sentence"], recompiled[0]["validation"]["is_exact"])
+```
+
+```bash
+# CLI: Text -> Vidyut + PaniniGraph v7.2 -> .vkg (paste directly into /vakya/ Graph DSL Studio!)
+python3 tools/vakya_ai_bridge.py parse "रामः वनं गत्वा रावणं हत्वा सीताम् आनयति ।" --mode dag --recompile -o out.vkg
+
+# CLI: Reverse synthesize & trace any .vkg via Rust Python Vidyut
+python3 tools/vakya_ai_bridge.py recompile out.vkg --trace
+```
+
