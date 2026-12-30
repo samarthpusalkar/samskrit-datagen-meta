@@ -8,44 +8,69 @@
 
 ---
 
-## 1. Purpose
+## 1. Architectural Principle — Pure Semantic Interlingua (*Artha* vs. *Shabda*)
 
-`VakyaGraph DSL (vkg/1)` is a compact, human-readable, zero-dependency **YAML + semi-proto** graph language shared between the `/vakya/` web studio and the `samskrit-datagen-meta` AI training/evaluation pipeline.
+`.ssl` (**Sanskrit Specific Language**) is a **pure semantic graph representation (*Artha* / Karaka IR)** — strictly decoupled from surface morphological realization (*Shabda*):
 
-Use `.vkg` files for:
-- Authoring golden test cases, bug reports, and edge-case shlokas in 15-25 lines (instead of verbose 200-line JSONL records).
-- Exporting any live `/vakya/` graph (or `PaniniGraphV7Runner` prediction) with full metadata, sutras, and optional layout `pos: [x, y]`, and re-importing losslessly across Python and JS.
-- Enforcing Paninian node-nature and edge-endpoint constraints at parse/CI time via `python3 tools/vakyagraph_dsl.py validate <file.vkg>`.
+```text
+  Source Text (Sanskrit / Other)
+         │   [Parser / Decoder: Vidyut + PaniniGraph v7]
+         ▼
+  ┌───────────────────────────────────────────────────────────┐
+  │   Canonical .ssl  (PURE SEMANTIC INTERLINGUA — Artha)     │
+  │   • Meaning-bearing nodes: dhatu/concept, prefix, sanadi, │
+  │     voice/focus (manifest), tense/mood (lakara),          │
+  │     stem/concept, linga, vacana, virtual (epistemic mode) │
+  │   • Semantic edges: karaka, sub-role, sambandha,          │
+  │     visheshana, purvakala, prayojana, bhavalakshana, ext  │
+  │   • NO surface strings, NO case endings (vibhakti),       │
+  │     NO redundant verb agreement copies, NO word order     │
+  └───────────────────────────────────────────────────────────┘
+         │                                     │
+         ▼                                     ▼
+  [Paninian Realizer (Vidyut)]     [Any Target-Language Realizer]
+  Karaka -> Vibhakti (2.3.x)       Different case, postposition,
+  Agreement (1.4.105, 2.3.46)      or word-order rules — SAME .ssl
+```
+
+**Why this separation is mandatory:**
+1. **No Redundant Grammar Cheats:** Surface word forms (`surface:`) and case endings (`vibhakti:`) are **outputs of a Paninian realizer (Vidyut)**, NOT semantic primitives. Putting `vibhakti: 2` on a `karma` entity leaks realized morphology into the meaning layer and creates contradictions if a realizer switches voice (`tin_kartari` -> `tin_karmani`) or targets another language!
+2. **Cross-Language Transposability:** A canonical `.ssl` graph contains **all** semantic information needed to synthesize the sentence via Panini/Vidyut **or** transpose it into any target language with completely different grammatical rules (English word order + prepositions, Hindi/Marathi postpositions, etc.).
+3. **Two Explicit Modes of `.ssl`:**
+   - **Canonical Pure Semantic `.ssl` (Default in `/vakya/` export & `fmt --semantic`):** Omits `surface`, `vibhakti`, `text`, and redundant verb `purusha`/`vacana` (keeping `purusha`/`vacana` on a verb ONLY when the Abhihita entity is unexpressed/pro-drop).
+   - **Observed Parse Snapshot `.ssl` (`includeObserved: true`):** Optionally retains observed `surface`, `vibhakti`, and `meta.text` **strictly as evaluation/debugging annotations** for `tools/ssl_diff.py` and `issues/ISSUE-XXXX` — realizers MUST still derive forms from semantics rather than trusting `surface`.
 
 ---
 
 ## 2. Syntax Overview
 
+### Canonical Pure Semantic `.ssl` (Zero `surface` / Zero `vibhakti` — Vidyut or any target realizer compiles it)
+
 ```yaml
 # Single or multi-vakya stream (separate multiple sentences with `---`)
-vkg: 1
+ssl: 1
 meta:
-  text: "bAlakaH BojanaM kftvA pAWaM paWati ."
   script: slp1               # deva (default) | slp1
   krtya_karta_vib: 3         # 3 (default Tritiya) | 6 (Shashthi 2.3.71)
-  ai_model: PaniniGraph-v7.2
   tags: [multi_kriya, shared_karta]
 
 nodes:
-  k1: kriya.primary { dhatu: "01.0381", root: "paWa~", manifest: tin_kartari, lakara: Lat, purusha: prathama, vacana: sg, surface: "paWati" }
-  k2: kriya.sub { dhatu: "08.0010", root: "qukfY", manifest: sub_ktva, surface: "kftvA" }
-  e1: entity { stem: "bAlaka", linga: m, vacana: sg, vibhakti: 1, surface: "bAlakaH" }
+  k1: kriya.primary { dhatu: "01.0381", root: "paWa~", manifest: tin_kartari, lakara: Lat }
+  k2: kriya.sub { dhatu: "08.0010", root: "qukfY", manifest: sub_ktva }
+  e1: entity { stem: "bAlaka", linga: m, vacana: sg }
     meta: { gloss: "boy", ontology: [HUMAN] }
-  e2: entity { stem: "Bojana", linga: n, vacana: sg, vibhakti: 2, surface: "Bojanam" }
-  e3: entity { stem: "pAWa", linga: m, vacana: sg, vibhakti: 2, surface: "pAWam" }
+  e2: entity { stem: "Bojana", linga: n, vacana: sg }
+  e3: entity { stem: "pAWa", linga: m, vacana: sg }
 
 edges:
-  - k1 -[karta @abhihita @verified]-> e1 { sutra: "2.3.46" }
-  - k1 -[karma]-> e3 { src: ai, sutra: "2.3.2" }
-  - k1 -[purvakala]-> k2 { sutra: "3.4.21" }
+  - k1 -[karta @abhihita @verified]-> e1
+  - k1 -[karma]-> e3 { src: ai }
+  - k1 -[purvakala]-> k2
   - k2 -[karta @shared]-> e1
-  - k2 -[karma]-> e2 { src: ai, sutra: "2.3.2" }
+  - k2 -[karma]-> e2 { src: ai }
 ```
+
+*(In **Observed Parse Snapshot** mode for `ssl_diff.py` / `issues/`, nodes may also carry optional observed `surface:` and `vibhakti:` fields to verify realizer output against an original text.)*
 
 - **Node declarations** support compact semi-proto inline maps (`id: kind { k: v }`) with optional indented YAML child lines (e.g. `meta:` blocks), OR full YAML block form (`kind:` indented under `id:`).
 - **Edge declarations** use typed arrow syntax `src -[relation @flag1 @flag2]-> tgt { props }` (inline flags: `@abhihita`, `@shared`, `@verified`), or inline map form `- { from: k1, to: e1, rel: karta }`.

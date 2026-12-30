@@ -935,10 +935,18 @@ def validate_vkg(dsl_text: str) -> ValidationResult:
 # ============================================================================
 # 6. SERIALIZER: VakyaGraphDoc(s) -> Canonical `.vkg` Text
 # ============================================================================
-def dump_doc(doc: VakyaGraphDoc, include_layout: bool = True, include_meta: bool = True) -> str:
+def dump_doc(
+    doc: VakyaGraphDoc,
+    include_layout: bool = True,
+    include_meta: bool = True,
+    include_observed: bool = True,
+) -> str:
+    """Serialize a VakyaGraphDoc to `.ssl`. Set `include_observed=False` for pure semantic IR (no surface/vibhakti)."""
     lines: List[str] = [f"ssl: {doc.version if doc.version is not None else DSL_VERSION}"]
 
     meta_items = {k: v for k, v in (doc.meta or {}).items() if v is not None and v != ""}
+    if not include_observed:
+        meta_items.pop("text", None)
     if not include_meta:
         meta_items = {k: v for k, v in meta_items.items() if k in ("text", "script", "krtya_karta_vib")}
     if meta_items:
@@ -946,8 +954,13 @@ def dump_doc(doc: VakyaGraphDoc, include_layout: bool = True, include_meta: bool
         for k, v in meta_items.items():
             lines.append(f"  {_format_key(k)}: {_format_scalar(v)}")
 
+    node_by_id = {n.id: n for n in doc.nodes}
     lines.append("nodes:")
     for n in doc.nodes:
+        has_explicit_abhi = n.kind.startswith("kriya.") and any(
+            e.source_id == n.id and e.props.get("abhihita") and not node_by_id.get(e.target_id, VakyaNode("", "")).props.get("virtual")
+            for e in doc.edges
+        )
         inline_props = {}
         node_meta = None
         for k, v in n.props.items():
@@ -960,6 +973,11 @@ def dump_doc(doc: VakyaGraphDoc, include_layout: bool = True, include_meta: bool
                 continue
             if k == "gloss" and not include_meta:
                 continue
+            if not include_observed:
+                if k in ("surface", "norm", "vibhakti", "override") and n.kind != "avyaya":
+                    continue
+                if has_explicit_abhi and k in ("purusha", "vacana"):
+                    continue
             inline_props[k] = v
         inline_str = ", ".join(f"{_format_key(k)}: {_format_scalar(v)}" for k, v in inline_props.items())
         lines.append(f"  {n.id}: {n.kind} {{ {inline_str} }}")
@@ -1003,9 +1021,13 @@ def dump_vkg(
     docs: Union[VakyaGraphDoc, Sequence[VakyaGraphDoc]],
     include_layout: bool = True,
     include_meta: bool = True,
+    include_observed: bool = True,
 ) -> str:
     doc_list = [docs] if isinstance(docs, VakyaGraphDoc) else list(docs)
-    return "\n---\n\n".join(dump_doc(d, include_layout=include_layout, include_meta=include_meta) for d in doc_list)
+    return "\n---\n\n".join(
+        dump_doc(d, include_layout=include_layout, include_meta=include_meta, include_observed=include_observed)
+        for d in doc_list
+    )
 
 
 # ============================================================================
@@ -1647,6 +1669,7 @@ def _cli(argv: Optional[List[str]] = None) -> int:
 
     p_fmt = sub.add_parser("fmt", help="Canonicalize/format a .ssl file to stdout")
     p_fmt.add_argument("file", type=Path)
+    p_fmt.add_argument("--semantic", action="store_true", help="Strip observed surface/vibhakti to emit pure semantic IR")
     p_fmt.add_argument("--no-layout", action="store_true")
     p_fmt.add_argument("--no-meta", action="store_true")
 
@@ -1684,7 +1707,12 @@ def _cli(argv: Optional[List[str]] = None) -> int:
             for err in res.errors:
                 print(f"ERR {err}", file=sys.stderr)
             return 1
-        sys.stdout.write(dump_vkg(res.docs, include_layout=not args.no_layout, include_meta=not args.no_meta))
+        sys.stdout.write(dump_vkg(
+            res.docs,
+            include_layout=not args.no_layout,
+            include_meta=not args.no_meta,
+            include_observed=not args.semantic,
+        ))
         return 0
 
     if args.cmd == "from-jsonl":
