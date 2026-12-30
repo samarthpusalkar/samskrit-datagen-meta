@@ -565,7 +565,7 @@ def _parse_single_doc(raw_lines: List[str], start_line_no: int) -> Tuple[VakyaGr
         key = text[:ci].strip()
         rest = text[ci + 1:].strip()
 
-        if key == "vkg":
+        if key in ("ssl", "vkg"):
             doc.version = _parse_flow_value(rest, line_no, errors)
             i += 1
         elif key == "meta":
@@ -874,7 +874,7 @@ def validate_vkg(dsl_text: str) -> ValidationResult:
 # 6. SERIALIZER: VakyaGraphDoc(s) -> Canonical `.vkg` Text
 # ============================================================================
 def dump_doc(doc: VakyaGraphDoc, include_layout: bool = True, include_meta: bool = True) -> str:
-    lines: List[str] = [f"vkg: {doc.version if doc.version is not None else DSL_VERSION}"]
+    lines: List[str] = [f"ssl: {doc.version if doc.version is not None else DSL_VERSION}"]
 
     meta_items = {k: v for k, v in (doc.meta or {}).items() if v is not None and v != ""}
     if not include_meta:
@@ -1562,23 +1562,23 @@ def to_frontend_json(doc: VakyaGraphDoc) -> dict:
 # 8. CLI
 # ============================================================================
 def _cli(argv: Optional[List[str]] = None) -> int:
-    ap = argparse.ArgumentParser(description="VakyaGraph DSL (vkg/1) validator, formatter & AI JSONL converter")
+    ap = argparse.ArgumentParser(description="Sanskrit Specific Language (.ssl / vkg/1) validator, formatter & AI JSONL converter")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p_val = sub.add_parser("validate", help="Validate one or more .vkg files")
+    p_val = sub.add_parser("validate", help="Validate one or more .ssl (or .vkg) files")
     p_val.add_argument("files", nargs="+", type=Path)
 
-    p_fmt = sub.add_parser("fmt", help="Canonicalize/format a .vkg file to stdout")
+    p_fmt = sub.add_parser("fmt", help="Canonicalize/format a .ssl file to stdout")
     p_fmt.add_argument("file", type=Path)
     p_fmt.add_argument("--no-layout", action="store_true")
     p_fmt.add_argument("--no-meta", action="store_true")
 
-    p_fj = sub.add_parser("from-jsonl", help="Convert vakya_sample JSONL into a multi-doc .vkg stream")
+    p_fj = sub.add_parser("from-jsonl", help="Convert vakya_sample JSONL into a multi-doc .ssl stream")
     p_fj.add_argument("jsonl", type=Path)
     p_fj.add_argument("-o", "--output", type=Path, default=None)
     p_fj.add_argument("--limit", type=int, default=0)
 
-    p_tj = sub.add_parser("to-jsonl", help="Convert a .vkg file into v7 JSONL records")
+    p_tj = sub.add_parser("to-jsonl", help="Convert a .ssl file into v7 JSONL records")
     p_tj.add_argument("vkg", type=Path)
     p_tj.add_argument("-o", "--output", type=Path, default=None)
 

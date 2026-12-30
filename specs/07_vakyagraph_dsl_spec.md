@@ -1,8 +1,10 @@
-# 07 — VakyaGraph DSL (`vkg/1`) Cross-Repo Specification
+# 07 — Sanskrit Specific Language (`.ssl` / `ssl: 1`, alias `vkg: 1`) Cross-Repo Specification
 
 **Status:** Active (v1)  
+**Canonical File Extension:** `.ssl` (**S**anskrit **S**pecific **L**anguage; legacy `.vkg` / `.yaml` also accepted)  
+**Reference Golden Sample:** `samples/valmiki_1_1.ssl`  
 **Reference Implementations (100% Schema Parity):**
-- **Python (AI / Data / Eval Pipeline):** `tools/vakyagraph_dsl.py`
+- **Python (AI / Data / Eval Pipeline):** `tools/vakyagraph_dsl.py` + `tools/vakya_ai_bridge.py`
 - **JavaScript (Web Studio `/vakya/`):** `SamskritLearning/vakya/dsl.js`
 
 ---
