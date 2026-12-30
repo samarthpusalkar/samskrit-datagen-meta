@@ -164,6 +164,16 @@ def diff_docs(gold: VakyaGraphDoc, pred: VakyaGraphDoc, vakya_idx: int = 0) -> D
 
     # ---- L0: Tokenization / Sandhi / Auto-Samasa Collapse ----
     for gn in missing_gold:
+        if gn.props.get("virtual"):
+            vmode = gn.props["virtual"] if isinstance(gn.props["virtual"], str) else "inferred"
+            faults.append(FaultItem(
+                layer="L2_VYAKARANA_SOLVER",
+                code=f"MISSING_VIRTUAL_{vmode.upper()}",
+                detail=f"Virtual/Adhyahara node '{_node_label(gn)}' (virtual={vmode}) not emitted by parser",
+                gold=f"{_node_label(gn)} (virtual={vmode})",
+                pred="(absent)",
+            ))
+            continue
         faults.append(FaultItem(
             layer="L0_TOKENIZATION",
             code="MISSING_NODE",

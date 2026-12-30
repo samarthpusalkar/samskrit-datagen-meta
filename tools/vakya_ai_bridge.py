@@ -812,15 +812,20 @@ class VidyutBridgeEngine:
                 derived_slp1 = normalize_final_anusvara_slp1(to_slp1(str(p.get("surface") or p.get("norm") or n.id)))
                 sutra = "1.1.37 (Avyaya)"
             elif n.kind == "entity":
-                stem_slp1 = to_slp1(str(p.get("stem") or orig_surf or n.id))
-                linga = str(p.get("linga") or "m")
-                vac_int = VACANA_TO_IDX.get(str(p.get("vacana", "sg")), 0) + 1
-                vib_int, sutra = resolved_vibs[n.id]
-                forms = self.derive_subanta(stem_slp1, linga, vib_int, vac_int)
-                if orig_slp1 and orig_slp1 in forms:
-                    derived_slp1 = orig_slp1
-                elif forms:
-                    derived_slp1 = forms[0]
+                if p.get("virtual"):
+                    vmode = p["virtual"] if isinstance(p.get("virtual"), str) else "inferred"
+                    derived_slp1 = orig_slp1 or f"[{to_slp1(str(p.get('stem') or n.id))}]"
+                    sutra = f"Adhyahara Entity (virtual={vmode})"
+                else:
+                    stem_slp1 = to_slp1(str(p.get("stem") or orig_surf or n.id))
+                    linga = str(p.get("linga") or "m")
+                    vac_int = VACANA_TO_IDX.get(str(p.get("vacana", "sg")), 0) + 1
+                    vib_int, sutra = resolved_vibs[n.id]
+                    forms = self.derive_subanta(stem_slp1, linga, vib_int, vac_int)
+                    if orig_slp1 and orig_slp1 in forms:
+                        derived_slp1 = orig_slp1
+                    elif forms:
+                        derived_slp1 = forms[0]
             else:
                 # kriya.primary | kriya.sub | kriya.visheshana
                 if p.get("virtual"):
@@ -885,10 +890,11 @@ class VidyutBridgeEngine:
                         elif forms:
                             derived_slp1 = forms[0]
 
-            if derived_slp1 and derived_slp1 != "[asti]":
+            is_virt = bool(p.get("virtual"))
+            if derived_slp1 and not is_virt:
                 manifested_slp1_words.append(derived_slp1)
-            is_match = (not orig_slp1) or (derived_slp1 == orig_slp1) or (derived_slp1 == "[asti]")
-            if orig_slp1 and derived_slp1 != "[asti]":
+            is_match = is_virt or (not orig_slp1) or (derived_slp1 == orig_slp1)
+            if orig_slp1 and not is_virt:
                 total += 1
                 if is_match:
                     matched += 1

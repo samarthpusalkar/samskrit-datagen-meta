@@ -60,9 +60,9 @@ Every node MUST declare one of 5 linguistically restricted `kind` values. Proper
 | Node `kind` | Linguistic Nature | Required (at least one) | Allowed Properties | Key Restrictions |
 |---|---|---|---|---|
 | `kriya.primary` | Main clause verb or independent krdanta | `dhatu` \| `root` \| `virtual` | `dhatu`, `root`, `manifest`, `lakara`, `prefix`, `sanadi`, `pada`, `purusha`, `vacana`, `virtual`, `surface`, `norm`, `pos`, `meta` | Max 1 per vakya; forbids `stem`, `linga`, `vibhakti`, `sub_*`/`vish_*` manifests |
-| `kriya.sub` | Subordinate action (`ktva`/`lyap`/`tumun`/Sati-Saptami/`iti`-clause) | `dhatu` \| `root` | `dhatu`, `root`, `manifest`, `lakara`, `prefix`, `sanadi`, `pada`, `purusha`, `vacana`, `clause`, `surface`, `norm`, `pos`, `meta` | Conditionally **forbids** `purusha` & `lakara` when `manifest` is non-tinanta (`sub_ktva`, `sub_lyap`, `sub_tumun`, `sati_*`) |
+| `kriya.sub` | Subordinate action (`ktva`/`lyap`/`tumun`/Sati-Saptami/`iti`-clause) | `dhatu` \| `root` \| `virtual` | `dhatu`, `root`, `manifest`, `lakara`, `prefix`, `sanadi`, `pada`, `purusha`, `vacana`, `clause`, `virtual`, `surface`, `norm`, `pos`, `meta` | Conditionally **forbids** `purusha` & `lakara` when `manifest` is non-tinanta (`sub_ktva`, `sub_lyap`, `sub_tumun`, `sati_*`) |
 | `kriya.visheshana` | Participial qualifier governing its own karakas (`shatr`/`shanach`/`trch`/`nvul`/`kta`) | `dhatu` \| `root` | `dhatu`, `root`, `manifest`, `prefix`, `sanadi`, `surface`, `norm`, `pos`, `meta` | Forbids `lakara`, `purusha`, `pada`, `stem`, `linga`, `vibhakti` |
-| `entity` | Subanta nominal / pronoun | `stem` \| `surface` | `stem`, `linga`, `vacana`, `vibhakti`, `quoted`, `override`, `surface`, `norm`, `pos`, `meta` | Forbids `dhatu`, `root`, `manifest`, `lakara`, `prefix`, `sanadi`, `purusha` |
+| `entity` | Subanta nominal / pronoun (supports typed `virtual` Adhyahara) | `stem` \| `surface` \| `virtual` | `stem`, `linga`, `vacana`, `vibhakti`, `quoted`, `override`, `virtual`, `surface`, `norm`, `pos`, `meta` | Forbids `dhatu`, `root`, `manifest`, `lakara`, `prefix`, `sanadi`, `purusha` |
 | `avyaya` | Indeclinable particle / adverb | `surface` \| `norm` | `surface`, `norm`, `gloss`, `pos`, `meta` | Strictly indeclinable: forbids `dhatu`, `stem`, `linga`, `vacana`, `vibhakti`, `purusha` |
 
 **Value Domains:**
@@ -71,6 +71,13 @@ Every node MUST declare one of 5 linguistically restricted `kind` values. Proper
 - `purusha`: `prathama | madhyama | uttama` (also accepts `3p | 2p | 1p`)
 - `vibhakti`: integer `1..8` (1=Prathama .. 8=Sambodhana)
 - `lakara`: `Lat | Lit | Lut | Lrt | Lot | Lan | VidhiLin | AshirLin | Lun | Lrn | Let`
+- `virtual` (unexpressed / Adhyahara epistemic origin — allowed on `kriya.primary`, `kriya.sub`, `entity`):
+  - `true` (shorthand)
+  - `grammatical` — syntax-forced (*Nitya-Adhyahara*, e.g. verbless `[asti]`, `1.4.105` `[aham]`/`[tvam]`)
+  - `inferred` — reader/commentator-deduced (*Shrota-Anumita*, e.g. `[janAnAm]` as implied *visheshya* for `vAgvidAm`)
+  - `discourse` — cross-sentence *Anushanga* / *Prakarana* (e.g. `[praSnam]` carried from verses 1.1.2–5)
+  - `vivaksha` — speaker-known but deliberately withheld in surface words (e.g. unexpressed agent in passive)
+  - `ambiguous` — genuinely underspecified / multiple competing fillers (optional `meta: { candidates: [...] }`)
 - `pos`: `[x, y]` numeric pair
 
 ---

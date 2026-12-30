@@ -44,6 +44,7 @@ VALID_LAKARAS: Set[str] = {
 LAKARA_UPPER_TO_CANON: Dict[str, str] = {k.upper(): k for k in VALID_LAKARAS}
 
 VALID_LINGAS: Set[str] = {"m", "f", "n", "t"}
+VALID_VIRTUAL_MODES: Set[str] = {"grammatical", "inferred", "discourse", "vivaksha", "ambiguous"}
 VACANA_TO_IDX: Dict[str, int] = {
     "sg": 0, "eka": 0, "1": 0,
     "du": 1, "dvi": 1, "2": 1,
@@ -86,9 +87,9 @@ NODE_SCHEMAS: Dict[str, Dict[str, Any]] = {
         "label": "Subordinate Kriya (Ktva / Lyap / Tumun / Sati-Saptami / Iti-Clause)",
         "allowed": {
             "dhatu", "root", "manifest", "lakara", "prefix", "sanadi",
-            "pada", "purusha", "vacana", "clause", "surface", "norm", "pos", "meta",
+            "pada", "purusha", "vacana", "clause", "virtual", "surface", "norm", "pos", "meta",
         },
-        "required_any": [("dhatu", "root")],
+        "required_any": [("dhatu", "root", "virtual")],
         "allowed_manifests": SUB_MODES,
     },
     "kriya.visheshana": {
@@ -100,12 +101,12 @@ NODE_SCHEMAS: Dict[str, Dict[str, Any]] = {
         "allowed_manifests": VISH_MODES,
     },
     "entity": {
-        "label": "Entity (Subanta Nominal / Pronoun)",
+        "label": "Entity (Subanta Nominal / Pronoun — supports virtual Adhyahara)",
         "allowed": {
-            "stem", "linga", "vacana", "vibhakti", "quoted", "override",
+            "stem", "linga", "vacana", "vibhakti", "quoted", "override", "virtual",
             "surface", "norm", "pos", "meta",
         },
-        "required_any": [("stem", "surface")],
+        "required_any": [("stem", "surface", "virtual")],
     },
     "avyaya": {
         "label": "Avyaya (Indeclinable Particle / Adverb)",
@@ -785,6 +786,13 @@ def validate_doc(doc: VakyaGraphDoc) -> Tuple[List[Diagnostic], List[Diagnostic]
                 errors.append(Diagnostic(n.line_no, f"Invalid vibhakti '{vib}' on '{n.id}' (must be integer 1..8)"))
         if "clause" in p and p["clause"] not in ("iti", "sub"):
             errors.append(Diagnostic(n.line_no, f"Invalid clause '{p['clause']}' on '{n.id}' (allowed: iti, sub)"))
+        if "virtual" in p:
+            vv = p["virtual"]
+            if not isinstance(vv, bool) and str(vv) not in VALID_VIRTUAL_MODES:
+                errors.append(Diagnostic(
+                    n.line_no,
+                    f"Invalid virtual '{vv}' on '{n.id}' (allowed: true, false, {', '.join(sorted(VALID_VIRTUAL_MODES))})",
+                ))
         if "sanadi" in p and not isinstance(p["sanadi"], list):
             errors.append(Diagnostic(n.line_no, f"Property 'sanadi' on '{n.id}' must be a list, e.g. [nic]"))
         if "pos" in p:
@@ -1400,8 +1408,9 @@ def from_frontend_json(graph_dict: dict) -> VakyaGraphDoc:
                     props["vacana"] = IDX_TO_VACANA[n["vacana"]]
             if n.get("sanadiChain"):
                 props["sanadi"] = list(n["sanadiChain"])
-            if kind == "kriya.primary" and n.get("isVirtual"):
-                props["virtual"] = True
+            if kind in ("kriya.primary", "kriya.sub") and n.get("isVirtual"):
+                vm = n.get("virtualMode")
+                props["virtual"] = vm if vm in VALID_VIRTUAL_MODES else True
             if kind == "kriya.sub":
                 if n.get("isItiClause"):
                     props["clause"] = "iti"
@@ -1425,6 +1434,9 @@ def from_frontend_json(graph_dict: dict) -> VakyaGraphDoc:
                 props["quoted"] = True
             if n.get("userOverriddenMorph"):
                 props["override"] = True
+            if n.get("isVirtual"):
+                vm = n.get("virtualMode")
+                props["virtual"] = vm if vm in VALID_VIRTUAL_MODES else True
             if n.get("surface"):
                 props["surface"] = n["surface"]
         else:
@@ -1489,6 +1501,7 @@ def to_frontend_json(doc: VakyaGraphDoc) -> dict:
                 "vacana": VACANA_TO_IDX.get(str(p.get("vacana", "sg")), 0),
                 "sanadiChain": list(p.get("sanadi") or []),
                 "isVirtual": bool(p.get("virtual")),
+                "virtualMode": p["virtual"] if isinstance(p.get("virtual"), str) and p["virtual"] in VALID_VIRTUAL_MODES else ("grammatical" if p.get("virtual") else None),
                 "isItiClause": p.get("clause") == "iti",
                 "isSubClauseTinanta": p.get("clause") == "sub",
                 "candidates": [],
@@ -1509,6 +1522,8 @@ def to_frontend_json(doc: VakyaGraphDoc) -> dict:
                 "surface": surf,
                 "norm": p.get("norm") or surf,
                 "isQuoted": bool(p.get("quoted")),
+                "isVirtual": bool(p.get("virtual")),
+                "virtualMode": p["virtual"] if isinstance(p.get("virtual"), str) and p["virtual"] in VALID_VIRTUAL_MODES else ("inferred" if p.get("virtual") else None),
                 "userOverriddenMorph": bool(p.get("override", True)),
                 "candidates": [cand],
                 "selectedCandidateIdx": 0,

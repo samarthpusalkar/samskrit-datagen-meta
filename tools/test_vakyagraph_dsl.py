@@ -311,6 +311,47 @@ edges:
         self.assertEqual(rep.faults[0].code, "ADJ_ON_ADJ_VISHESHANA_CHAINING")
         self.assertIn("ADJ_ON_ADJ_VISHESHANA_CHAINING", format_report_markdown(rep))
 
+    def test_typed_virtual_entities_and_rejection(self) -> None:
+        from vakya_ai_bridge import VidyutBridgeEngine, VakyaAIBridge
+
+        virt_ssl = """
+ssl: 1
+meta: { script: slp1 }
+nodes:
+  k1: kriya.primary { dhatu: "01.0381", root: paW, manifest: tin_karmani, lakara: Lat, purusha: prathama, vacana: sg, surface: paWyate }
+  e_ag: entity { stem: jana, linga: m, vacana: sg, vibhakti: 3, virtual: vivaksha, surface: "[janena]" }
+  e1: entity { stem: granTa, linga: m, vacana: sg, vibhakti: 1, surface: granTaH }
+  e_imp: entity { stem: jana, linga: m, vacana: pl, vibhakti: 6, virtual: inferred, surface: "[janAnAm]" }
+  e2: entity { stem: vara, linga: m, vacana: sg, vibhakti: 1, surface: varaH }
+  e3: entity { stem: vAgvid, linga: m, vacana: pl, vibhakti: 6, surface: vAgvidAm }
+edges:
+  - k1 -[karta]-> e_ag
+  - k1 -[karma @abhihita]-> e1
+  - e1 -[visheshana]-> e2
+  - e2 -[sambandha]-> e_imp { sutra: "2.3.41" }
+  - e_imp -[visheshana]-> e3
+"""
+        res = validate_vkg(virt_ssl)
+        self.assertTrue(res.ok, [str(e) for e in res.errors])
+        dumped = dump_vkg(res.docs[0])
+        self.assertIn("virtual: vivaksha", dumped)
+        self.assertIn("virtual: inferred", dumped)
+
+        # Invalid virtual mode must be rejected
+        bad_virt = 'ssl: 1\nnodes:\n  e1: entity { stem: jana, virtual: bogus_mode }\nedges:\n'
+        self.assertFalse(validate_vkg(bad_virt).ok)
+
+        # Recompile skips virtual entities while keeping surface words exact
+        mini_dhatus = {
+            "DHATU:01.0381": {"aupadeshika_slp1": "paWa~", "root_slp1": "paW", "gana": 1, "padi": "P", "base_karmakatva": "SAKARMAKA", "tier": "TIER_A_CORE"},
+        }
+        bridge = VakyaAIBridge(vidyut_engine=VidyutBridgeEngine(dhatu_meta=mini_dhatus))
+        val, rcs = bridge.recompile_vkg(virt_ssl, script="slp1")
+        self.assertTrue(val.ok)
+        self.assertTrue(rcs[0]["validation"]["is_exact"], rcs[0])
+        self.assertNotIn("janena", rcs[0]["sentence_slp1"])
+        self.assertNotIn("janAnAm", rcs[0]["sentence_slp1"])
+
 
 if __name__ == "__main__":
     unittest.main()
