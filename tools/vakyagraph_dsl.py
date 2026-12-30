@@ -44,7 +44,53 @@ VALID_LAKARAS: Set[str] = {
 LAKARA_UPPER_TO_CANON: Dict[str, str] = {k.upper(): k for k in VALID_LAKARAS}
 
 VALID_LINGAS: Set[str] = {"m", "f", "n", "t"}
-VALID_VIRTUAL_MODES: Set[str] = {"grammatical", "inferred", "discourse", "vivaksha", "ambiguous"}
+# Canonical Shastric epistemic modes for virtual/unexpressed nodes (+ backwards-compatible English aliases)
+VIRTUAL_ALIAS_TO_CANON: Dict[str, str] = {
+    "nitya_adhyahara": "nitya_adhyahara",
+    "adhyahara": "nitya_adhyahara",
+    "grammatical": "nitya_adhyahara",
+    "arthapatti": "arthapatti",
+    "inferred": "arthapatti",
+    "anushanga": "anushanga",
+    "discourse": "anushanga",
+    "avivakshita": "avivakshita",
+    "vivaksha": "avivakshita",
+    "sandigdha": "sandigdha",
+    "ambiguous": "sandigdha",
+}
+VALID_VIRTUAL_MODES: Set[str] = {"nitya_adhyahara", "arthapatti", "anushanga", "avivakshita", "sandigdha"}
+
+# First-class Paninian edge sub-types restricted by parent relation
+EDGE_SUB_SCHEMAS: Dict[str, Set[str]] = {
+    "karta":      {"svatantra", "prayojaka"},
+    "karma":      {"ipsitatama", "pradhana", "gauna", "prayojya", "vidheya", "akathita"},
+    "karana":     {"sadhakatama", "angavikara", "itthambhuta_lakshana"},
+    "adhikarana": {"aupashleshika", "vaishayika", "abhivyapaka", "kala_adhva", "nirdharana"},
+    "sambandha":  {"nirdharana", "sva_svami", "janya_janaka", "avayava_avayavi", "anadara", "shesha", "karyakarana"},
+    "visheshana": {"bhedaka", "vidheya", "samana_adhikarana"},
+    "upapada":    {"sahayukta", "vibhakti"},
+}
+
+V7_LABEL_TO_DSL_SUB: Dict[str, str] = {
+    "PRAYOJAKA_KARTA": "prayojaka",
+    "PRADHANA_KARMA": "pradhana",
+    "GAUNA_KARMA": "gauna",
+    "PRAYOJYA_KARTA": "prayojya",
+    "VIDHEYA_KARMA": "vidheya",
+    "ANGAVIKARA": "angavikara",
+    "ITTHAMBHUTA_LAKSHANA": "itthambhuta_lakshana",
+    "KALA_ADHVA_ATYANTASAMYOGA": "kala_adhva",
+    "NIRDHARANA_SAPTAMI": "nirdharana",
+    "NIRDHARANA_SHASHTHI": "nirdharana",
+    "POSSESSION_SVASVAMI": "sva_svami",
+    "KINSHIP_JANYAJANAKA": "janya_janaka",
+    "PART_WHOLE_AVAYAVA": "avayava_avayavi",
+    "SHESHA_SHASHTHI_OTHER": "shesha",
+    "SHESHA_SHASHTHI": "shesha",
+    "VISHESHANA_ATTRIBUTIVE": "bhedaka",
+    "VIDHEYA_VISHESHANA": "vidheya",
+    "SAHAYUKTA": "sahayukta",
+}
 VACANA_TO_IDX: Dict[str, int] = {
     "sg": 0, "eka": 0, "1": 0,
     "du": 1, "dvi": 1, "2": 1,
@@ -140,7 +186,7 @@ EDGE_SCHEMAS: Dict[str, Dict[str, Set[str]]] = {
     "avyaya":          {"src": ALL_KRIYA_KINDS | ENTITY_ONLY, "tgt": {"avyaya"}},
 }
 
-VALID_EDGE_PROPS: Set[str] = {"src", "source", "sutra", "reason", "abhihita", "shared", "meta"}
+VALID_EDGE_PROPS: Set[str] = {"src", "source", "sub", "sutra", "reason", "abhihita", "shared", "meta"}
 VALID_EDGE_FLAGS: Set[str] = {"abhihita", "shared", "verified"}
 VALID_EDGE_SOURCES: Set[str] = {"inferred", "override", "ai", "dsl"}
 NODE_ID_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]*$")
@@ -788,7 +834,7 @@ def validate_doc(doc: VakyaGraphDoc) -> Tuple[List[Diagnostic], List[Diagnostic]
             errors.append(Diagnostic(n.line_no, f"Invalid clause '{p['clause']}' on '{n.id}' (allowed: iti, sub)"))
         if "virtual" in p:
             vv = p["virtual"]
-            if not isinstance(vv, bool) and str(vv) not in VALID_VIRTUAL_MODES:
+            if not isinstance(vv, bool) and str(vv) not in VIRTUAL_ALIAS_TO_CANON:
                 errors.append(Diagnostic(
                     n.line_no,
                     f"Invalid virtual '{vv}' on '{n.id}' (allowed: true, false, {', '.join(sorted(VALID_VIRTUAL_MODES))})",
@@ -850,6 +896,14 @@ def validate_doc(doc: VakyaGraphDoc) -> Tuple[List[Diagnostic], List[Diagnostic]
         edge_src = e.props.get("src", e.props.get("source"))
         if edge_src is not None and str(edge_src) not in VALID_EDGE_SOURCES:
             errors.append(Diagnostic(e.line_no, f"Invalid edge src '{edge_src}' (allowed: {', '.join(sorted(VALID_EDGE_SOURCES))})"))
+        if "sub" in e.props and e.props["sub"] is not None:
+            sub_val = str(e.props["sub"])
+            allowed_subs = EDGE_SUB_SCHEMAS.get(e.relation)
+            if not is_ext and allowed_subs is not None and sub_val not in allowed_subs:
+                errors.append(Diagnostic(
+                    e.line_no,
+                    f"Invalid sub '{sub_val}' for relation '{e.relation}' (allowed: {', '.join(sorted(allowed_subs))})",
+                ))
         if "meta" in e.props and not isinstance(e.props["meta"], dict):
             errors.append(Diagnostic(e.line_no, "Edge 'meta' must be a key-value map"))
 
@@ -926,6 +980,8 @@ def dump_doc(doc: VakyaGraphDoc, include_layout: bool = True, include_meta: bool
         out_props: Dict[str, Any] = {}
         if src_val and src_val != "override":
             out_props["src"] = src_val
+        if e.props.get("sub"):
+            out_props["sub"] = e.props["sub"]
         if include_meta:
             if e.props.get("sutra"):
                 out_props["sutra"] = e.props["sutra"]
@@ -1165,6 +1221,9 @@ def from_v7_prediction(
                 eprops["abhihita"] = True
         if e.get("panini_rule"):
             eprops["sutra"] = str(e["panini_rule"])
+        sub_auto = V7_LABEL_TO_DSL_SUB.get(raw_lbl)
+        if sub_auto and sub_auto in EDGE_SUB_SCHEMAS.get(rel, set()):
+            eprops["sub"] = sub_auto
         emeta: Dict[str, Any] = {}
         if e.get("rel_prob") is not None:
             emeta["prob"] = e["rel_prob"]
@@ -1409,8 +1468,8 @@ def from_frontend_json(graph_dict: dict) -> VakyaGraphDoc:
             if n.get("sanadiChain"):
                 props["sanadi"] = list(n["sanadiChain"])
             if kind in ("kriya.primary", "kriya.sub") and n.get("isVirtual"):
-                vm = n.get("virtualMode")
-                props["virtual"] = vm if vm in VALID_VIRTUAL_MODES else True
+                vm = VIRTUAL_ALIAS_TO_CANON.get(str(n.get("virtualMode") or ""))
+                props["virtual"] = vm or "nitya_adhyahara"
             if kind == "kriya.sub":
                 if n.get("isItiClause"):
                     props["clause"] = "iti"
@@ -1435,8 +1494,8 @@ def from_frontend_json(graph_dict: dict) -> VakyaGraphDoc:
             if n.get("userOverriddenMorph"):
                 props["override"] = True
             if n.get("isVirtual"):
-                vm = n.get("virtualMode")
-                props["virtual"] = vm if vm in VALID_VIRTUAL_MODES else True
+                vm = VIRTUAL_ALIAS_TO_CANON.get(str(n.get("virtualMode") or ""))
+                props["virtual"] = vm or "arthapatti"
             if n.get("surface"):
                 props["surface"] = n["surface"]
         else:
@@ -1460,6 +1519,8 @@ def from_frontend_json(graph_dict: dict) -> VakyaGraphDoc:
             eprops["shared"] = True
         if e.get("source"):
             eprops["src"] = e["source"]
+        if e.get("subRelation"):
+            eprops["sub"] = e["subRelation"]
         if e.get("sutra"):
             eprops["sutra"] = e["sutra"]
         if e.get("reason"):
@@ -1501,7 +1562,7 @@ def to_frontend_json(doc: VakyaGraphDoc) -> dict:
                 "vacana": VACANA_TO_IDX.get(str(p.get("vacana", "sg")), 0),
                 "sanadiChain": list(p.get("sanadi") or []),
                 "isVirtual": bool(p.get("virtual")),
-                "virtualMode": p["virtual"] if isinstance(p.get("virtual"), str) and p["virtual"] in VALID_VIRTUAL_MODES else ("grammatical" if p.get("virtual") else None),
+                "virtualMode": VIRTUAL_ALIAS_TO_CANON.get(str(p.get("virtual")), "nitya_adhyahara") if p.get("virtual") else None,
                 "isItiClause": p.get("clause") == "iti",
                 "isSubClauseTinanta": p.get("clause") == "sub",
                 "candidates": [],
@@ -1523,7 +1584,7 @@ def to_frontend_json(doc: VakyaGraphDoc) -> dict:
                 "norm": p.get("norm") or surf,
                 "isQuoted": bool(p.get("quoted")),
                 "isVirtual": bool(p.get("virtual")),
-                "virtualMode": p["virtual"] if isinstance(p.get("virtual"), str) and p["virtual"] in VALID_VIRTUAL_MODES else ("inferred" if p.get("virtual") else None),
+                "virtualMode": VIRTUAL_ALIAS_TO_CANON.get(str(p.get("virtual")), "arthapatti") if p.get("virtual") else None,
                 "userOverriddenMorph": bool(p.get("override", True)),
                 "candidates": [cand],
                 "selectedCandidateIdx": 0,
@@ -1551,6 +1612,7 @@ def to_frontend_json(doc: VakyaGraphDoc) -> dict:
             "isAbhihita": bool(ep.get("abhihita")),
             "isSecondaryDag": bool(ep.get("shared")),
             "source": ep.get("src", ep.get("source", "override")),
+            "subRelation": ep.get("sub"),
             "reason": ep.get("reason", f"DSL: {e.relation}"),
         }
         if ep.get("sutra"):

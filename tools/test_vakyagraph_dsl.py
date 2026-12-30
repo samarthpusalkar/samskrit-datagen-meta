@@ -319,27 +319,30 @@ ssl: 1
 meta: { script: slp1 }
 nodes:
   k1: kriya.primary { dhatu: "01.0381", root: paW, manifest: tin_karmani, lakara: Lat, purusha: prathama, vacana: sg, surface: paWyate }
-  e_ag: entity { stem: jana, linga: m, vacana: sg, vibhakti: 3, virtual: vivaksha, surface: "[janena]" }
+  e_ag: entity { stem: jana, linga: m, vacana: sg, vibhakti: 3, virtual: avivakshita, surface: "[janena]" }
   e1: entity { stem: granTa, linga: m, vacana: sg, vibhakti: 1, surface: granTaH }
-  e_imp: entity { stem: jana, linga: m, vacana: pl, vibhakti: 6, virtual: inferred, surface: "[janAnAm]" }
+  e_imp: entity { stem: jana, linga: m, vacana: pl, vibhakti: 6, virtual: arthapatti, surface: "[janAnAm]" }
   e2: entity { stem: vara, linga: m, vacana: sg, vibhakti: 1, surface: varaH }
   e3: entity { stem: vAgvid, linga: m, vacana: pl, vibhakti: 6, surface: vAgvidAm }
 edges:
   - k1 -[karta]-> e_ag
   - k1 -[karma @abhihita]-> e1
-  - e1 -[visheshana]-> e2
-  - e2 -[sambandha]-> e_imp { sutra: "2.3.41" }
-  - e_imp -[visheshana]-> e3
+  - e1 -[visheshana]-> e2 { sub: bhedaka }
+  - e2 -[sambandha]-> e_imp { sub: nirdharana, sutra: "2.3.41" }
+  - e_imp -[visheshana]-> e3 { sub: bhedaka }
 """
         res = validate_vkg(virt_ssl)
         self.assertTrue(res.ok, [str(e) for e in res.errors])
         dumped = dump_vkg(res.docs[0])
-        self.assertIn("virtual: vivaksha", dumped)
-        self.assertIn("virtual: inferred", dumped)
+        self.assertIn("virtual: avivakshita", dumped)
+        self.assertIn("virtual: arthapatti", dumped)
+        self.assertIn("sub: nirdharana", dumped)
 
-        # Invalid virtual mode must be rejected
+        # Invalid virtual mode & invalid sub-relation must be rejected
         bad_virt = 'ssl: 1\nnodes:\n  e1: entity { stem: jana, virtual: bogus_mode }\nedges:\n'
         self.assertFalse(validate_vkg(bad_virt).ok)
+        bad_sub = 'ssl: 1\nnodes:\n  e1: entity { stem: vara }\n  e2: entity { stem: jana }\nedges:\n  - e1 -[sambandha]-> e2 { sub: angavikara }\n'
+        self.assertFalse(validate_vkg(bad_sub).ok)
 
         # Recompile skips virtual entities while keeping surface words exact
         mini_dhatus = {

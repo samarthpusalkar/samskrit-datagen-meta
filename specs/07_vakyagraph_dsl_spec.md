@@ -71,13 +71,21 @@ Every node MUST declare one of 5 linguistically restricted `kind` values. Proper
 - `purusha`: `prathama | madhyama | uttama` (also accepts `3p | 2p | 1p`)
 - `vibhakti`: integer `1..8` (1=Prathama .. 8=Sambodhana)
 - `lakara`: `Lat | Lit | Lut | Lrt | Lot | Lan | VidhiLin | AshirLin | Lun | Lrn | Let`
-- `virtual` (unexpressed / Adhyahara epistemic origin — allowed on `kriya.primary`, `kriya.sub`, `entity`):
+- `virtual` (unexpressed / Adhyahara Shastric epistemic mode — allowed on `kriya.primary`, `kriya.sub`, `entity`; English aliases `grammatical`/`inferred`/`discourse`/`vivaksha`/`ambiguous` also accepted & normalized):
   - `true` (shorthand)
-  - `grammatical` — syntax-forced (*Nitya-Adhyahara*, e.g. verbless `[asti]`, `1.4.105` `[aham]`/`[tvam]`)
-  - `inferred` — reader/commentator-deduced (*Shrota-Anumita*, e.g. `[janAnAm]` as implied *visheshya* for `vAgvidAm`)
-  - `discourse` — cross-sentence *Anushanga* / *Prakarana* (e.g. `[praSnam]` carried from verses 1.1.2–5)
-  - `vivaksha` — speaker-known but deliberately withheld in surface words (e.g. unexpressed agent in passive)
-  - `ambiguous` — genuinely underspecified / multiple competing fillers (optional `meta: { candidates: [...] }`)
+  - `nitya_adhyahara` — syntax-forced expectancy (*Nitya-Adhyahara*, e.g. verbless `[asti]`, `1.4.105` `[aham]`/`[tvam]`)
+  - `arthapatti` — reader/commentator-postulated implied *visheshya* (*Arthapatti*, e.g. `[janAnAm]` for `vAgvidAm`)
+  - `anushanga` — carried over from adjacent sentence/verse in the same *prakarana* (*Anushanga*, e.g. `[praSnam]` from Valmiki 1.1.2–5)
+  - `avivakshita` — speaker-known but intentionally unexpressed in surface words (*Avivakshita*, e.g. passive agent `[janena]`)
+  - `sandigdha` — genuinely underspecified / multiple competing fillers (*Sandigdha*; optional `meta: { candidates: [...] }`)
+- **Edge `sub:` (optional Paninian sub-type restricted by parent relation):**
+  - `sambandha`: `nirdharana` (`2.3.41`), `sva_svami` (`2.3.50`), `janya_janaka`, `avayava_avayavi`, `anadara` (`2.3.38`), `shesha`, `karyakarana`
+  - `karma`: `ipsitatama`, `pradhana`, `gauna` (`1.4.51`), `prayojya` (`1.4.52`), `vidheya`, `akathita`
+  - `karta`: `svatantra`, `prayojaka` (`1.4.55`)
+  - `karana`: `sadhakatama`, `angavikara` (`2.3.20`), `itthambhuta_lakshana` (`2.3.21`)
+  - `adhikarana`: `aupashleshika`, `vaishayika`, `abhivyapaka`, `kala_adhva` (`2.3.5`), `nirdharana` (`2.3.41`)
+  - `visheshana`: `bhedaka`, `vidheya`, `samana_adhikarana`
+  - `upapada`: `sahayukta` (`2.3.19`), `vibhakti`
 - `pos`: `[x, y]` numeric pair
 
 ---
