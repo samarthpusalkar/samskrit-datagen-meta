@@ -269,6 +269,48 @@ edges:
         self.assertIn("@abhihita", vkg)
         self.assertIn("@shared", vkg)
 
+    def test_ssl_diff_layered_fault_attribution(self) -> None:
+        from ssl_diff import diff_docs, format_report_markdown
+
+        gold_ssl = """
+ssl: 1
+meta: { script: slp1 }
+nodes:
+  k1: kriya.primary { dhatu: "06.0149", root: pracC, prefix: pari, manifest: tin_kartari, lakara: Lit, purusha: prathama, vacana: sg, surface: paripapracCa }
+  e1: entity { stem: vAlmIki, linga: m, vacana: sg, vibhakti: 1, surface: vAlmIkiH }
+  e3: entity { stem: nArada, linga: m, vacana: sg, vibhakti: 2, surface: nAradam }
+  e4: entity { stem: tapaHsvADyAyanirata, linga: m, vacana: sg, vibhakti: 2, surface: tapaHsvADyAyaniratam }
+  e5: entity { stem: vara, linga: m, vacana: sg, vibhakti: 2, surface: varam }
+edges:
+  - k1 -[karta @abhihita]-> e1
+  - k1 -[karma]-> e3
+  - e3 -[visheshana]-> e4
+  - e3 -[visheshana]-> e5
+"""
+        pred_chained = """
+ssl: 1
+meta: { script: slp1 }
+nodes:
+  k1: kriya.primary { dhatu: "06.0149", root: pracC, prefix: pari, manifest: tin_kartari, lakara: Lit, purusha: prathama, vacana: sg, surface: paripapracCa }
+  n1: entity { stem: vAlmIki, linga: m, vacana: sg, vibhakti: 1, surface: vAlmIkiH }
+  n2: entity { stem: nArada, linga: m, vacana: sg, vibhakti: 2, surface: nAradaM }
+  n3: entity { stem: tapaHsvADyAyanirata, linga: m, vacana: sg, vibhakti: 2, surface: tapaHsvADyAyanirataM }
+  n4: entity { stem: vara, linga: m, vacana: sg, vibhakti: 2, surface: varam }
+edges:
+  - k1 -[karta @abhihita]-> n1
+  - k1 -[karma]-> n2
+  - n2 -[visheshana]-> n3
+  - n3 -[visheshana]-> n4
+"""
+        g = validate_vkg(gold_ssl).docs[0]
+        p = validate_vkg(pred_chained).docs[0]
+        rep = diff_docs(g, p)
+        self.assertFalse(rep.exact_match)
+        self.assertEqual(rep.matched_edges_las, 3)
+        self.assertEqual(rep.layer_counts.get("L2_VYAKARANA_SOLVER"), 1)
+        self.assertEqual(rep.faults[0].code, "ADJ_ON_ADJ_VISHESHANA_CHAINING")
+        self.assertIn("ADJ_ON_ADJ_VISHESHANA_CHAINING", format_report_markdown(rep))
+
 
 if __name__ == "__main__":
     unittest.main()

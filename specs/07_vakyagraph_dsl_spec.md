@@ -155,7 +155,20 @@ print(recompiled[0]["sentence"], recompiled[0]["validation"]["is_exact"])
 # CLI: Text -> Vidyut + PaniniGraph v7.2 -> .vkg (paste directly into /vakya/ Graph DSL Studio!)
 python3 tools/vakya_ai_bridge.py parse "रामः वनं गत्वा रावणं हत्वा सीताम् आनयति ।" --mode dag --recompile -o out.vkg
 
-# CLI: Reverse synthesize & trace any .vkg via Rust Python Vidyut
-python3 tools/vakya_ai_bridge.py recompile out.vkg --trace
+# CLI: Reverse synthesize & trace any .ssl via Rust Python Vidyut
+python3 tools/vakya_ai_bridge.py recompile out.ssl --trace
 ```
+
+---
+
+## 7. `.ssl`-Driven Issue Reporting & Automated Fault Attribution (`tools/ssl_diff.py` + `issues/`)
+
+Use `tools/ssl_diff.py` to compare any human-verified `gold.ssl` against a predicted `pred.ssl` (aligning nodes by Paninian surface/dhatu, independent of node IDs) and classify every mismatch into **`L0_TOKENIZATION`**, **`L1_MORPH_ONTOLOGY`**, **`L2_VYAKARANA_SOLVER`**, **`L3_NEURAL_SEMANTICS`**, or **`L4_RECOMPILER`**:
+
+```bash
+python3 tools/ssl_diff.py gold.ssl pred.ssl --markdown
+```
+
+File reproducible cross-team issues under [`issues/`](../issues/README.md) using [`issues/ISSUE_TEMPLATE.md`](../issues/ISSUE_TEMPLATE.md) (see [`ISSUE-0001`](../issues/ISSUE-0001_valmiki_1_1_samasa_collapse_and_visheshana_chaining.md) for the inaugural example).
+
 

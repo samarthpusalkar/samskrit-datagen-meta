@@ -1,0 +1,25 @@
+# Vakya Analysis Issues (`.ssl`-Driven Cross-Team Workflow)
+
+This directory tracks **reproducible semantic graph defects, grammar-constraint gaps, and tokenization/sandhi issues** shared between the Usage/Frontend team (`SamskritLearning`), Sanskrit scholars, and the AI team (`samskrit-datagen-meta`).
+
+Every issue uses the canonical **Sanskrit Specific Language (`.ssl`)** format (`specs/07_vakyagraph_dsl_spec.md`) and automated **L0..L4 fault attribution** via `tools/ssl_diff.py`:
+
+| Layer | Scope | Primary Owner |
+|---|---|---|
+| `L0_TOKENIZATION` | Sandhi splitting (`padaccheda`) & Auto-Samasa collapse (`8.3.36` / `8.2.66`) | Pre-graph Token/Sandhi Engine |
+| `L1_MORPH_ONTOLOGY` | Stem, linga, vibhakti, vacana, dhatu, krdanta class, Amarakosha ontology | Vidyut + Lexicon + Ontology |
+| `L2_VYAKARANA_SOLVER` | Hard Paninian invariants (vibhakti agreement, star-on-visheshya, Dvikarmaka slot typing, Abhihita) | Factorizer / Global Solver |
+| `L3_NEURAL_SEMANTICS` | Genuine semantic ambiguity (Yogyata H1, Samarthya H2, Sub-Clause H3, Samasa ONNX) | `PaniniGraph` Neural Models |
+| `L4_RECOMPILER` | Reverse synthesis (`.ssl -> Sanskrit`) via Vidyut | Recompiler |
+
+## Workflow
+1. Copy `issues/ISSUE_TEMPLATE.md` -> `issues/ISSUE-XXXX_<short_slug>.md`.
+2. Validate both gold and predicted `.ssl` graphs with `python3 tools/vakyagraph_dsl.py validate`.
+3. Run `python3 tools/ssl_diff.py gold.ssl pred.ssl --markdown` and paste the verbatim fault table.
+4. Iterate cleanly in **Section 8 (Comments & Iteration Log)** with timestamps, commits, and model tags until `ssl_diff.py` exits `0` (`Exact Match: PASS`).
+
+## Active Issues Index
+
+| Issue | Status | Severity | Layers | Summary |
+|---|---|---|---|---|
+| [`ISSUE-0001`](./ISSUE-0001_valmiki_1_1_samasa_collapse_and_visheshana_chaining.md) | `OPEN` | `P1` | `L0`, `L2`, `L3` | Valmiki Ramayana 1.1.1: Auto-Samasa Collapse (`tapaH + svADyAyaniratam`), `adj->adj` Visheshana chaining (`nAradaM -> varam`), and Dvikarmaka `1.4.51` Karma grounding |
