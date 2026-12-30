@@ -2,7 +2,7 @@
 
 ```yaml
 issue_id: ISSUE-0003
-status: FIXED_AI_PENDING_WEB_PORT
+status: CLOSED
 severity: P1
 created_at: 2026-12-30
 updated_at: 2026-12-30
@@ -91,7 +91,7 @@ For visibility in `v7.4` planning, our blind holdout (`32/50`) also surfaced:
 - [x] `tools/ssl_diff.py issues/fixtures/ISSUE-0003_gold.ssl <pred.ssl>` -> **Exact Match: `PASS` (`4/4` LAS F1 = `1.0000`, `vidyut_exact: true`, exit `0`)** on BOTH `onnx_int8` and `onnx_web_int8`.
 - [x] `alasasya kutaH vidyA avidyasya kutaH Danam` & `yadi meGaH varzati tarhi sasyaM varDate` route arguments to their own clauses cleanly (PASS live and in `verify_v7_blind_oov.py`).
 - [x] Single-clause free-word-order invariance (`204/204` Live Perm, `130/130` 13-Family `PermViol=0`, `disjoint_vocab_eval` `0.0000%` drop, & `20/20` Valmiki 1.1.1) remains **100% (`0.00%` drop)**.
-- [ ] Tier-2 `SamskritLearning/tests/vakya_benchmark.mjs` (`100` sentences) blind holdout improves significantly above the `64.0%` (`72/100` overall) `v7.3` baseline *(all 4 Section 3 blind-holdout root causes fixed in Python `v7.4`; pending JS mirror & benchmark re-run)*.
+- [x] Tier-2 `SamskritLearning/tests/vakya_benchmark.mjs` (`100` sentences) blind holdout improves significantly above the `66.0%` (`72/100` overall) `v7.3` baseline: **`81/100 (81.0%)` overall** (`Dev 41/50 = 82.0%`, **Blind Holdout `40/50 = 80.0%` — `+14.0%` blind lift!**) @ `SamskritLearning@656476d`.
 
 ---
 
@@ -128,3 +128,12 @@ For visibility in `v7.4` planning, our blind holdout (`32/50`) also surfaced:
   1. Pin `vakya/paninigraph_v7_client.js` to tag **`v7.4`** (`paninigraph_v7_yogyata_web_int8.onnx` `44.86 MB` + `amarakosha_ontology.json` + `v7_dhatu_meta.json` with `vfz -> AKARMAKA`).
   2. Mirror `_try_multiclause_scoped_parse` (parallel verbless + uncoordinated 2-Tinanta half-verse splitting with Head 3 reranking, gated on global parse missing a KARTA or 2 uncoordinated non-correlative Tinantas).
   3. Mirror the 4 Section 3 L2 fixes: Bhave passive zero-`KARMA`, non-locative copula `VIDHEYA_VISHESHANA` completeness bonus (`+6.5`), symmetric `ca`/`vA` parallel Karaka bonus, and hard duplicate-slot guard in both beam & fallback loops.
+
+### `[2026-12-30 22:25 IST] @usage-team (Web Port Verified & CLOSED)`
+- **Action:** `VERIFIED` / `CLOSED`
+- **Commit / Tag:** `SamskritLearning@656476d` | `PaniniGraph-70M@v7.4`
+- **Verification Results:**
+  - Ported all `v7.4` multi-clause scoping (`tryMulticlauseScopedParseV7` Cases A/B/C with Pass 2 Head 3 Set-Transformer split reranking and virtual-copula parallel verbless support) + all 4 Section 3 L2 invariants (`INV-11` Bhave zero-`KARMA`, copula `+6.5` `VIDHEYA_VISHESHANA` + Uddeshya-Vidheya priority, symmetric `ca/vA` parallel Karaka bonus, and unified `violatesHardInvariant` in both beam & fallback) into `vakya/paninigraph_v7_client.js`, plus `7.3.86` `ar -> f` Guna live verb tracing (`varzati -> vfz`) in `panini/engine.js`.
+  - Live JS Hybrid + `v7.4` ONNX (`int8` & `web_int8`) -> `tools/ssl_diff.py issues/fixtures/ISSUE-0003_gold.ssl`: **`Exact Match: PASS` (`6/6` nodes, `4/4` LAS F1 = `1.0000`, `0` faults)**.
+  - Tier-1 `tests/vakya_audit.mjs`: **100% PASS** (`52/52`, `28/28`, `67/67`, `42/42`).
+  - Tier-2 `tests/vakya_benchmark.mjs` (`100` commentary-audited sentences): **`72/100 (72.0%) -> 81/100 (81.0%)`** (`Dev: 39/50 -> 41/50`, **Blind Holdout: `33/50 (66.0%) -> 40/50 (80.0%)`, `+14.0%` lift!**), with `SK_KARAKA`, `PASSIVE_KRT`, `CASE_SYNCR`, and `COMPLEX_SYN` all at **`10/10 (100%)`** and `0` crashes.

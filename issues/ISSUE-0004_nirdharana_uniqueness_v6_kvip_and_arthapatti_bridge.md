@@ -2,7 +2,7 @@
 
 ```yaml
 issue_id: ISSUE-0004
-status: FIXED_AI_PENDING_WEB_PORT
+status: CLOSED
 severity: P1_HIGH
 created_at: 2026-12-30
 updated_at: 2026-12-30
@@ -212,7 +212,7 @@ When the concrete group noun `janAnAm` is **omitted** from the surface verse (ca
 - [x] **Optional `v7.4` `--emit-arthapatti` mode:** Implemented opt-in `_apply_arthapatti_pass` (`emit_arthapatti=False` by default) + `.ssl` `virtual_nodes` support in `tools/vakyagraph_dsl.py` & `tools/vakya_ai_bridge.py`, emitting `e_jana: entity { stem: jana, linga: m, virtual: arthapatti, vacana: pl, vibhakti: 6 }` with `vidyut_exact: true` (`8/8` surface tokens).
 - [x] `python3 tools/ssl_diff.py issues/fixtures/ISSUE-0004_gold.ssl /tmp/issue0004_pred.ssl` exits `0` (`Exact Match: PASS`, `LAS F1 = 1.0000`, `8/8` edges) on BOTH `onnx_int8` and `onnx_web_int8`.
 - [x] Permutation invariance holds (`20/20`, `0%` drop across scrambled orders of `vAgvidAm janAnAm varam`).
-- [x] Zero regression on `ISSUE-0001` (`7/7` PASS, `20/20` perms), `tools/test_vakyagraph_dsl.py` (`11/11` PASS), `13-Family` (`130/130`), `204-Perm` (`204/204`), `Blind OOV` (`41/41`). *(Pending `/vakya/` JS port to `v7.4` weights & `tests/vakya_audit.mjs` re-run.)*
+- [x] Zero regression on `ISSUE-0001` (`7/7` PASS, `20/20` perms), `tools/test_vakyagraph_dsl.py` (`11/11` PASS), `13-Family` (`130/130`), `204-Perm` (`204/204`), `Blind OOV` (`41/41`), and `/vakya/` JS port `tests/vakya_audit.mjs` (**100% PASS**: `52/52`, `28/28`, `67/67`, `42/42`) @ `SamskritLearning@656476d`.
 
 ---
 
@@ -248,3 +248,11 @@ When the concrete group noun `janAnAm` is **omitted** from the surface verse (ca
 - **JS Mirror Checklist for `/vakya/` Web Team:**
   1. Pin `vakya/paninigraph_v7_client.js` to tag **`v7.4`** (`paninigraph_v7_yogyata_web_int8.onnx` `44.86 MB` + `amarakosha_ontology.json` `28,282` stems) so JS benefits from Bank 15E native Head 2 scores (`+5.93` / `+4.52`).
   2. Confirm `UPAPADA_QUALIFIER_STEMS` / `CONCRETE_GROUP_NOUNS` & unique `2.3.41` Nirdharana match `v7.4` (`pipeline/v7_node_featurizer.py` & `pipeline/v7_factorizer_solver.py`), and re-run `tests/vakya_audit.mjs` & `tests/vakya_benchmark.mjs`.
+
+### `[2026-12-30 22:25 IST] @usage-team (Web Port Verified & CLOSED)`
+- **Action:** `VERIFIED` / `CLOSED`
+- **Commit / Tag:** `SamskritLearning@656476d` | `PaniniGraph-70M@v7.4`
+- **Verification Results:**
+  - Ported `v7.4` L1 Upapada-Kvip qualifier grounding (`UPAPADA_QUALIFIER_STEMS` + `UPAPADA_KVIP_EXCLUSIONS`, `O10_QUALITY_GUNA` + `is_kridanta=1` + `is_samasta_pada=1`), dual-option agreeing `V6+V6` Visheshana, unique `2.3.41` `NIRDHARANA` hard invariant, and `2.3.41` animate-category consistency + concrete-group-noun priority into `vakya/paninigraph_v7_client.js`.
+  - Live JS Hybrid + `v7.4` ONNX (`int8` & `web_int8`) -> `tools/ssl_diff.py` passes **BOTH** `ISSUE-0001_gold.ssl` (`7/7` LAS F1 = `1.0000`) **AND** `ISSUE-0004_gold.ssl` (`8/8` LAS F1 = `1.0000`, `varam -[sambandha {sub: nirdharana, sutra: "2.3.41"}]-> janAnAm -[visheshana]-> vAgvidAm`).
+  - `tests/vakya_audit.mjs` (**100% PASS**, `28/28` shlokas, `42/42` `.ssl` round-trips) and `tools/test_vakyagraph_dsl.py` (**11/11 PASS**).

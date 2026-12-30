@@ -2,7 +2,7 @@
 
 ```yaml
 issue_id: ISSUE-0002
-status: FIXED_AI_PENDING_WEB_PORT
+status: CLOSED
 severity: P1
 created_at: 2026-12-30
 updated_at: 2026-12-30
@@ -80,7 +80,7 @@ python3 tools/ssl_diff.py issues/fixtures/ISSUE-0002_gold.ssl /tmp/i2_pred.ssl -
 - [x] `pipeline/v7_factorizer_solver.py`: allow agreeing `V6+V6` (`hn.vib == 6 && same_vac && same_linga`) to score `VISHESHANA_ATTRIBUTIVE` / `APPOSITION` alongside `SHESHA_SHASHTHI_*`, resolving `siMhasya -[visheshana]-> suptasya` (`+7.4735 / p=0.9921` INT8, `+7.4694 / p=0.9921` Web-INT8).
 - [x] `pipeline/v7_factorizer_solver.py` + `v7` Head 1/2 calibration: support joint `V5/V6` syncretism scoring (`guroH`, `kaveH`, `rAjYaH`, `nadyAH`) so `guroH vidyAM laBate` -> `APADANA`, `guroH vacanaM SfRoti` -> `vacanam -> guroH` (both PASS live), and `kaveH maDuraM kAvyaM rAjA saBAyAM SfRoti` -> `kAvyam -> kaveH` (PASS in `verify_v7_blind_oov.py`; see transparent `pratipadika_linga='N'` live note below).
 - [x] `v7` Head 2 semantic training: resolve Gita 4.8 (`paritrARAya -> sADUnAm`, `vinASAya -> duzkftAm`) and similar antonymous / paired Shashthi constructions without position heuristics (PASS canonical & scrambled on INT8 & Web-INT8).
-- [ ] Zero regression on `ISSUE-0001` (**DONE: 7/7 PASS**), locked 7-split gates (**DONE: 35/35 `<= 0.167%` INT8 / `<= 0.293%` Web-INT8**), and `SamskritLearning/tests/vakya_audit.mjs` + measurable lift on `SamskritLearning/tests/vakya_benchmark.mjs` (`100` sentences) *(pending JS port to `v7.4`)*.
+- [x] Zero regression on `ISSUE-0001` (**DONE: 7/7 PASS**), locked 7-split gates (**DONE: 35/35 `<= 0.167%` INT8 / `<= 0.293%` Web-INT8**), and `SamskritLearning/tests/vakya_audit.mjs` (**100% PASS**: `52/52`, `28/28`, `67/67`, `42/42`) + measurable lift on `SamskritLearning/tests/vakya_benchmark.mjs` (**`72/100 -> 81/100`**, Blind Holdout **`33/50 -> 40/50`** `+14%`) @ `SamskritLearning@656476d`.
 
 ---
 
@@ -113,3 +113,12 @@ python3 tools/ssl_diff.py issues/fixtures/ISSUE-0002_gold.ssl /tmp/i2_pred.ssl -
 - **JS Mirror Checklist for `/vakya/` Web Team:**
   1. Pin `vakya/paninigraph_v7_client.js` to tag **`v7.4`** (`paninigraph_v7_yogyata_web_int8.onnx` `44.86 MB` + `amarakosha_ontology.json` `28,282` stems; 28-in/6-out contract unchanged).
   2. Verify JS shadow `V5/V6` joint scoring & agreeing `V6+V6` Visheshana parity against `v7.4` weights, then re-run `tests/vakya_audit.mjs` & `tests/vakya_benchmark.mjs`.
+
+### `[2026-12-30 22:25 IST] @usage-team (Web Port Verified & CLOSED)`
+- **Action:** `VERIFIED` / `CLOSED`
+- **Commit / Tag:** `SamskritLearning@656476d` | `PaniniGraph-70M@v7.4`
+- **Verification Results:**
+  - Ported `PaniniGraph v7.4` L1/L2 upgrades (dual-option agreeing `V6+V6` Visheshana, Shadow `V5/V6` joint scoring with winning candidate commit-back, and `V5/1+V6/1` vs `V2/3` consonant/feminine syncretism priority) into `vakya/paninigraph_v7_client.js`.
+  - Live JS Hybrid + `v7.4` ONNX (`int8` & `web_int8`) -> `tools/ssl_diff.py issues/fixtures/ISSUE-0002_gold.ssl`: **`Exact Match: PASS` (`7/7` nodes, `6/6` LAS F1 = `1.0000`, `0` faults)**.
+  - `CASE_SYNCR` domain in `tests/vakya_benchmark.mjs` reached **`10/10 (100%)`** (`5/5` dev + `5/5` blind, including `guroH`, `rAjYaH`, `nadyAH`, `devyAH`).
+  - `tests/vakya_audit.mjs`: **100% PASS** (`52/52` morph, `28/28` shlokas, `67/67` layout, `42/42` `.ssl` round-trips); `tests/vakya_benchmark.mjs` jumped **`72/100 -> 81/100`** (Blind Holdout **`33/50 -> 40/50`**, `+14.0%`).
