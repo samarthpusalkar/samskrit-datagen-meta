@@ -1,0 +1,123 @@
+# 07 — VakyaGraph DSL (`vkg/1`) Cross-Repo Specification
+
+**Status:** Active (v1)  
+**Reference Implementations (100% Schema Parity):**
+- **Python (AI / Data / Eval Pipeline):** `tools/vakyagraph_dsl.py`
+- **JavaScript (Web Studio `/vakya/`):** `SamskritLearning/vakya/dsl.js`
+
+---
+
+## 1. Purpose
+
+`VakyaGraph DSL (vkg/1)` is a compact, human-readable, zero-dependency **YAML + semi-proto** graph language shared between the `/vakya/` web studio and the `samskrit-datagen-meta` AI training/evaluation pipeline.
+
+Use `.vkg` files for:
+- Authoring golden test cases, bug reports, and edge-case shlokas in 15-25 lines (instead of verbose 200-line JSONL records).
+- Exporting any live `/vakya/` graph (or `PaniniGraphV7Runner` prediction) with full metadata, sutras, and optional layout `pos: [x, y]`, and re-importing losslessly across Python and JS.
+- Enforcing Paninian node-nature and edge-endpoint constraints at parse/CI time via `python3 tools/vakyagraph_dsl.py validate <file.vkg>`.
+
+---
+
+## 2. Syntax Overview
+
+```yaml
+# Single or multi-vakya stream (separate multiple sentences with `---`)
+vkg: 1
+meta:
+  text: "bAlakaH BojanaM kftvA pAWaM paWati ."
+  script: slp1               # deva (default) | slp1
+  krtya_karta_vib: 3         # 3 (default Tritiya) | 6 (Shashthi 2.3.71)
+  ai_model: PaniniGraph-v7.2
+  tags: [multi_kriya, shared_karta]
+
+nodes:
+  k1: kriya.primary { dhatu: "01.0381", root: "paWa~", manifest: tin_kartari, lakara: Lat, purusha: prathama, vacana: sg, surface: "paWati" }
+  k2: kriya.sub { dhatu: "08.0010", root: "qukfY", manifest: sub_ktva, surface: "kftvA" }
+  e1: entity { stem: "bAlaka", linga: m, vacana: sg, vibhakti: 1, surface: "bAlakaH" }
+    meta: { gloss: "boy", ontology: [HUMAN] }
+  e2: entity { stem: "Bojana", linga: n, vacana: sg, vibhakti: 2, surface: "Bojanam" }
+  e3: entity { stem: "pAWa", linga: m, vacana: sg, vibhakti: 2, surface: "pAWam" }
+
+edges:
+  - k1 -[karta @abhihita @verified]-> e1 { sutra: "2.3.46" }
+  - k1 -[karma]-> e3 { src: ai, sutra: "2.3.2" }
+  - k1 -[purvakala]-> k2 { sutra: "3.4.21" }
+  - k2 -[karta @shared]-> e1
+  - k2 -[karma]-> e2 { src: ai, sutra: "2.3.2" }
+```
+
+- **Node declarations** support compact semi-proto inline maps (`id: kind { k: v }`) with optional indented YAML child lines (e.g. `meta:` blocks), OR full YAML block form (`kind:` indented under `id:`).
+- **Edge declarations** use typed arrow syntax `src -[relation @flag1 @flag2]-> tgt { props }` (inline flags: `@abhihita`, `@shared`, `@verified`), or inline map form `- { from: k1, to: e1, rel: karta }`.
+- **Multi-Vakya documents** are separated by `---` on its own line.
+
+---
+
+## 3. Restricted Node Types (Nature & Property Composure)
+
+Every node MUST declare one of 5 linguistically restricted `kind` values. Properties outside a kind's allowed set are **hard schema errors**:
+
+| Node `kind` | Linguistic Nature | Required (at least one) | Allowed Properties | Key Restrictions |
+|---|---|---|---|---|
+| `kriya.primary` | Main clause verb or independent krdanta | `dhatu` \| `root` \| `virtual` | `dhatu`, `root`, `manifest`, `lakara`, `prefix`, `sanadi`, `pada`, `purusha`, `vacana`, `virtual`, `surface`, `norm`, `pos`, `meta` | Max 1 per vakya; forbids `stem`, `linga`, `vibhakti`, `sub_*`/`vish_*` manifests |
+| `kriya.sub` | Subordinate action (`ktva`/`lyap`/`tumun`/Sati-Saptami/`iti`-clause) | `dhatu` \| `root` | `dhatu`, `root`, `manifest`, `lakara`, `prefix`, `sanadi`, `pada`, `purusha`, `vacana`, `clause`, `surface`, `norm`, `pos`, `meta` | Conditionally **forbids** `purusha` & `lakara` when `manifest` is non-tinanta (`sub_ktva`, `sub_lyap`, `sub_tumun`, `sati_*`) |
+| `kriya.visheshana` | Participial qualifier governing its own karakas (`shatr`/`shanach`/`trch`/`nvul`/`kta`) | `dhatu` \| `root` | `dhatu`, `root`, `manifest`, `prefix`, `sanadi`, `surface`, `norm`, `pos`, `meta` | Forbids `lakara`, `purusha`, `pada`, `stem`, `linga`, `vibhakti` |
+| `entity` | Subanta nominal / pronoun | `stem` \| `surface` | `stem`, `linga`, `vacana`, `vibhakti`, `quoted`, `override`, `surface`, `norm`, `pos`, `meta` | Forbids `dhatu`, `root`, `manifest`, `lakara`, `prefix`, `sanadi`, `purusha` |
+| `avyaya` | Indeclinable particle / adverb | `surface` \| `norm` | `surface`, `norm`, `gloss`, `pos`, `meta` | Strictly indeclinable: forbids `dhatu`, `stem`, `linga`, `vacana`, `vibhakti`, `purusha` |
+
+**Value Domains:**
+- `linga`: `m | f | n | t`
+- `vacana`: `sg | du | pl` (also accepts `1 | 2 | 3`, `eka | dvi | bahu`)
+- `purusha`: `prathama | madhyama | uttama` (also accepts `3p | 2p | 1p`)
+- `vibhakti`: integer `1..8` (1=Prathama .. 8=Sambodhana)
+- `lakara`: `Lat | Lit | Lut | Lrt | Lot | Lan | VidhiLin | AshirLin | Lun | Lrn | Let`
+- `pos`: `[x, y]` numeric pair
+
+---
+
+## 4. Typed Edge Grammar & Extensibility
+
+Built-in relations enforce `(source.kind -> target.kind)` endpoint types (self-loops are always forbidden):
+
+| Relation(s) | Allowed Sources | Allowed Targets | v7 AI Label Mapping |
+|---|---|---|---|
+| `karta`, `karana`, `sampradana`, `apadana`, `adhikarana`, `hetu`, `kriyavisheshana`, `sambodhana` | `kriya.*` | `entity`, `avyaya` | `KARTA`, `KARANA`, `SAMPRADANA`, `APADANA`, `ADHIKARANA`, `HETU`, `KRIYA_VISHESHANA`, `SAMBODHANA` |
+| `karma` | `kriya.*` | `entity`, `avyaya`, `kriya.sub` | `KARMA`, `PRADHANA_KARMA`, `GAUNA_KARMA` |
+| `purvakala`, `bhavalakshana` | `kriya.primary`, `kriya.sub` | `kriya.sub` | `PURVAKALA`, `SATI_SAPTAMI` |
+| `prayojana` | `kriya.primary`, `kriya.sub` | `kriya.sub`, `entity` | `PRAYOJANA`, `TADARTHYA` |
+| `samanadhikarana` | `kriya.visheshana` | `entity` | `SAMANADHIKARANA` |
+| `sambandha`, `visheshana` | `entity`, `kriya.*` | `entity` | `SAMBANDHA`, `VISHESHANA` |
+| `upapada` | `kriya.*`, `entity`, `avyaya` | `entity`, `avyaya` | `UPAPADA_VIBHAKTI`, `SAHAYUKTA` |
+| `avyaya` | `kriya.*`, `entity` | `avyaya` | `AVYAYA`, `PARTICLE`, `NEGATION` |
+| `ext:<slug>` (e.g. `ext:samuccaya`, `ext:pratiyogi`) | any node | any node | `<SLUG>` (custom grammar extension) |
+
+---
+
+## 5. Python API & CLI Usage
+
+```python
+from tools.vakyagraph_dsl import (
+    validate_vkg, dump_vkg,
+    from_v7_prediction, from_vakya_sample, to_v7_record,
+)
+
+# 1. Export a PaniniGraphV7Runner prediction to .vkg
+doc = from_v7_prediction(rec, pred, ai_model="PaniniGraph-v7.2")
+vkg_text = dump_vkg(doc)
+
+# 2. Validate and load a .vkg golden test file into v7 records
+res = validate_vkg(open("golden.vkg").read())
+assert res.ok, res.errors
+v7_records = [to_v7_record(d) for d in res.docs]
+```
+
+```bash
+# Validate .vkg files in CI
+python3 tools/vakyagraph_dsl.py validate path/to/file.vkg
+
+# Format / canonicalize
+python3 tools/vakyagraph_dsl.py fmt path/to/file.vkg
+
+# Convert AI JSONL <-> .vkg
+python3 tools/vakyagraph_dsl.py from-jsonl data/eval.jsonl --limit 20 -o sample.vkg
+python3 tools/vakyagraph_dsl.py to-jsonl sample.vkg -o sample.jsonl
+```

@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""Unit & parity tests for tools/vakyagraph_dsl.py (VakyaGraph DSL vkg/1)."""
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "tools"))
+
+from vakyagraph_dsl import (  # noqa: E402
+    DSL_VERSION,
+    dump_vkg,
+    from_frontend_json,
+    from_v7_prediction,
+    from_vakya_sample,
+    to_frontend_json,
+    to_v7_record,
+    validate_vkg,
+)
+
+
+class TestVakyaGraphDSL(unittest.TestCase):
+    def test_multi_vakya_custom_meta_and_ext_edge_roundtrip(self) -> None:
+        dsl = """
+# Multi-vakya SLP1 stream with custom metadata & ext:samuccaya
+vkg: 1
+meta:
+  text: "rAmaH lakzmaRaH ca vanaM gacCati ."
+  script: slp1
+  shloka_ref: "custom.1"
+  tags: [epic, coord]
+nodes:
+  k1: kriya.primary { dhatu: "01.1137", root: "gam", manifest: tin_kartari, lakara: Lat, purusha: prathama, vacana: sg, surface: "gacCati", pos: [580, 82] }
+  e1: entity { stem: "rAma", linga: m, vacana: sg, vibhakti: 1, surface: "rAmaH" }
+    meta:
+      gloss: "Rama"
+      ontology: [HUMAN]
+  e2: entity { stem: "lakzmaRa", linga: m, vacana: sg, vibhakti: 1, surface: "lakzmaRaH" }
+  e3: entity { stem: "vana", linga: n, vacana: sg, vibhakti: 2, surface: "vanam" }
+edges:
+  - k1 -[karta @abhihita @verified]-> e1 { sutra: "2.3.46" }
+  - k1 -[karma]-> e3 { src: ai, sutra: "2.3.2" }
+  - e1 -[ext:samuccaya]-> e2 { meta: { particle: "ca" } }
+---
+vkg: 1
+meta:
+  text: "sItA hasati ."
+  script: slp1
+nodes:
+  k1: kriya.primary { root: "has", manifest: tin_kartari, lakara: Lat, purusha: prathama, vacana: sg, surface: "hasati" }
+  e1: entity { stem: "sItA", linga: f, vacana: sg, vibhakti: 1, surface: "sItA" }
+edges:
+  - k1 -[karta @abhihita]-> e1
+"""
+        res = validate_vkg(dsl)
+        self.assertTrue(res.ok, f"Unexpected errors: {[str(e) for e in res.errors]}")
+        self.assertEqual(len(res.docs), 2)
+        self.assertEqual(res.docs[0].meta["shloka_ref"], "custom.1")
+        self.assertEqual(res.docs[0].nodes[1].props["meta"]["gloss"], "Rama")
+        self.assertEqual(res.docs[0].edges[2].relation, "ext:samuccaya")
+
+        # Re-serialize and re-parse -> exact preservation
+        dumped = dump_vkg(res.docs, include_layout=True, include_meta=True)
+        res2 = validate_vkg(dumped)
+        self.assertTrue(res2.ok, f"Re-parse failed: {[str(e) for e in res2.errors]}")
+        self.assertEqual(len(res2.docs), 2)
+        self.assertEqual(res2.docs[0].nodes[0].props["pos"], [580, 82])
+        self.assertEqual(res2.docs[0].nodes[1].props["meta"]["ontology"], ["HUMAN"])
+        self.assertEqual(res2.docs[0].edges[2].props["meta"]["particle"], "ca")
+
+    def test_strict_schema_rejections(self) -> None:
+        negatives = [
+            ("avyaya_forbids_vibhakti", 'vkg: 1\nnodes:\n  a1: avyaya { surface: "na", vibhakti: 2 }\nedges:\n'),
+            ("entity_forbids_dhatu", 'vkg: 1\nnodes:\n  e1: entity { stem: "rAma", dhatu: "01.0001" }\nedges:\n'),
+            ("primary_forbids_sub_manifest", 'vkg: 1\nnodes:\n  k1: kriya.primary { dhatu: "01.1137", manifest: sub_ktva }\nedges:\n'),
+            ("ktva_forbids_purusha", 'vkg: 1\nnodes:\n  k1: kriya.primary { dhatu: "01.1137", manifest: tin_kartari }\n  k2: kriya.sub { dhatu: "08.0010", manifest: sub_ktva, purusha: prathama }\nedges:\n  - k1 -[purvakala]-> k2\n'),
+            ("vish_forbids_lakara", 'vkg: 1\nnodes:\n  vk1: kriya.visheshana { dhatu: "01.0381", manifest: vish_shatr, lakara: Lat }\nedges:\n'),
+            ("dup_primary_forbidden", 'vkg: 1\nnodes:\n  k1: kriya.primary { dhatu: "01.1137", manifest: tin_kartari }\n  k2: kriya.primary { dhatu: "01.0381", manifest: tin_kartari }\nedges:\n'),
+            ("samanadhikarana_src_must_be_vish", 'vkg: 1\nnodes:\n  e1: entity { stem: "rAma" }\n  e2: entity { stem: "vIra" }\nedges:\n  - e1 -[samanadhikarana]-> e2\n'),
+            ("purvakala_tgt_must_be_sub", 'vkg: 1\nnodes:\n  k1: kriya.primary { dhatu: "01.1137", manifest: tin_kartari }\n  e1: entity { stem: "rAma" }\nedges:\n  - k1 -[purvakala]-> e1\n'),
+            ("karta_src_must_be_kriya", 'vkg: 1\nnodes:\n  e1: entity { stem: "rAma" }\n  e2: entity { stem: "vana" }\nedges:\n  - e1 -[karta]-> e2\n'),
+            ("avyaya_edge_tgt_must_be_avyaya", 'vkg: 1\nnodes:\n  k1: kriya.primary { dhatu: "01.1137", manifest: tin_kartari }\n  e1: entity { stem: "rAma" }\nedges:\n  - k1 -[avyaya]-> e1\n'),
+            ("unknown_relation_rejected", 'vkg: 1\nnodes:\n  k1: kriya.primary { dhatu: "01.1137", manifest: tin_kartari }\n  e1: entity { stem: "rAma" }\nedges:\n  - k1 -[bogus_rel]-> e1\n'),
+            ("self_loop_rejected", 'vkg: 1\nnodes:\n  e1: entity { stem: "rAma" }\nedges:\n  - e1 -[sambandha]-> e1\n'),
+        ]
+        for name, bad in negatives:
+            with self.subTest(name=name):
+                res = validate_vkg(bad)
+                self.assertFalse(res.ok, f"Case {name} should have failed validation")
+                self.assertGreater(len(res.errors), 0)
+
+    def test_v7_prediction_and_vakya_sample_adapters(self) -> None:
+        rec = {
+            "meta": {"sample_id": "v7_demo_01"},
+            "text_slp1": "bAlakaH BojanaM kftvA pAWaM paWati",
+            "tokens": [
+                {
+                    "token_id": "t0", "index": 0, "surface_slp1": "bAlakaH",
+                    "candidates": [{
+                        "candidate_id": "c0", "pada_kind": "SUBANTA",
+                        "subanta": {
+                            "pratipadika_id": "PRAT:bAlaka:1",
+                            "vritti_flags": {"is_avyaya": False, "is_kridanta": False, "is_taddhitanta": False, "is_samasta_pada": False},
+                            "pada_linga": "M", "pada_vibhakti": 1, "pada_vacana": 1,
+                            "ontology_classes": ["HUMAN"],
+                        },
+                    }],
+                },
+                {
+                    "token_id": "t1", "index": 1, "surface_slp1": "Bojanam",
+                    "candidates": [{
+                        "candidate_id": "c1", "pada_kind": "SUBANTA",
+                        "subanta": {
+                            "pratipadika_id": "PRAT:Bojana:1",
+                            "vritti_flags": {"is_avyaya": False, "is_kridanta": False, "is_taddhitanta": False, "is_samasta_pada": False},
+                            "pada_linga": "N", "pada_vibhakti": 2, "pada_vacana": 1,
+                            "ontology_classes": ["FOOD"],
+                        },
+                    }],
+                },
+                {
+                    "token_id": "t2", "index": 2, "surface_slp1": "kftvA",
+                    "candidates": [{
+                        "candidate_id": "c2", "pada_kind": "SUBANTA",
+                        "subanta": {
+                            "pratipadika_id": "PRAT:kf:1",
+                            "vritti_flags": {"is_avyaya": True, "is_kridanta": True, "is_taddhitanta": False, "is_samasta_pada": False},
+                            "pada_linga": "AVY", "pada_vibhakti": 0, "pada_vacana": 0,
+                            "kridanta_spec": {"dhatu_id": "DHATU:08.0010", "root_slp1": "kf", "krt_class": "ktva"},
+                        },
+                    }],
+                },
+                {
+                    "token_id": "t3", "index": 3, "surface_slp1": "pAWam",
+                    "candidates": [{
+                        "candidate_id": "c3", "pada_kind": "SUBANTA",
+                        "subanta": {
+                            "pratipadika_id": "PRAT:pAWa:1",
+                            "vritti_flags": {"is_avyaya": False, "is_kridanta": False, "is_taddhitanta": False, "is_samasta_pada": False},
+                            "pada_linga": "M", "pada_vibhakti": 2, "pada_vacana": 1,
+                            "ontology_classes": ["TEXT"],
+                        },
+                    }],
+                },
+                {
+                    "token_id": "t4", "index": 4, "surface_slp1": "paWati",
+                    "candidates": [{
+                        "candidate_id": "c4", "pada_kind": "TINANTA",
+                        "tinanta": {
+                            "dhatu_id": "DHATU:01.0381", "root_slp1": "paW",
+                            "upasargas_slp1": [], "sanadi_chain": [],
+                            "lakara": "LAT", "purusha": 3, "vacana": 1, "abhihita_slot": "KARTA",
+                        },
+                    }],
+                },
+            ],
+        }
+        pred = {
+            "selected_cand_indices": [0, 0, 0, 0, 0],
+            "dag_edges": [
+                {"src": 4, "dst": 0, "label": "KARTA", "rel_prob": 0.99},
+                {"src": 4, "dst": 3, "label": "KARMA", "rel_prob": 0.98},
+                {"src": 4, "dst": 2, "label": "PURVAKALA", "rel_prob": 1.0},
+                {"src": 2, "dst": 0, "label": "KARTA", "rel_prob": 1.0, "is_shared": True, "panini_rule": "3.4.21"},
+                {"src": 2, "dst": 1, "label": "KARMA", "rel_prob": 0.97},
+            ],
+            "v7_meta": {"shared_dag_edges_added": 1, "dag_is_acyclic": True},
+        }
+        doc = from_v7_prediction(rec, pred)
+        vkg = dump_vkg(doc)
+        res = validate_vkg(vkg)
+        self.assertTrue(res.ok, f"v7 adapter produced invalid vkg: {[str(e) for e in res.errors]}\n{vkg}")
+        self.assertEqual(len(res.docs[0].nodes), 5)
+        self.assertEqual(len(res.docs[0].edges), 5)
+
+        # Round-trip back to v7 record and frontend JSON
+        v7_back = to_v7_record(res.docs[0])
+        self.assertEqual(len(v7_back["tokens"]), 5)
+        self.assertEqual(len(v7_back["gold_edges"]), 5)
+        self.assertTrue(any(e["is_shared"] and e["label"] == "KARTA" for e in v7_back["gold_edges"]))
+
+        fe_json = to_frontend_json(res.docs[0])
+        doc_from_fe = from_frontend_json(fe_json)
+        self.assertTrue(validate_vkg(dump_vkg(doc_from_fe)).ok)
+
+        # Also verify from_vakya_sample
+        sample_rec = {
+            **rec,
+            "gold_graph": {
+                "nodes": [
+                    {"node_id": f"n{i}", "is_adhyahara": False, "token_id": f"t{i}", "selected_candidate_id": f"c{i}"}
+                    for i in range(5)
+                ],
+                "edges": [
+                    {"edge_id": "ge0", "src_node_id": "n4", "dst_node_id": "n0", "bucket": "KARAKARTHA", "label": "KARTA", "sutra_id": "SUTRA:2.3.46"},
+                    {"edge_id": "ge1", "src_node_id": "n4", "dst_node_id": "n3", "bucket": "KARAKARTHA", "label": "KARMA", "sutra_id": "SUTRA:2.3.2"},
+                    {"edge_id": "ge2", "src_node_id": "n4", "dst_node_id": "n2", "bucket": "KARAKA_BHINNARTHA", "label": "PURVAKALA", "sutra_id": "SUTRA:3.4.21"},
+                    {"edge_id": "ge3", "src_node_id": "n2", "dst_node_id": "n1", "bucket": "KARAKARTHA", "label": "KARMA", "sutra_id": "SUTRA:2.3.2"},
+                ],
+                "vivaksha_dials": {"primary_kriya_node_id": "n4"},
+            },
+        }
+        sdoc = from_vakya_sample(sample_rec)
+        sres = validate_vkg(dump_vkg(sdoc))
+        self.assertTrue(sres.ok, f"vakya_sample adapter invalid: {[str(e) for e in sres.errors]}")
+
+    def test_cli_validate_fmt_and_jsonl(self) -> None:
+        cli_path = REPO_ROOT / "tools" / "vakyagraph_dsl.py"
+        sample_vkg = (
+            "vkg: 1\n"
+            "meta:\n  text: \"rAmaH grAmaM gacCati .\"\n  script: slp1\n"
+            "nodes:\n"
+            "  k1: kriya.primary { dhatu: \"01.1137\", root: \"gam\", manifest: tin_kartari, lakara: Lat, purusha: prathama, vacana: sg, surface: \"gacCati\" }\n"
+            "  e1: entity { stem: \"rAma\", linga: m, vacana: sg, vibhakti: 1, surface: \"rAmaH\" }\n"
+            "  e2: entity { stem: \"grAma\", linga: m, vacana: sg, vibhakti: 2, surface: \"grAmam\" }\n"
+            "edges:\n"
+            "  - k1 -[karta @abhihita]-> e1 { sutra: \"2.3.46\" }\n"
+            "  - k1 -[karma]-> e2 { sutra: \"2.3.2\" }\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            p_vkg = Path(td) / "test.vkg"
+            p_jsonl = Path(td) / "test.jsonl"
+            p_vkg.write_text(sample_vkg, encoding="utf-8")
+
+            r_val = subprocess.run([sys.executable, str(cli_path), "validate", str(p_vkg)], capture_output=True, text=True)
+            self.assertEqual(r_val.returncode, 0, r_val.stdout + r_val.stderr)
+
+            r_tj = subprocess.run([sys.executable, str(cli_path), "to-jsonl", str(p_vkg), "-o", str(p_jsonl)], capture_output=True, text=True)
+            self.assertEqual(r_tj.returncode, 0, r_tj.stderr)
+            rec = json.loads(p_jsonl.read_text(encoding="utf-8").strip())
+            self.assertEqual(len(rec["tokens"]), 3)
+            self.assertEqual(len(rec["gold_edges"]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
