@@ -517,6 +517,16 @@ class VidyutBridgeEngine:
                 tin_kwargs.pop("dhatu_pada", None)
                 par_forms = [p.text for p in self.vyakarana.derive(vprak.Pada.Tinanta(**tin_kwargs))]
                 forms = [(f[:-2] + "te" if f.endswith("ti") else f) for f in par_forms]
+            # Panini 1.3.78 (SezAt kartari parasmaipadam): when pada is unspecified on an Ubhayapadi root in Kartari,
+            # prefer Parasmaipada over Atmanepada (e.g. 03.0010 qudA\Y -> dadAti ahead of datte).
+            if prayoga == vprak.Prayoga.Kartari and dp_arg is None and len(forms) > 1 and meta.get("padi") in ("U", "P"):
+                par_set = {
+                    p.text for p in self.vyakarana.derive(
+                        vprak.Pada.Tinanta(**{**tin_kwargs, "dhatu_pada": vprak.DhatuPada.Parasmaipada})
+                    )
+                }
+                if par_set:
+                    forms.sort(key=lambda f: 0 if f in par_set else 1)
             # Panini 7.1.35 (tuhyos tAtaN ASizi anyatarasyAm) vs 6.4.105: keep standard Lot imperative ahead of optional -tAt/-tAd!
             if lakara.upper() == "LOT" and len(forms) > 1:
                 forms.sort(key=lambda f: 1 if f.endswith(("tAt", "tAd")) else 0)
@@ -799,6 +809,14 @@ class VidyutBridgeEngine:
                     sub["pratipadika_linga"] = "F"
                 elif stem in PORTABLE_NATIVE_LINGA:
                     sub["pratipadika_linga"] = PORTABLE_NATIVE_LINGA[stem].upper()
+                elif not krt_cls:
+                    try:
+                        from v7_node_featurizer import get_kosha_fixed_linga  # type: ignore
+                        k_fl = get_kosha_fixed_linga(stem)
+                        if k_fl in ("N", "F"):
+                            sub["pratipadika_linga"] = k_fl
+                    except Exception:
+                        pass
                 ont_names = self._ont_names_for_stem(stem)
                 if ont_names:
                     sub["ontology_classes"] = ont_names
@@ -933,6 +951,13 @@ class VidyutBridgeEngine:
         # v7.5 WS-3D (AMB-30): On `yukta*`, prefer Sakarmaka 07.0007 (yujir yoge) over Akarmaka 04.0074 (yujA samADO)
         # Also backfill canonical root_slp1 on kridanta_spec from dhatu_meta (e.g. vidvAn -> root: vid, not vidvAn!)
         for c in normed:
+            if c.get("pada_kind") == "TINANTA" and c.get("tinanta"):
+                tin_c = c["tinanta"]
+                did_t = tin_c.get("dhatu_id", "")
+                if did_t and not tin_c.get("root_slp1") and did_t in self.dhatu_meta:
+                    rt_t = self.dhatu_meta[did_t].get("root_slp1")
+                    if rt_t:
+                        tin_c["root_slp1"] = rt_t
             ks = ((c.get("subanta") or {}).get("kridanta_spec") or {})
             if ks:
                 if key.startswith("yukta") and ks.get("dhatu_id") == "DHATU:04.0074" and "DHATU:07.0007" in self.dhatu_meta:
@@ -1117,7 +1142,8 @@ class VidyutBridgeEngine:
                 vac_c = int(sub.get("pada_vacana") or 0)
                 is_clause_krt = krt_cls in _CLAUSE_KRTS
                 is_trin_nvul = krt_cls == "TRIN_NVUL"
-                is_other_krit = bool(krt_cls and not is_clause_krt and not is_trin_nvul and krt_cls not in ("<NA>", "NONE_TINANTA"))
+                is_lyut = (krt_cls == "LYUT_GHAN_KTIN" and str(ks.get("kridanta_pratyaya_slp1") or "").lower() in ("lyuw", "lyut", "lyu"))
+                is_other_krit = bool(krt_cls and not is_clause_krt and not is_trin_nvul and not is_lyut and krt_cls not in ("<NA>", "NONE_TINANTA"))
                 is_o1 = "O1_HUMAN_DEVA" in (sub.get("ontology_classes") or [])
                 is_tri_adj = (stem in TRILINGA_BRIDGE_STEMS) or (
                     "O10_QUALITY_GUNA" in (sub.get("ontology_classes") or []) and not is_o1
@@ -1128,6 +1154,7 @@ class VidyutBridgeEngine:
                 in_ont = bool(stem and stem in self.ont_map)
                 lg = str(sub.get("pada_linga") or "M").upper()
                 plg = orig_plg or str(sub.get("pratipadika_linga") or lg).upper()
+                lyut_dhatu_rank = 0
                 if is_clause_krt:
                     if krt_cls == "SHATRI" and len(stem) <= 2 and has_basic_o1:
                         krt_tier = 3
@@ -1137,9 +1164,17 @@ class VidyutBridgeEngine:
                         krt_tier = 3
                     else:
                         krt_tier = 1
+                elif is_lyut and key.endswith(("anam", "anaM", "aRam", "aRaM")) and lg == "N":
+                    # v7.6 Gap 4: Keep nominalized krt_lyut (paWanam, Bojanam, gamanam) alongside basic noun,
+                    # ranking TIER_A_CORE non-Curadi roots (paW 01.0381) ahead of Curadi/sanadi homonyms (paWi)!
+                    did_ly = ks.get("dhatu_id", "")
+                    dm_ly = self.dhatu_meta.get(did_ly) or {}
+                    is_ta_ly = (dm_ly.get("tier") == "TIER_A_CORE") and int(dm_ly.get("gana") or 1) != 10 and not ks.get("sanadi_chain")
+                    krt_tier = 2 if is_ta_ly else 3
+                    lyut_dhatu_rank = 0 if is_ta_ly else 1
                 elif is_trin_nvul:
                     krt_tier = 3 if has_basic_in_ont else 2
-                elif is_other_krit:
+                elif is_other_krit or is_lyut:
                     krt_tier = 4
                 else:
                     krt_tier = 2
@@ -1167,7 +1202,7 @@ class VidyutBridgeEngine:
                         v56_rank = 2
                 rank = (
                     krt_tier,
-                    0 if (is_clause_krt or in_ont) else 1,
+                    0 if (is_clause_krt or in_ont or (is_lyut and lyut_dhatu_rank == 0)) else 1,
                     v8_rank,
                     lg_rank,
                     v56_rank,
@@ -1180,10 +1215,11 @@ class VidyutBridgeEngine:
                 pur = int(tin.get("purusha") or 1)
                 did_t = tin.get("dhatu_id", "")
                 tier_rank = 0 if (self.dhatu_meta.get(did_t) or {}).get("tier") == "TIER_A_CORE" else 1
-                # v7.5 WS-3C: Keep LOT 2SG imperatives (vraja, samAcara, cara, vada, gamaya) tier 0/1;
-                # demote rare homophonous LUT/VidhiLin/AshirLin/Lrn or non-LOT 2p/3p when basic noun exists.
-                is_rare_homograph_tin = (lak in ("LUT", "VIDHILIN", "ASHIRLIN", "LRN") or (lak != "LOT" and pur in (2, 3)))
-                if has_basic_in_ont and lak == "LOT" and pur == 2:
+                # v7.5 WS-3C & v7.6 Gap 1/6: Keep LAT 1p/2p (manye, jAne, asmi), LOT 2SG/2PL (vraja, gacCata),
+                # and VIDHILIN 3p (paWet, Bojayet) at tier 0/1; demote genuinely rare homographs (LUT/ASHIRLIN/LRN
+                # and VIDHILIN 2p/3p like SizyAH = SAs 2SG colliding with Sizya m.1.3!) when basic noun exists.
+                is_rare_homograph_tin = (lak in ("LUT", "ASHIRLIN", "LRN") or (lak == "VIDHILIN" and pur in (2, 3)))
+                if has_basic_in_ont and lak in ("LOT", "LAT") and pur in (2, 3):
                     tin_tier = 1
                 elif has_basic_in_ont and is_rare_homograph_tin:
                     tin_tier = 3
@@ -1523,6 +1559,26 @@ class VidyutBridgeEngine:
                             "ontology_classes": ont_tags,
                         },
                     })
+            elif len(key) >= 4 and key.endswith("am"):
+                # v7.6 Gap 6 OOV `-am` Dual-Gender Contract: guarantee any unseen/OOV `-am` token emits
+                # BOTH M.2.1 AND N.1.1 / N.2.1 candidates so OOV `-am` nouns/adverbs never become 0-edge orphans!
+                stem = key[:-1]
+                ont_tags = self._ont_names_for_stem(stem)
+                is_tri_adj = (stem in TRILINGA_BRIDGE_STEMS) or ("O10_QUALITY_GUNA" in ont_tags and "O1_HUMAN_DEVA" not in ont_tags)
+                is_sam = ("H" in stem[:-1] or len(stem) >= 10)
+                for lg_s, vb_s in (("M", 2), ("N", 2), ("N", 1)):
+                    push({
+                        "pada_kind": "SUBANTA",
+                        "subanta": {
+                            "pratipadika_id": f"PRAT:{stem}:1",
+                            "vritti_flags": {"is_avyaya": False, "is_kridanta": False, "is_taddhitanta": False, "is_samasta_pada": is_sam},
+                            "pratipadika_linga": "TRI" if is_tri_adj else lg_s,
+                            "pada_linga": lg_s,
+                            "pada_vibhakti": vb_s,
+                            "pada_vacana": 1,
+                            "ontology_classes": ont_tags,
+                        },
+                    })
             else:
                 stem = re.sub(r"(H|am|ena|Aya|At|asya|e|m)$", "a", key) if len(key) > 3 else key
                 vib = 2 if key.endswith("m") else (1 if key.endswith("H") else 1)
@@ -1840,6 +1896,11 @@ class VidyutBridgeEngine:
         if rel == "apadana":
             return 5, "2.3.28 (Apadana Panchami)"
         if rel == "sambandha":
+            if e.props.get("sub") == "nirdharana":
+                meta_sub = str((e.props.get("meta") or {}).get("sub_relation") or "")
+                if "saptami" in meta_sub or int(node.props.get("vibhakti") or 0) == 7:
+                    return 7, "2.3.41 (Nirdharana Saptami)"
+                return 6, "2.3.41 (Nirdharana Shashthi)"
             return 6, "2.3.50 (Shashthi Sambandha)"
         if rel == "adhikarana":
             return 7, "2.3.36 (Adhikarana Saptami)"
@@ -2049,7 +2110,7 @@ class VakyaAIBridge:
         v7_runner: Any = None,
         v6_pipeline: Any = None,
         vidyut_engine: Optional[VidyutBridgeEngine] = None,
-        v7_revision: str = "v7.5.1",
+        v7_revision: str = "v7.6",
     ):
         self.v7_runner = v7_runner
         self.v6_pipeline = v6_pipeline
@@ -2065,7 +2126,7 @@ class VakyaAIBridge:
     def from_pretrained(
         cls,
         repo_id: str = "CodeIsAbstract/PaniniGraph-70M",
-        v7_revision: str = "v7.5.1",
+        v7_revision: str = "v7.6",
         backend: str = "onnx_int8",
         enable_v6_samasa: bool = False,
         kosha_dir: Optional[Union[str, Path]] = None,
@@ -2223,7 +2284,7 @@ def _cli(argv: Optional[List[str]] = None) -> int:
 
     p_parse = sub.add_parser("parse", help="Parse Sanskrit text via Vidyut + PaniniGraph AI -> .vkg")
     p_parse.add_argument("text", help="Sanskrit text (Devanagari, SLP1, or IAST)")
-    p_parse.add_argument("--revision", default="v7.5.1", help="HF tag/revision (default: v7.5.1)")
+    p_parse.add_argument("--revision", default="v7.6", help="HF tag/revision (default: v7.6)")
     p_parse.add_argument("--backend", default="onnx_int8", choices=["onnx_int8", "onnx_web_int8", "onnx_fp32"])
     p_parse.add_argument("--engine", default="v7", choices=["v7", "v6"])
     p_parse.add_argument("--mode", default="dag", choices=["dag", "full", "raw"])
@@ -2237,7 +2298,7 @@ def _cli(argv: Optional[List[str]] = None) -> int:
 
     p_rec = sub.add_parser("recompile", help="Synthesize Sanskrit sentence(s) from a .vkg file via Python Vidyut")
     p_rec.add_argument("vkg_file", type=Path)
-    p_rec.add_argument("--revision", default="v7.5.1")
+    p_rec.add_argument("--revision", default="v7.6")
     p_rec.add_argument("--script", default="deva", choices=["deva", "slp1"])
     p_rec.add_argument("--trace", action="store_true")
 

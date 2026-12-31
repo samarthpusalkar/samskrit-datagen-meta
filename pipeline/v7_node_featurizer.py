@@ -179,31 +179,91 @@ BAHUVRIHI_STEMS = {
     "ekapriyadarSana", "priyadarSana",
 }
 
-# v7.5 WS-1A (Panini 2.2.24 vs 2.4.26): Fixed-gender concrete/abstract Uttarapada tails.
-# When a Samasa with one of these tails appears in a DIFFERENT linga_used than the tail's
-# fixed lexical gender (e.g. viSAlanetraM m.2.1 vs netra N; ekapriyadarSanaH m.1.1 vs darSana N),
-# it is deterministically an exocentric Bahuvrihi (2.2.24)!
-FIXED_GENDER_BAHUVRIHI_TAILS: Dict[str, str] = {
-    # Neuter O4 body parts, O5 artifacts, O9 substances, O13 attributes
-    "netra": "N", "nayana": "N", "locana": "N", "akzi": "N", "akza": "N",
-    "muKa": "N", "Anana": "N", "vadana": "N", "vaktra": "N", "hfdaya": "N",
-    "Siras": "N", "aNga": "N", "SarIra": "N", "gAtra": "N", "udara": "N",
-    "vastra": "N", "ambara": "N", "Danus": "N", "cakra": "N", "Sastra": "N", "astra": "N",
-    "vrata": "N", "yaSas": "N", "bala": "N", "tejas": "N", "manas": "N", "cetas": "N",
-    "vIrya": "N", "rUpa": "N", "darSana": "N", "varcas": "N", "Ayus": "N",
-    "karman": "N", "kftya": "N", "Dana": "N", "indriya": "N", "Baya": "N",
-    "mitra": "N", "Pala": "N", "puzpa": "N", "patra": "N", "kamala": "N", "utpala": "N",
-    # Masculine O4 body parts, O5 weapons, O13 attributes
-    "bAhu": "M", "Buja": "M", "pARi": "M", "hasta": "M", "pAda": "M",
-    "kaRWa": "M", "keSa": "M", "karRa": "M", "danta": "M", "skanDa": "M",
-    "putra": "M", "prARa": "M", "kAma": "M", "kAla": "M", "Atman": "M",
-    "kAya": "M", "deha": "M", "raTa": "M", "ratha": "M", "bARa": "M",
-    "Kaqga": "M", "daRqa": "M", "guRa": "M", "darpa": "M",
-    # Feminine O4 body parts, O13 qualities
-    "nAsikA": "F", "jihvA": "F", "jaNGA": "F", "grIvA": "F",
-    "budDi": "F", "mati": "F", "kIrti": "F", "SrI": "F", "vidyA": "F",
-    "Sakti": "F", "mAlA": "F", "patnI": "F", "prajA": "F",
+# Panini 1.4.33 (rucyarthAnAM prIyamARaH) & 1.4.34-37 Sampradana-expecting roots
+RUCYARTHA_1_4_33_ROOTS = {"ruc", "svad", "hary", "svAd"}
+SAMPRADANA_EXPECTING_ROOTS = {
+    "ruc", "svad", "hary", "SlAG", "hnu", "Sap", "spfh", "kruD", "druh", "Irzy", "asUy", "dA",
 }
+
+# v7.6 Universal Kosha Fixed-Gender Table (replaces static 30-word Bahuvrihi whitelist!)
+# Loaded dynamically from `v7_kosha_fixed_linga.json` (~76,507 single-gender Kosha Basic stems:
+# 36,719 N-only, 31,816 F-only, 7,972 M-only). By contrapositive of Panini 2.4.26, ANY compound
+# whose Uttarapada is N-only or F-only in Kosha, when inflected in a divergent gender (m.1.1 -aH,
+# f.1.1 -A/-I), is deterministically an exocentric 2.2.24 Bahuvrihi qualifier (O10_QUALITY_GUNA)!
+_KOSHA_FIXED_LINGA_CACHE: Optional[Dict[str, str]] = None
+
+
+def load_kosha_fixed_linga(explicit_path: Optional[Path] = None) -> Dict[str, str]:
+    global _KOSHA_FIXED_LINGA_CACHE
+    if explicit_path is None and _KOSHA_FIXED_LINGA_CACHE is not None:
+        return _KOSHA_FIXED_LINGA_CACHE
+    candidates: List[Path] = []
+    if explicit_path is not None:
+        candidates.append(Path(explicit_path))
+    candidates.extend([
+        Path("/home/samarth/AIExp/samskrit-ml/exports/paninigraph-70m/v7_kosha_fixed_linga.json"),
+        Path(__file__).resolve().parent / "v7_kosha_fixed_linga.json",
+        Path(__file__).resolve().parent.parent / "exports/paninigraph-70m/v7_kosha_fixed_linga.json",
+        Path.cwd() / "v7_kosha_fixed_linga.json",
+    ])
+    table: Dict[str, str] = {}
+    for p in candidates:
+        if p.exists():
+            try:
+                raw = json.loads(p.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    if "N" in raw and isinstance(raw["N"], list):
+                        for lg_k in ("N", "F", "M"):
+                            for st in raw.get(lg_k, ()):
+                                table[st] = lg_k
+                    else:
+                        table = {str(k): str(v) for k, v in raw.items()}
+                break
+            except Exception:
+                pass
+    if explicit_path is None:
+        _KOSHA_FIXED_LINGA_CACHE = table
+    else:
+        _KOSHA_FIXED_LINGA_CACHE = table
+    return table
+
+
+def register_kosha_fixed_linga(table_or_path) -> Dict[str, str]:
+    global _KOSHA_FIXED_LINGA_CACHE
+    if isinstance(table_or_path, (str, Path)):
+        return load_kosha_fixed_linga(Path(table_or_path))
+    if isinstance(table_or_path, dict):
+        if "N" in table_or_path and isinstance(table_or_path["N"], list):
+            flat: Dict[str, str] = {}
+            for lg_k in ("N", "F", "M"):
+                for st in table_or_path.get(lg_k, ()):
+                    flat[st] = lg_k
+            _KOSHA_FIXED_LINGA_CACHE = flat
+        else:
+            _KOSHA_FIXED_LINGA_CACHE = dict(table_or_path)
+        return _KOSHA_FIXED_LINGA_CACHE
+    return load_kosha_fixed_linga()
+
+
+def get_kosha_fixed_linga(stem: str) -> str:
+    if not stem:
+        return ""
+    return load_kosha_fixed_linga().get(stem, "")
+
+
+class _KoshaFixedLingaProxy:
+    """Dict-like dynamic proxy backed by universal v7_kosha_fixed_linga.json (zero static whitelist!)."""
+    def get(self, key: str, default: str = "") -> str:
+        return load_kosha_fixed_linga().get(key, default)
+
+    def __contains__(self, key: object) -> bool:
+        return isinstance(key, str) and (key in load_kosha_fixed_linga())
+
+    def __len__(self) -> int:
+        return len(load_kosha_fixed_linga())
+
+
+FIXED_GENDER_BAHUVRIHI_TAILS = _KoshaFixedLingaProxy()
 
 # v7.5 WS-1B: Productive Uttarapada qualifier / Kta participle tails that confer O10 Trilinga qualifier status
 COMPOUND_QUALIFIER_TAILS = {
@@ -302,6 +362,26 @@ def compute_effective_karmakatva(
     if root in ("sru", "Sram", "Bram", "vfz") and not upasargas:
         base_k = "AKARMAKA"
 
+    # Explicit Panini 1.4.37 vs 1.4.38 (krudhadruhor upasfzwayoH karma):
+    # Bare kruD (04.0086) & druh (04.0094) are AKARMAKA (1.4.37 V4 Sampradana);
+    # ANY Upasarga-prefixed kruD / druh (saM+kruD, aBi+kruD, prati+kruD, aBi+druh, etc.) is SAKARMAKA (V2 Karma)!
+    if root in ("kruD", "druh") or aup in ("kruD", "kruDa", "druh", "druha"):
+        base_k = "SAKARMAKA" if upasargas else "AKARMAKA"
+
+    # Panini 1.4.37: Irzy / asUy take V4 Sampradana (bare AKARMAKA)
+    if (root in ("Irzy", "asUy") or aup in ("Irzya", "asUy")) and not upasargas:
+        base_k = "AKARMAKA"
+
+    # Panini 1.4.40 (pratyANByAM SruvaH pUrvasya kartA) & 1.4.41 (anupratigfRaSca)
+    if (root == "Sru" or aup == "Sru") and any(u in ("prati", "A", "AN") for u in upasargas):
+        base_k = "SAKARMAKA"
+    if (root == "gf" or aup in ("gf", "gF")) and any(u in ("anu", "prati") for u in upasargas):
+        base_k = "SAKARMAKA"
+
+    # Panini 1.4.43 (divaH karma ca): div (04.0001) admits dual V2 Karma / V3 Karana
+    if (root == "div" or aup == "divu") and dhatu_id in ("DHATU:04.0001", ""):
+        base_k = "SAKARMAKA"
+
     # Explicit Panini 1.4.48: upa/anu/aDi/A + vas -> SAKARMAKA (bare vas is AKARMAKA!)
     if root == "vas" or aup in ("vas", "vasa"):
         if any(u in UPASARGA_1_4_48_SET for u in upasargas):
@@ -309,15 +389,22 @@ def compute_effective_karmakatva(
         else:
             base_k = "AKARMAKA"
 
-    # Explicit Panini 1.4.46: aDi + SI/sTA/As -> SAKARMAKA
-    if (root in UPASARGA_1_4_46_ROOTS or aup in UPASARGA_1_4_46_ROOTS) and ("aDi" in upasargas):
+    # Explicit Panini 1.4.46: aDi + SI/sTA/As -> SAKARMAKA (bare SI/sTA/As -> AKARMAKA)
+    if root in UPASARGA_1_4_46_ROOTS or aup in UPASARGA_1_4_46_ROOTS:
+        if "aDi" in upasargas:
+            base_k = "SAKARMAKA"
+        elif not upasargas:
+            base_k = "AKARMAKA"
+
+    # Explicit Panini 1.4.47 (aBiniviSaSca): aBi + ni + viS -> SAKARMAKA
+    if (root == "viS" or aup in ("viS", "viSa")) and ("aBi" in upasargas and "ni" in upasargas):
         base_k = "SAKARMAKA"
 
     # Classical upasarga transitivity promotion: A/aDi + ruh ("mount/ascend") -> SAKARMAKA
     if (root == "ruh" or aup in ("ruh", "ruha")) and any(u in ("A", "AN", "aDi") for u in upasargas):
         base_k = "SAKARMAKA"
 
-    # Explicit Panini 1.4.52: nic causative promotes AKARMAKA->SAKARMAKA, SAKARMAKA->DVIKARMAKA
+    # Explicit Panini 1.4.52-53: nic causative promotes AKARMAKA->SAKARMAKA, SAKARMAKA->DVIKARMAKA
     if "nic" in sanadi:
         if base_k == "AKARMAKA":
             return "SAKARMAKA"
@@ -382,9 +469,10 @@ def resolve_compound_tail_full(
     elif stem and not is_kridanta:
         st_c = canonicalize_slp1_surface(stem)
         in_ont = bool(ont_map and (stem in ont_map or st_c in ont_map))
-        if not in_ont and len(st_c) >= 7:
+        if not in_ont and len(st_c) >= 6:
             ont_only_tail = ""
             qual_fallback_tail = ""
+            kosha_nf_tail = ""
             for cut in range(2, len(st_c) - 2):
                 raw_tail = st_c[cut:]
                 if len(raw_tail) < 3:
@@ -403,13 +491,16 @@ def resolve_compound_tail_full(
                     if pid_t in p_vocab and (not ont_map or cand_tail in ont_map):
                         matched_t = cand_tail
                         break
-                    is_known_qual_or_bahu = (
+                    is_known_qual = (
                         cand_tail in COMPOUND_QUALIFIER_TAILS
                         or cand_tail in SUPERLATIVE_ADJ_STEMS
-                        or cand_tail in FIXED_GENDER_BAHUVRIHI_TAILS
                     )
-                    if not qual_fallback_tail and is_known_qual_or_bahu and len(cand_tail) >= 3:
+                    if not qual_fallback_tail and is_known_qual and len(cand_tail) >= 3:
                         qual_fallback_tail = cand_tail
+                    if not kosha_nf_tail and len(cand_tail) >= 4:
+                        k_fl = get_kosha_fixed_linga(cand_tail)
+                        if k_fl in ("N", "F"):
+                            kosha_nf_tail = cand_tail
                     if not ont_only_tail and ont_map and cand_tail in ont_map and len(cand_tail) >= 4:
                         ont_only_tail = cand_tail
                 if matched_t:
@@ -417,6 +508,8 @@ def resolve_compound_tail_full(
                     break
             if not tail_str and qual_fallback_tail:
                 tail_str = qual_fallback_tail
+            elif not tail_str and kosha_nf_tail:
+                tail_str = kosha_nf_tail
             elif not tail_str and ont_only_tail:
                 tail_str = ont_only_tail
 
@@ -679,16 +772,40 @@ def featurize_v7_node(
     if is_rudha_adj and not is_avy:
         l_base = int(LINGA_BASE_TO_ID["TRI"])
 
-    # v7.5 WS-1A: Structural Panini 2.2.24 vs 2.4.26 Bahuvrihi Detection!
-    # Whenever a Samasa has a fixed-gender Uttarapada tail (e.g. netra N, darSana N, ambara N, bAhu M)
-    # AND node_linga_used diverges from tail_fixed_linga, it is deterministically an exocentric Bahuvrihi!
-    tail_fixed_lg = FIXED_GENDER_BAHUVRIHI_TAILS.get(tail_str, "") if tail_str else ""
-    is_struct_bahu = False
-    if not is_avy and (
-        stem_c in BAHUVRIHI_STEMS
-        or (is_sam and tail_fixed_lg and l_used > 0 and l_used != LINGA_USED_TO_ID.get(tail_fixed_lg, 0))
+    # v7.6 Universal Panini 2.2.24 vs 2.4.26 Bahuvrihi Theorem (zero static whitelist!):
+    # By contrapositive of 2.4.26 (paravalliNgaM dvandvatatpuruzayoH), ANY compound whose Uttarapada
+    # is Nitya-Napumsaka (N) or Nitya-Strilinga (F) in Kosha (across all ~68k N/F Kosha Basic stems),
+    # when inflected in a divergent gender (m.1.1 -aH, f.1.1 -A/-I), is deterministically an exocentric
+    # 2.2.24 Bahuvrihi qualifier (O10_QUALITY_GUNA, Trilinga)!
+    tail_fixed_lg = get_kosha_fixed_linga(tail_str) if tail_str else ""
+    if (
+        not tail_fixed_lg
+        and tail_str
+        and tail_str.endswith("a")
+        and len(tail_str) >= 4
+        and (not ont_map or tail_str not in ont_map)
     ):
+        # Shortened feminine Uttarapada in masc Bahuvrihi (e.g. CAyA -> -CAya in SItalacCAyaH)
+        if get_kosha_fixed_linga(tail_str[:-1] + "A") == "F":
+            tail_fixed_lg = "F"
+    is_comp_stem = bool(is_sam or (tail_str and len(stem_c) >= len(tail_str) + 2))
+    divergent_gender_bahu = bool(
+        is_comp_stem
+        and tail_fixed_lg
+        and l_used > 0
+        and (
+            (tail_fixed_lg in ("N", "F") and l_used != LINGA_USED_TO_ID[tail_fixed_lg])
+            or (tail_fixed_lg == "M" and l_used == LINGA_USED_TO_ID["F"])
+        )
+    )
+    is_struct_bahu = False
+    if not is_avy and (stem_c in BAHUVRIHI_STEMS or divergent_gender_bahu):
         is_struct_bahu = True
+        is_sam = True
+        l_base = int(LINGA_BASE_TO_ID["TRI"])
+        if divergent_gender_bahu and ont_vec[O1_ID] < 0.5:
+            # Exocentric Bahuvrihi denotes a quality-bearer (O10), NOT the raw Uttarapada object (vastra=O5, caritra=O4)!
+            ont_vec[:] = 0.0
         ont_vec[O10_ID] = 1.0
 
     return {

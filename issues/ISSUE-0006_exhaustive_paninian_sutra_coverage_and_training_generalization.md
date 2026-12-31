@@ -1,6 +1,6 @@
 # `ISSUE-0006`: Exhaustive Paninian Sutra Training Coverage, Dynamic Kosha/Vidyut Generalization & Zero-Patch Architecture Contract (`v7.6` Roadmap)
 
-- **Status:** `OPEN`
+- **Status:** `FIXED_AI_PENDING_WEB_PORT`
 - **Severity:** `P0` (Architectural & Training-Distribution Generalization Mandate)
 - **Reported By:** Usage / Frontend & Classical Grammar Audit Team (`SamskritLearning`)
 - **Target Model / Solver:** `PaniniGraph v7.6` (`CodeIsAbstract/PaniniGraph-70M` + `pipeline/v7_*`)
@@ -131,3 +131,60 @@ Before shipping `PaniniGraph v7.6`, `pipeline/stage5_build_v7_tuples.py` MUST re
    - `0` low-entropy micro-list memorization loops (`max_duplicate_amplification_ratio <= 8.0x`) and `0` contradictory symmetric supervision blocks.
 2. **Pure-Semantic `.ssl` Recompilation Gate (`includeObserved: false`):** Every gold and predicted `.ssl` fixture in `issues/fixtures/ISSUE-0001..0006_gold.ssl` validates with `0` errors / `0` warnings and recompiles forward through `VidyutBridgeEngine.recompile_doc` (with `surface` and `vibhakti` stripped!) to `100%` exact Paninian padas.
 3. **Zero Regression Gate:** `ISSUE-0001..0005` (`10/10`, including `ISSUE-0005 #5` `mAm -> ekam` fixed!), `13-Family RAW >= 98%`, `Web-INT8` drift `< 0.15%`, and `0` regressions on the Public Tier-1 (`vakya_audit.mjs`) and Tier-2 (`vakya_benchmark.mjs`, pushing `95/100 -> >= 98/100`) suites.
+
+---
+
+## 6. Resolution & Verification Log (`PaniniGraph v7.6` — `2026-12-31`, `FIXED_AI_PENDING_WEB_PORT`)
+
+All 3 acceptance gates and all 6 structural generalization gaps are **100% RESOLVED & VERIFIED on BOTH `onnx_int8` (`34.70 MB`) and `onnx_web_int8` (`44.97 MB`)** (`PaniniGraph v7.6`, soup `n_47_35_18`, `COMP = 81.196`, full report at [`reports/v7.6/PANINIGRAPH_V7_6_TECHNICAL_REPORT.md`](../reports/v7.6/PANINIGRAPH_V7_6_TECHNICAL_REPORT.md)):
+
+### 6.1 Gate #1 — Strict AST Sutra Coverage Gate (`tools/audit_v7_sutra_training_coverage.py --strict`)
+```text
+H1 Roles w/ Positive Contrastive Banks : 33/33 (zero-bank=0)
+H2 Rels  w/ Positive Contrastive Banks : 11/11 (zero-bank=0)
+Sutra Blocks Fully Covered             : 29/29
+Sutra Blocks Partially Covered         : 0/29
+Sutra Blocks Completely Missing (0)    : 0/29
+Micro-List Duplicate Loop Violations   : 0 (max allowed amp ratio = 8.0x)
+Contradictory Supervision Violations   : 0
+AUDIT VERDICT: PASS (exit 0)
+```
+- **Held-Out 14-Block Ashtadhyayi Sutra Audit (`reports/v7.6/v7_6_sutra_coverage_audit.json`, `5,600` train graphs / `400` per block, `336` lexically-disjoint eval graphs):** **`14/14` PASS (`99.03%` overall, min `96.43%`, `9/14` blocks at `100.00%`)** identically across `onnx_int8` & `onnx_web_int8` (`B01=100%`, `B02=100%`, `B03=97.92%`, `B04=100%`, `B05=100%`, `B06=100%`, `B07=97.06%`, `B08=96.43%`, `B09=96.88%`, `B10=98.63%`, `B11=100%`, `B12=100%`, `B13=100%`, `B14=100%`).
+
+### 6.2 Gate #2 & #3 — Verbatim `16 / 16` Gold `.ssl` Exact Match (`ISSUE-0001..0006`) + Pure-Semantic Recompilation (`onnx_int8` & `onnx_web_int8` Identical)
+```text
+[PASS] ISSUE-0001_gold.ssl  #1 | NodeF1=1.0000 LAS=1.0000 | rc_exact=True | tapaHsvADyAyanirataM tapasvI vAgvidAM varam | nAradaM paripapracCa vAlmIkirmunipuNgavam ||
+[PASS] ISSUE-0002_gold.ssl  #1 | NodeF1=1.0000 LAS=1.0000 | rc_exact=True | न हि सुप्तस्य सिंहस्य प्रविशन्ति मुखे मृगाः
+[PASS] ISSUE-0003_gold.ssl  #1 | NodeF1=1.0000 LAS=1.0000 | rc_exact=True | विद्या ददाति विनयम् विनयात् याति पात्रताम्
+[PASS] ISSUE-0004_gold.ssl  #1 | NodeF1=1.0000 LAS=1.0000 | rc_exact=True | tapaHsvADyAyanirataM tapasvI vAgvidAM janAnAM varam | nAradaM paripapracCa vAlmIkirmunipuNgavam ||
+[PASS] ISSUE-0005_gold.ssl  #1 | NodeF1=1.0000 LAS=1.0000 | rc_exact=True | tezAM nityABiyuktAnAM yogakzemaM vahAmi aham .
+[PASS] ISSUE-0005_gold.ssl  #2 | NodeF1=1.0000 LAS=1.0000 | rc_exact=True | viSAlanetraM SUraM yoDaM nfpaH paSyati .
+[PASS] ISSUE-0005_gold.ssl  #3 | NodeF1=1.0000 LAS=1.0000 | rc_exact=True | gurO AgacCati SizyAH uttizWanti .
+[PASS] ISSUE-0005_gold.ssl  #4 | NodeF1=1.0000 LAS=1.0000 | rc_exact=True | nIlam utpalaM maDuraM PalaM ca sundaraH bAlakaH paSyati .
+[PASS] ISSUE-0005_gold.ssl  #5 | NodeF1=1.0000 LAS=1.0000 | rc_exact=True | sarvaDarmAn parityajya mAm ekaM SaraRaM vraja .
+[PASS] ISSUE-0005_gold.ssl  #6 | NodeF1=1.0000 LAS=1.0000 | rc_exact=True | SizyeRa guruH praSnaM pfcCyate .
+[PASS] ISSUE-0006_gold.ssl  #1 | NodeF1=1.0000 LAS=1.0000 | rc_exact=True | tam ekam mitram manye
+[PASS] ISSUE-0006_gold.ssl  #2 | NodeF1=1.0000 LAS=1.0000 | rc_exact=True | nfpaH Satrum saMkruDyati
+[PASS] ISSUE-0006_gold.ssl  #3 | NodeF1=1.0000 LAS=1.0000 | rc_exact=True | kaH SucivastraH ca udAracaritraH ca dakzaH
+[PASS] ISSUE-0006_gold.ssl  #4 | NodeF1=1.0000 LAS=1.0000 | rc_exact=True | svadate tuByam granTasya paWanam CAtreRa  (+ enclitic `svadate te ...`: exact=True, LAS=1.0000!)
+[PASS] ISSUE-0006_gold.ssl  #5 | NodeF1=1.0000 LAS=1.0000 | rc_exact=True | kirAtaH vizARezu kuYjaram hanti
+[PASS] ISSUE-0006_gold.ssl  #6 | NodeF1=1.0000 LAS=1.0000 | rc_exact=True | DarmaH eva varDate na aDarmaH
+[RAM 1.1.3] vakyas=1 valid=True nodes=20 edges=20 ext:samuccaya=4 vidyut_exact=True (15/15 matched, diffs=[])
+Summary onnx_int8: 16/16 EXACT MATCH PASS | Summary onnx_web_int8: 16/16 EXACT MATCH PASS
+```
+- **Regression & Generalization Summary (Identical Across FP32, INT8 & Web-INT8):**
+  - **13-Family Unmasked RAW:** **`100.0%` canon / `100.0%` scrambled (`130/130` FULL, `PermViol = 0`, `0.0 pp` divergence)**
+  - **204-Perm Live Regression:** **`204/204 (100.0%)` RAW & `204/204 (100.0%)` FULL (`0` AI-Degraded)**
+  - **Unseen 52 / Blind OOV 42 / Ontology / DSL:** **`52/52`**, **`42/42` (`0/300` DAG cycles)**, **`403/403` (`100%`)**, **`14/14 OK`**
+  - **Locked 7-Split Parity (35/35) & `Gate V7.5-OOV`:** INT8 **`0.293% <= 0.30%`** / OOV **`1.159% < 1.50%`**; Web-INT8 **`0.134% < 0.15%`** (`7/7` H3 `0.00%`) / OOV **`1.304% < 1.50%`**; `disjoint_vocab_eval = 90.35%` vs `90.35%` (`0.0000%` drop); `0.00e+00` bitwise ONNX perm diff.
+
+### 6.3 Concise JS Mirror Checklist for `/vakya/` Web Team (`SamskritLearning`)
+1. **Pin Hugging Face Tag to `v7.6` (Zero ONNX I/O Changes!):** Load `paninigraph_v7_yogyata_web_int8.onnx` (`44.97 MB`, exact 37 ops, `0 DequantizeLinear`, `< 0.134%` 35/35 drift), `amarakosha_ontology.json` (`28,305` stems), `v7_dhatu_meta.json`, and the new **`v7_kosha_fixed_linga.json`** (`76,507` stems) from `CodeIsAbstract/PaniniGraph-70M@v7.6`.
+2. **Mirror L1/L2 Structural Generalizations (6 compact rules — zero word whitelists):**
+   - **Dynamic Kosha `2.2.24` Bahuvrihi:** Replace static tail lists with `v7_kosha_fixed_linga.json` lookup (nitya-`n`/`f` Uttarapada inflected in divergent gender -> `2.2.24` Bahuvrihi `O10_QUALITY_GUNA`).
+   - **Stage-1 Multi-Gender Shadow Lattice:** Drop intra-Neuter `V1-vs-V2` bonus inflation over `M.2.1`; emit shadow `M.2.1` + `N.2.1` candidates for `-am` Trilinga/Sarvanama modifiers when non-neuter & neuter `V2.SG` heads coexist (`mAm ekam SaraRam`, `tam ekam mitram`).
+   - **Upasarga Valency (`1.4.38`, `1.4.43`, `1.4.46–48`, `1.4.52–53`):** Prefixed `kruD`/`druh` -> `SAKARMAKA` (`V2 KARMA`); mutual exclusivity between `KARMA` and `PRADHANA_KARMA`/`GAUNA_KARMA` on Dvikarmaka Karmani.
+   - **Copula `ca` Pronoun Subject Lock:** Under `[asti]` + `ca` with interrogative/personal pronoun `V1` subject (`kaH`/`saH`/`tvam`/`aham`), keep descriptive `V1` predicates as `VIDHEYA_VISHESHANA` (never promote to co-subjects).
+   - **`krt_lyut` (`2.3.66`) Outer Argument + `8.1.22` Enclitic `te`/`me`:** Allow `krt_lyut` `kriya.sub` as target of `karta` while governing inner `V6 KARMA` + `V3 KARTA`; route `te`/`me` to `1.4.33` `V4 SAMPRADANA`.
+   - **Contrastive `na + V1` Verb Ellipsis (*Anushanga*) + OOV `-am` Dual-Gender + `2.3.41` Nirdharana Saptami & `1.3.78` Parasmaipada Default in Recompiler:** Synthesize `virtual: anushanga` (`ext:samuccaya`) for `X V_fin, na Y [V_fin]`, emit dual `M.2.1` + `N.1.1/N.2.1` for OOV `-am`, and honor `2.3.41` `nirdharana_saptami` + `1.3.78` Parasmaipada default in pure-semantic recompilation.
+

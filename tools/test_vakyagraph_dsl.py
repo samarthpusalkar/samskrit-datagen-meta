@@ -770,6 +770,101 @@ edges:
         self.assertEqual([n.props.get("vacana") for n in doc_pl.nodes if n.kind.startswith("kriya.")], ["pl", "pl"])
         self.assertEqual(doc_pl.meta.get("ai_model"), "PaniniGraph-v7.5")
 
+    def test_v76_paninian_generalization_and_pure_semantic_recompile(self) -> None:
+        from vakya_ai_bridge import VidyutBridgeEngine, to_slp1, normalize_final_anusvara_slp1
+        from vakyagraph_dsl import validate_vkg, dump_vkg, from_v7_prediction
+
+        # 1. Pure-semantic .ssl validation & Vidyut forward recompilation on ALL 16 gold fixtures (ISSUE-0001..0006)
+        dm_path = Path("/home/samarth/AIExp/samskrit-ml/artifacts/profiles/dhatu_meta.json")
+        if dm_path.exists():
+            dm = json.loads(dm_path.read_text(encoding="utf-8"))
+            ve = VidyutBridgeEngine(dhatu_meta=dm)
+            fixtures = sorted((REPO_ROOT / "issues" / "fixtures").glob("ISSUE-000*_gold.ssl"))
+            self.assertGreaterEqual(len(fixtures), 6)
+            total_vakyas = 0
+            for fp in fixtures:
+                res = validate_vkg(fp.read_text(encoding="utf-8"))
+                self.assertTrue(res.ok, f"{fp.name}: {[str(e) for e in res.errors]}")
+                self.assertEqual(len(res.warnings), 0, f"{fp.name} warnings: {[str(w) for w in res.warnings]}")
+                for doc in res.docs:
+                    total_vakyas += 1
+                    sem_ssl = dump_vkg(doc, include_observed=False)
+                    res_sem = validate_vkg(sem_ssl)
+                    self.assertTrue(res_sem.ok, f"Pure semantic invalid for {doc.meta.get('sample_id')}")
+                    self.assertEqual(len(res_sem.warnings), 0)
+                    rec = ve.recompile_doc(res_sem.docs[0], script="slp1")
+                    orig_surfs = {
+                        n.id: normalize_final_anusvara_slp1(to_slp1(str(n.props.get("surface") or n.props.get("norm") or "")))
+                        for n in doc.nodes
+                        if not n.props.get("virtual") and (n.props.get("surface") or n.props.get("norm"))
+                    }
+                    for tr in rec["trace"]:
+                        nid = tr["node_id"]
+                        nd = next(n for n in res_sem.docs[0].nodes if n.id == nid)
+                        if nd.props.get("virtual"):
+                            continue
+                        got = normalize_final_anusvara_slp1(to_slp1(tr["manifested_slp1"]))
+                        self.assertTrue(got, f"Empty recompilation for {nid} in {doc.meta.get('sample_id')}")
+                        if nid in orig_surfs:
+                            self.assertEqual(
+                                got, orig_surfs[nid],
+                                f"Recompile diff on {doc.meta.get('sample_id')} {nid}: got={got} expected={orig_surfs[nid]}",
+                            )
+            self.assertEqual(total_vakyas, 16)
+
+        # 2. Gap 6 OOV -am dual-gender contract (M.2.1 + N.2.1 + N.1.1)
+        ve_min = VidyutBridgeEngine(dhatu_meta={
+            "DHATU:04.0086": {"aupadeshika_slp1": "kru\\Da~", "root_slp1": "kruD", "gana": 4, "padi": "P", "base_karmakatva": "AKARMAKA", "tier": "TIER_A_CORE"},
+        })
+        oov_am = ve_min.get_candidates("zxyqvam")
+        combos = {(c["subanta"]["pada_linga"], c["subanta"]["pada_vibhakti"], c["subanta"]["pada_vacana"]) for c in oov_am if c.get("pada_kind") == "SUBANTA"}
+        self.assertIn(("M", 2, 1), combos)
+        self.assertIn(("N", 2, 1), combos)
+        self.assertIn(("N", 1, 1), combos)
+
+        # 3. 1.4.38 Upasarga valency override & universal Kosha Bahuvrihi (zero static whitelist)
+        sys.path.insert(0, str(REPO_ROOT / "pipeline"))
+        from v7_node_featurizer import compute_effective_karmakatva
+        dm_test = {
+            "DHATU:04.0086": {"root_slp1": "kruD", "aupadeshika_slp1": "kru\\Da~", "base_karmakatva": "AKARMAKA"},
+            "DHATU:04.0094": {"root_slp1": "druh", "aupadeshika_slp1": "dru\\ha~", "base_karmakatva": "AKARMAKA"},
+            "DHATU:01.1160": {"root_slp1": "vas", "aupadeshika_slp1": "va\\sa~", "base_karmakatva": "AKARMAKA"},
+        }
+        self.assertEqual(compute_effective_karmakatva("DHATU:04.0086", [], [], dm_test), "AKARMAKA")
+        self.assertEqual(compute_effective_karmakatva("DHATU:04.0086", ["sam"], [], dm_test), "SAKARMAKA")
+        self.assertEqual(compute_effective_karmakatva("DHATU:04.0094", ["aBi"], [], dm_test), "SAKARMAKA")
+        self.assertEqual(compute_effective_karmakatva("DHATU:01.1160", ["upa"], [], dm_test), "SAKARMAKA")
+
+        # 4. Contrastive negation virtual: anushanga normalizes lakara (LAT -> Lat) & validates cleanly
+        rec_anush = {
+            "text_slp1": "DarmaH eva varDate na aDarmaH",
+            "tokens": [
+                {"token_id": "t0", "index": 0, "surface_slp1": "DarmaH", "candidates": [{"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:Darma:1", "pada_linga": "M", "pada_vibhakti": 1, "pada_vacana": 1, "vritti_flags": {"is_avyaya": False}}}]},
+                {"token_id": "t1", "index": 1, "surface_slp1": "eva", "candidates": [{"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:eva:1", "pada_linga": "AVY", "pada_vibhakti": 0, "pada_vacana": 0, "vritti_flags": {"is_avyaya": True}}}]},
+                {"token_id": "t2", "index": 2, "surface_slp1": "varDate", "candidates": [{"pada_kind": "TINANTA", "tinanta": {"dhatu_id": "DHATU:01.0863", "root_slp1": "vfD", "lakara": "LAT", "purusha": 1, "vacana": 1, "abhihita_slot": "KARTA"}}]},
+                {"token_id": "t3", "index": 3, "surface_slp1": "na", "candidates": [{"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:na:1", "pada_linga": "AVY", "pada_vibhakti": 0, "pada_vacana": 0, "vritti_flags": {"is_avyaya": True}}}]},
+                {"token_id": "t4", "index": 4, "surface_slp1": "aDarmaH", "candidates": [{"pada_kind": "SUBANTA", "subanta": {"pratipadika_id": "PRAT:aDarma:1", "pada_linga": "M", "pada_vibhakti": 1, "pada_vacana": 1, "vritti_flags": {"is_avyaya": False}}}]},
+            ],
+        }
+        pred_anush = {
+            "selected_cand_indices": [0, 0, 0, 0, 0],
+            "virtual_nodes": [
+                {"id": "vk_anushanga_1", "kind": "kriya.primary", "dhatu": "01.0863", "root": "vfD", "manifest": "tin_kartari", "lakara": "LAT", "purusha": "prathama", "vacana": "sg", "virtual": "anushanga"},
+            ],
+            "dag_edges": [
+                {"src": "vk_anushanga_1", "dst": 2, "label": "SAMUCCAYA", "rel_prob": 1.0},
+                {"src": 2, "dst": 0, "label": "KARTA", "rel_prob": 0.99},
+                {"src": 0, "dst": 1, "label": "PARTICLE_FOCUS", "rel_prob": 0.99},
+                {"src": "vk_anushanga_1", "dst": 4, "label": "KARTA", "rel_prob": 0.99},
+                {"src": "vk_anushanga_1", "dst": 3, "label": "NEGATION_NA_MA", "rel_prob": 0.99},
+            ],
+        }
+        doc_anush = from_v7_prediction(rec_anush, pred_anush)
+        val_anush = validate_vkg(dump_vkg(doc_anush))
+        self.assertTrue(val_anush.ok, [str(e) for e in val_anush.errors])
+        vk_node = next(n for n in doc_anush.nodes if n.props.get("virtual") == "anushanga")
+        self.assertEqual(vk_node.props.get("lakara"), "Lat")
+
 
 if __name__ == "__main__":
     unittest.main()

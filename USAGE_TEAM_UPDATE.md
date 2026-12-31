@@ -1,36 +1,41 @@
-# Usage Team Update — PaniniGraph `v7.5.1` LIVE Release (RAW-Accuracy Recovery + `ISSUE-0005`) + `v7.5` / `v7.4` / `v7.3` / `v7.2` / `v7.1` / `v7.0` / `v6.0` Untouched Baselines
+# Usage Team Update — PaniniGraph `v7.6` LIVE Release (`ISSUE-0006` Exhaustive Ashtadhyayi Sutra Coverage & Generalization + `16/16` Gold `.ssl` Exact) + `v7.5.1..v6.0` Untouched Baselines
 
-> **[2026-12-31 `v7.5.1` LIVE RELEASE — DROP-IN UPGRADE OVER `v7.5` | 100% RAW-ACCURACY RECOVERY + `0.0 pp` INT8/Web-INT8 DIVERGENCE]**  
-> **`PaniniGraph v7.5.1`** recovers 100% of `v7.4`'s pre-solver RAW neural accuracy (`97.9%` canon / `97.6%` scrambled 13-Family RAW, **`192/204` (`94.1%`) 204-Perm RAW**, identical across FP32 / INT8 / Web-INT8 with **`0.0 pp`** divergence!), cuts **`Gate V7.5-OOV`** 30% `<UNK>` masking max drop nearly in half (**`1.159% -> 0.579% < 1.50%`**), shrinks INT8 to **`34.54 MB`**, tightens Web-INT8 35/35 locked 7-split drift to **`0.066%`** (`43.68 MB`, exact 37 ops, `0 DequantizeLinear`), and preserves **100%** of `v7.5`'s `ISSUE-0001..0005` + Ramayana 1.1.3 single-vakya Mahavakya + strict Paninian integrity gains (`27,150,755` params, **exact 28-in / 6-out ONNX contract & 12-class `MOD_REL_LABELS` unchanged from `v7.0..v7.5`**).  
-> Live on GitHub (`samarthpusalkar/samskrit-datagen-meta`, tag `v7.5.1`), HF Model (`CodeIsAbstract/PaniniGraph-70M`, tag `v7.5.1`), and HF Dataset (`CodeIsAbstract/PaniniGraph-Vakya`, tag `v7.5.1`).  
-> **`v6.0` (`paninigraph_70m_*`) and ALL immutable earlier tags (`v3.0..v7.5`) remain 100% live and untouched.**
+> **[2026-12-31 `v7.6` LIVE RELEASE — DROP-IN UPGRADE OVER `v7.5.1` | `100%/100%` 13-FAMILY & `204/204` PERM RAW | `16/16` GOLD `.ssl` EXACT]**  
+> **`PaniniGraph v7.6`** passes the strict AST Ashtadhyayi Sutra Coverage Gate (`tools/audit_v7_sutra_training_coverage.py --strict`: **`33/33`** H1 roles, **`11/11`** H2 rels, **`29/29`** canonical sutra blocks, **`0`** micro-list memorization loops, **`0`** contradictory supervision), sets a new all-time Val Composite record (**`81.196`**, `+0.653`), hits **`100.0% / 100.0%`** 13-Family RAW & **`204/204 (100.0%)`** 204-Perm RAW identically across FP32 / INT8 / Web-INT8 (**`0.0 pp`** divergence!), scores **`14/14` (`99.03%` overall)** on the held-out Ashtadhyayi Sutra Audit, and achieves **`16/16` (`100.0%`) Exact Match PASS (`LAS=1.0000`, `vidyut_exact=True`)** across ALL `ISSUE-0001..0006` gold `.ssl` fixtures (including `ISSUE-0005 #5` `mAm -> ekam` & enclitic `te` `1.4.33`) + Valmiki Ramayana 1.1.3 (`vidyut_exact=True`) — with **`27,150,755` params and the exact locked 28-in / 6-out ONNX contract unchanged from `v7.0..v7.5.1`**!  
+> Live on GitHub (`samarthpusalkar/samskrit-datagen-meta`, tag `v7.6`), HF Model (`CodeIsAbstract/PaniniGraph-70M`, tag `v7.6`), and HF Dataset (`CodeIsAbstract/PaniniGraph-Vakya`, tag `v7.6`).  
+> **`v6.0` (`paninigraph_70m_*`) and ALL immutable earlier tags (`v3.0..v7.5.1`) remain 100% live and untouched.**
 
-## Live `v7.5.1` Release — Quick Pull & Verified Ship Gates
+## Live `v7.6` Release — Quick Pull & Verified Ship Gates
 
 - **Locked ONNX Contract (28-in / 6-out, unchanged):** [`V7_DESIGN_CONFIRMATION.md`](./V7_DESIGN_CONFIRMATION.md)
-- **Full Technical Report, Release JSON & Audits:** [`reports/v7.5.1/PANINIGRAPH_V7_5_1_TECHNICAL_REPORT.md`](./reports/v7.5.1/PANINIGRAPH_V7_5_1_TECHNICAL_REPORT.md) | [`reports/v7.5.1/release_report.json`](./reports/v7.5.1/release_report.json) | [`issues/ISSUE-0005`](./issues/ISSUE-0005_v75_standalone_contract_samasa_oov_homographs_and_valency.md)
+- **Full Technical Report, Release JSON & Audits:** [`reports/v7.6/PANINIGRAPH_V7_6_TECHNICAL_REPORT.md`](./reports/v7.6/PANINIGRAPH_V7_6_TECHNICAL_REPORT.md) | [`reports/v7.6/release_report.json`](./reports/v7.6/release_report.json) | [`issues/ISSUE-0006`](./issues/ISSUE-0006_exhaustive_paninian_sutra_coverage_and_training_generalization.md)
 
 ```python
 from pipeline.v7_factorizer_solver import PaniniGraphV7Runner
 from tools.vakya_ai_bridge import VakyaAIBridge
 
-# Server/CPU compact INT8 (34.54 MB @ 0.710 ms 1K / 1.651 ms 3K, <=0.293% 35/35 7-split drift, 0 DequantizeLinear, exact 37 ops):
-runner = PaniniGraphV7Runner.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_int8", revision="v7.5.1")
-# Browser WASM / WebGPU-Safe (43.68 MB @ 0.748 ms 1K / 1.639 ms 3K, <=0.066% 35/35 7-split drift, exact 37 ops, 0 DequantizeLinear):
-# runner = PaniniGraphV7Runner.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_web_int8", revision="v7.5.1")
+# Server/CPU compact INT8 (34.70 MB @ 0.710 ms 1K / 1.626 ms 3K, <=0.293% 35/35 7-split drift, 0 DequantizeLinear, exact 37 ops):
+runner = PaniniGraphV7Runner.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_int8", revision="v7.6")
+# Browser WASM / WebGPU-Safe (44.97 MB @ 0.688 ms 1K / 1.608 ms 3K, <=0.134% 35/35 7-split drift, 7/7 H3 0.00%, exact 37 ops, 0 DequantizeLinear):
+# runner = PaniniGraphV7Runner.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_web_int8", revision="v7.6")
 
-bridge = VakyaAIBridge.from_pretrained(v7_revision="v7.5.1", backend="onnx_int8")
-res = bridge.parse_text(
-    "cAritreRa ca ko yuktaH sarvaBUtezu ko hitaH | vidvAn kaH kaH samarTaSca kaScEkapriyadarSanaH ||",
-    mode="dag", script="slp1", recompile_check=True,
-)
-# CLI: python3 tools/vakya_ai_bridge.py parse --revision v7.5.1 "<sanskrit>"
+bridge = VakyaAIBridge.from_pretrained(v7_revision="v7.6", backend="onnx_int8")
+res = bridge.parse_text("svadate te granTasya paWanaM CAtreRa", mode="dag", script="slp1", recompile_check=True)
+# CLI: python3 tools/vakya_ai_bridge.py parse --revision v7.6 "<sanskrit>"
 ```
 
-### What `v7.5.1` Fixed Over `v7.5` (Identical Across FP32, `onnx_int8` & `onnx_web_int8`)
-1. **100% Pre-Solver RAW Accuracy Recovery (`+4.1/+4.9 pp` INT8, `+6.2/+7.4 pp` Web-INT8, `+24` 204-Perm RAW):** Repaired `stage5_build_v7_tuples.py` Section 16B (removed AKARMAKA `BU` & `dfS -> liquids` high-weight `KARMA=1.0`), BANK 7 / Section 16D (clean `GAUNA_KARMA` vs `PRADHANA_KARMA` vs `KARMA` separation without suppressing active single-object `pracC`), Section 16C-2 (`gam+nic` contrastive negatives), and Section 16E (open-vocab non-finite `KTVA_LYAP`/`TUMUN`/`V7` Sati-Saptami `KTA`/`SHATRI` vs Tinanta `KARMA` balance). 13-Family RAW jumps from `93.8%/92.7%` INT8 & `91.7%/90.2%` Web-INT8 -> **`97.9%/97.6%`** (`97.69%` overall) on FP32, INT8, AND Web-INT8 (**`0.0 pp`** divergence), and 204-Perm RAW jumps from `168/204` -> **`192/204` (`94.1%`)**!
-2. **2x Stronger `Gate V7.5-OOV` (`0.579% < 1.50%`) + Tighter Hybrid Quantization (`0.066%` Web-INT8 35/35 Drift):** Soup `soup_40_25_35` (`COMP = 80.543`, `H2 = 87.18%`, `H3 = 69.30%`) achieves **`0.579%`** max drop under `30%` `<UNK>` masking (`H1:-0.448%, H1_role:+0.116%, H2_att:+0.578%, H2_rel:+0.538%, H3:+0.579%`). Keeping `e_prat` + `e_dhatu` Gather tables in FP16 with group-32 W8A32 on remaining encoder/H3 layers achieves **`34.54 MB` INT8 (`<= 0.293%` 35/35)** and **`43.68 MB` Web-INT8 (`<= 0.066%` 35/35, `7/7` H3 `0.00%`)**, exact 37 ops, `0 DequantizeLinear`.
-3. **100% Preservation of Every `v7.5` Gain:** `ISSUE-0001..0004` **`4/4` Exact Match PASS (`LAS=1.0000`, `vidyut_exact=True`)**, `ISSUE-0005` **`6/6` Paninian-Corrected Gold Exact Match PASS** (`3/6` raw exact `v2,v4,v6`; strict Paninian integrity maintained), Ramayana 1.1.3 Single-Vakya Mahavakya PASS (`1` vakya, `20n/20e`, `4` `ext:samuccaya`, `vidyut_exact=True`), `130/130` 13-Family (`PermViol=0`), `204/204` Live Perm (`0` AI-Degraded), `52/52` Unseen, `42/42` Blind OOV (`0/300` DAG cycles), `disjoint_vocab_eval = 90.18%` vs `90.18%` (`0.0000%` drop), `403/403` Ontology Purity, `13/13` `test_vakyagraph_dsl.py`.
+### What `v7.6` Upgraded Over `v7.5.1` (`ISSUE-0006` + `ISSUE-0005 #5` — Identical Across FP32, `onnx_int8` & `onnx_web_int8`)
+1. **Strict AST Ashtadhyayi Sutra Coverage (`--strict` exit `0`) + Record Neural Generalization:** Eliminated all 30 legacy low-entropy micro-list memorization loops (`<= 8.0x` amp), removed the biased `1,200x (aDikAraH, te V6)` loop and contradictory `ekam` supervision, and added open-vocabulary Vidyut + Amarakosha (`28,305` stems) + Kosha (`76,507` stems) coverage for all `33/33` H1 roles, `11/11` H2 rels, and `29/29` sutra blocks (`5,600` balanced sutra train graphs). Result: Val `COMP = 81.196` (`+0.653`), **`100.0%/100.0%` 13-Family RAW**, **`204/204 (100.0%)` 204-Perm RAW**, **`14/14` (`99.03%`)** held-out Sutra Audit, **`90.35%`** `disjoint_vocab_eval` (`0.0000%` drop), and **`Gate V7.5-OOV` PASS** (`1.159%` INT8 / `1.304%` Web-INT8 `< 1.50%`).
+2. **All 6 Structural Gaps + `16/16` Gold `.ssl` Exact Match PASS (`vidyut_exact=True`):** Dynamic `v7_kosha_fixed_linga.json` `2.2.24` Bahuvrihi theorem (zero static stem whitelists!), Stage-1 M/N shadow lattice (`mAm -> ekam` & `tam -> ekam`), `1.4.38`/`1.4.43`/`1.4.46–48`/`1.4.52–53` Upasarga valency, copula `ca` pronoun subject lock, `2.3.66` `krt_lyut` outer-argument + `8.1.22` enclitic `te`/`me`, `2.3.36` *nimitta* / `2.3.41` *nirdharana_saptami*, and contrastive `na + V1` `virtual: anushanga` verb ellipsis -> **`16/16` (`ISSUE-0001..0006`) + Valmiki Ramayana 1.1.3 (`vidyut_exact=True`)**, **`14/14` `test_vakyagraph_dsl.py`**, **`403/403` Ontology Purity**, **`52/52` Unseen**, **`42/42` Blind OOV (`0/300` cycles)**.
+3. **Concise JS Mirror Checklist for `/vakya/` Web Team (`SamskritLearning`):** See [`issues/ISSUE-0006` Section 6.3](./issues/ISSUE-0006_exhaustive_paninian_sutra_coverage_and_training_generalization.md#63-concise-js-mirror-checklist-for-vakya-web-team-samskritlearning) — pin `v7.6` (`paninigraph_v7_yogyata_web_int8.onnx` `44.97 MB` + new `v7_kosha_fixed_linga.json` `76,507` stems) and mirror the 6 compact L1/L2 structural rules (zero ONNX I/O changes).
+
+---
+
+## Previous `v7.5.1` Release (Immutable Archive Tag `v7.5.1`)
+
+> **[2026-12-31 `v7.5.1` ARCHIVE — RAW-ACCURACY RECOVERY]**  
+> **`PaniniGraph v7.5.1`** is preserved immutably on GitHub (`v7.5.1`), HF Model (`v7.5.1`), and HF Dataset (`v7.5.1`).
+> See [`reports/v7.5.1/PANINIGRAPH_V7_5_1_TECHNICAL_REPORT.md`](./reports/v7.5.1/PANINIGRAPH_V7_5_1_TECHNICAL_REPORT.md) | [`reports/v7.5.1/release_report.json`](./reports/v7.5.1/release_report.json).
 
 ---
 

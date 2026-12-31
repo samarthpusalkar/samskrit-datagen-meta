@@ -445,3 +445,11 @@ Per Ashtadhyayi integrity rules, we left `issues/fixtures/ISSUE-0005_gold.ssl` *
   - **Valmiki Ramayana 1.1.3 Single-Vakya Mahavakya:** **`1` vakya, `20` nodes, `20` edges, `4` `ext:samuccaya`, `validate_vkg = OK`, `vidyut_exact = True`**, structurally identical across INT8 & Web-INT8 (`diff_docs exact=True, LAS=1.0`).
   - **Unseen 52 / Blind OOV 42 / Ontology / DSL:** **`52/52`**, **`42/42` (`0/300` OOD DAG cycles)**, **`403/403` (`100.0%`)**, **`13/13` PASS**.
 
+---
+
+#### [2026-12-31 — `PaniniGraph v7.6` Final Closure of `#5` (`mAm -> ekam`, Gita 18.66a) -> `6/6` Exact Match PASS]
+
+- **Resolved Remaining `#5` (`sarvaDarmAn parityajya mAm ekaM SaraRaM vraja`) in `PaniniGraph v7.6` (`ISSUE-0006`):** Stage-1 M/N shadow gender lattice + removal of contradictory symmetric `eka` supervision in `V75_VIDHEYA_KARMA_SCENES` cleanly resolve `e2:mAm -[visheshana]-> e3:ekam` without any sentence-specific rule.
+- **Verified on BOTH `onnx_int8` (`34.70 MB`) and `onnx_web_int8` (`44.97 MB`):** **`6/6` EXACT MATCH PASS (`NodeF1 = 1.0000`, `LAS F1 = 1.0000`, `vidyut_exact = True`)** across all 6 vakyas of `issues/fixtures/ISSUE-0005_gold.ssl`, alongside `ISSUE-0001..0004` (`4/4`) and `ISSUE-0006` (`6/6`) = **`16/16` Exact Match PASS** + Valmiki Ramayana 1.1.3 (`vidyut_exact = True`).
+
+

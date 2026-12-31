@@ -1,0 +1,352 @@
+{
+  "created_at": "2026-12-31 14:00:43",
+  "gate_pass": true,
+  "min_train_per_block": 200,
+  "min_held_out_las_pct": 95.0,
+  "train_coverage_pass": true,
+  "per_block_train_graphs": {
+    "B01_EKASHESHA_DUAL": 400,
+    "B02_PADA_ATMANEPADA_ARSHA": 400,
+    "B03_APADANA_ALL8": 400,
+    "B04_SAMPRADANA_AND_1_4_38": 400,
+    "B05_KARANA_DIV_PARIKRAYANA": 400,
+    "B06_ADHIKARANA_AND_1_4_46_48": 400,
+    "B07_KARMA_DVIKARMAKA_NIC": 400,
+    "B08_SAMASA_AND_2_2_24_BAHU": 400,
+    "B09_UPAPADA_APAVARGA_TRTIYA": 400,
+    "B10_SAPTAMI_NIMITTA_SATI_SAMB": 400,
+    "B11_SHASHTHI_2_3_65_66_LYUT": 400,
+    "B12_KRIDANTA_KRTYA_LUN_SHAH": 400,
+    "B13_CONSONANT_SARVANAMA_ENCLITIC": 400,
+    "B14_MAHAVAKYA_ELLIPSIS": 400
+  },
+  "models": {
+    "onnx_int8": {
+      "model_label": "onnx_int8",
+      "onnx_path": "/home/samarth/AIExp/samskrit-ml/exports/paninigraph-70m/paninigraph_v7_yogyata_int8.onnx",
+      "overall_held_out_las": 99.03,
+      "rows_passed": 14,
+      "total_rows": 14,
+      "all_rows_pass": true,
+      "rows": {
+        "B01_EKASHESHA_DUAL": {
+          "description": "1.2.64-1.2.73 Ekashesha duals/plurals & dual agreement chains",
+          "eval_graphs": 24,
+          "exact_graphs": 24,
+          "matched_edges": 72,
+          "gold_edges": 72,
+          "held_out_las": 100.0,
+          "pass": true,
+          "sample_misses": []
+        },
+        "B02_PADA_ATMANEPADA_ARSHA": {
+          "description": "1.3.12-1.3.78 & 3.1.85 Kartari P/A, Ubhayapadi, Upasarga-Pada & Arsha",
+          "eval_graphs": 24,
+          "exact_graphs": 24,
+          "matched_edges": 48,
+          "gold_edges": 48,
+          "held_out_las": 100.0,
+          "pass": true,
+          "sample_misses": []
+        },
+        "B03_APADANA_ALL8": {
+          "description": "1.4.24-1.4.31 All 8 Apadana sutras + V5/V6 syncretism",
+          "eval_graphs": 24,
+          "exact_graphs": 23,
+          "matched_edges": 47,
+          "gold_edges": 48,
+          "held_out_las": 97.92,
+          "pass": true,
+          "sample_misses": [
+            "eval_B03_APADANA_ALL8_0013 (1.4.27): MISS (2, 0, 'APADANA') | pred=[(2, 0, 'HETU'), (2, 1, 'KARTA')]"
+          ]
+        },
+        "B04_SAMPRADANA_AND_1_4_38": {
+          "description": "1.4.32-1.4.41 All Sampradana sutras paired with 1.4.38 Upasarga->Karma",
+          "eval_graphs": 24,
+          "exact_graphs": 24,
+          "matched_edges": 53,
+          "gold_edges": 53,
+          "held_out_las": 100.0,
+          "pass": true,
+          "sample_misses": []
+        },
+        "B05_KARANA_DIV_PARIKRAYANA": {
+          "description": "1.4.42-1.4.44 Karana, div dual Karana/Karma (1.4.43) & Parikrayana",
+          "eval_graphs": 24,
+          "exact_graphs": 24,
+          "matched_edges": 56,
+          "gold_edges": 56,
+          "held_out_las": 100.0,
+          "pass": true,
+          "sample_misses": []
+        },
+        "B06_ADHIKARANA_AND_1_4_46_48": {
+          "description": "1.4.45-1.4.48 Adhikarana subtypes paired with 1.4.46/47/48 Upasarga->Karma",
+          "eval_graphs": 24,
+          "exact_graphs": 24,
+          "matched_edges": 48,
+          "gold_edges": 48,
+          "held_out_las": 100.0,
+          "pass": true,
+          "sample_misses": []
+        },
+        "B07_KARMA_DVIKARMAKA_NIC": {
+          "description": "1.4.49-1.4.55 Ipsitatama, Vidheya Karma, all 16 Dvikarmaka (Kartari+Karmani) & Ric",
+          "eval_graphs": 24,
+          "exact_graphs": 23,
+          "matched_edges": 66,
+          "gold_edges": 68,
+          "held_out_las": 97.06,
+          "pass": true,
+          "sample_misses": [
+            "eval_B07_KARMA_DVIKARMAKA_NIC_0018 (1.4.49_vidheya): MISS (3, 1, 'KARMA') | pred=[(3, 0, 'KARTA'), (3, 1, 'VIDHEYA_KARMA'), (3, 2, 'KARMA')]"
+          ]
+        },
+        "B08_SAMASA_AND_2_2_24_BAHU": {
+          "description": "2.1.4-2.2.29 & 2.4.2-2.4.26 Samasas + Kosha-generalized 2.2.24 Bahuvrihi & copula ca",
+          "eval_graphs": 24,
+          "exact_graphs": 21,
+          "matched_edges": 81,
+          "gold_edges": 84,
+          "held_out_las": 96.43,
+          "pass": true,
+          "sample_misses": [
+            "eval_B08_SAMASA_AND_2_2_24_BAHU_0002 (2.4.17_dvandva): MISS (2, 1, 'KARMA') | pred=[(2, 0, 'KARTA')]",
+            "eval_B08_SAMASA_AND_2_2_24_BAHU_0010 (2.4.17_dvandva): MISS (1, 0, 'KARMA') | pred=[(1, 2, 'KARTA')]",
+            "eval_B08_SAMASA_AND_2_2_24_BAHU_0018 (2.4.17_dvandva): MISS (2, 1, 'KARMA') | pred=[(2, 0, 'KARTA')]"
+          ]
+        },
+        "B09_UPAPADA_APAVARGA_TRTIYA": {
+          "description": "2.3.2-2.3.35 Upapada (saha+3.4.72 kta), Apavarga (2.3.6), Tadarthya, Angavikara, Itthambhuta, Hetu",
+          "eval_graphs": 24,
+          "exact_graphs": 22,
+          "matched_edges": 62,
+          "gold_edges": 64,
+          "held_out_las": 96.88,
+          "pass": true,
+          "sample_misses": [
+            "eval_B09_UPAPADA_APAVARGA_TRTIYA_0009 (2.3.21_itthambhuta): MISS (2, 0, 'KARMA') | pred=[(2, 0, 'VIDHEYA_VISHESHANA'), (2, 1, 'ITTHAMBHUTA_LAKSHANA')]",
+            "eval_B09_UPAPADA_APAVARGA_TRTIYA_0013 (2.3.6_apavarga): MISS (0, 3, 'APAVARGA') | pred=[(0, 1, 'KARMA'), (0, 2, 'KARTA'), (0, 3, 'KARANA')]"
+          ]
+        },
+        "B10_SAPTAMI_NIMITTA_SATI_SAMB": {
+          "description": "2.3.36-2.3.47 Nimitta (2.3.36), Sati-Saptami (2.3.37), Anadara (2.3.38), Nirdharana (2.3.41), Sambodhana",
+          "eval_graphs": 24,
+          "exact_graphs": 23,
+          "matched_edges": 72,
+          "gold_edges": 73,
+          "held_out_las": 98.63,
+          "pass": true,
+          "sample_misses": [
+            "eval_B10_SAPTAMI_NIMITTA_SATI_SAMB_0013 (2.3.41_nirdharana): MISS (0, 1, 'NIRDHARANA') | pred=[(3, 0, 'VIDHEYA_VISHESHANA'), (3, 1, 'NIRDHARANA'), (3, 2, 'KARTA')]"
+          ]
+        },
+        "B11_SHASHTHI_2_3_65_66_LYUT": {
+          "description": "2.3.50-2.3.73 Shesha V6+V6, 2.3.65 Krt, 2.3.66 Ubhayapraptau lyut (V6+V3), 2.3.69, 2.3.71",
+          "eval_graphs": 24,
+          "exact_graphs": 24,
+          "matched_edges": 78,
+          "gold_edges": 78,
+          "held_out_las": 100.0,
+          "pass": true,
+          "sample_misses": []
+        },
+        "B12_KRIDANTA_KRTYA_LUN_SHAH": {
+          "description": "3.1.26-3.4.72 & 7.1.36-7.2.3 Ric, 7.2.3 Lun, all Krtyas, 3.4.70 vs 3.4.72 kta, Satf/ktvA/tumun, -SaH",
+          "eval_graphs": 24,
+          "exact_graphs": 24,
+          "matched_edges": 68,
+          "gold_edges": 68,
+          "held_out_las": 100.0,
+          "pass": true,
+          "sample_misses": []
+        },
+        "B13_CONSONANT_SARVANAMA_ENCLITIC": {
+          "description": "6.4.8-7.1.75 & 8.1.20-23 Consonant stems, 7 Sarvanamas, enclitic V4 vs V6, pronoun+exclusive modifier",
+          "eval_graphs": 24,
+          "exact_graphs": 24,
+          "matched_edges": 66,
+          "gold_edges": 66,
+          "held_out_las": 100.0,
+          "pass": true,
+          "sample_misses": []
+        },
+        "B14_MAHAVAKYA_ELLIPSIS": {
+          "description": "Mahavakya & Ellipsis: multi-interrogative, multi-Lot/VidhiLin, correlatives & contrastive na Anushanga",
+          "eval_graphs": 24,
+          "exact_graphs": 24,
+          "matched_edges": 102,
+          "gold_edges": 102,
+          "held_out_las": 100.0,
+          "pass": true,
+          "sample_misses": []
+        }
+      }
+    },
+    "onnx_web_int8": {
+      "model_label": "onnx_web_int8",
+      "onnx_path": "/home/samarth/AIExp/samskrit-ml/exports/paninigraph-70m/paninigraph_v7_yogyata_web_int8.onnx",
+      "overall_held_out_las": 99.03,
+      "rows_passed": 14,
+      "total_rows": 14,
+      "all_rows_pass": true,
+      "rows": {
+        "B01_EKASHESHA_DUAL": {
+          "description": "1.2.64-1.2.73 Ekashesha duals/plurals & dual agreement chains",
+          "eval_graphs": 24,
+          "exact_graphs": 24,
+          "matched_edges": 72,
+          "gold_edges": 72,
+          "held_out_las": 100.0,
+          "pass": true,
+          "sample_misses": []
+        },
+        "B02_PADA_ATMANEPADA_ARSHA": {
+          "description": "1.3.12-1.3.78 & 3.1.85 Kartari P/A, Ubhayapadi, Upasarga-Pada & Arsha",
+          "eval_graphs": 24,
+          "exact_graphs": 24,
+          "matched_edges": 48,
+          "gold_edges": 48,
+          "held_out_las": 100.0,
+          "pass": true,
+          "sample_misses": []
+        },
+        "B03_APADANA_ALL8": {
+          "description": "1.4.24-1.4.31 All 8 Apadana sutras + V5/V6 syncretism",
+          "eval_graphs": 24,
+          "exact_graphs": 23,
+          "matched_edges": 47,
+          "gold_edges": 48,
+          "held_out_las": 97.92,
+          "pass": true,
+          "sample_misses": [
+            "eval_B03_APADANA_ALL8_0013 (1.4.27): MISS (2, 0, 'APADANA') | pred=[(2, 0, 'HETU'), (2, 1, 'KARTA')]"
+          ]
+        },
+        "B04_SAMPRADANA_AND_1_4_38": {
+          "description": "1.4.32-1.4.41 All Sampradana sutras paired with 1.4.38 Upasarga->Karma",
+          "eval_graphs": 24,
+          "exact_graphs": 24,
+          "matched_edges": 53,
+          "gold_edges": 53,
+          "held_out_las": 100.0,
+          "pass": true,
+          "sample_misses": []
+        },
+        "B05_KARANA_DIV_PARIKRAYANA": {
+          "description": "1.4.42-1.4.44 Karana, div dual Karana/Karma (1.4.43) & Parikrayana",
+          "eval_graphs": 24,
+          "exact_graphs": 24,
+          "matched_edges": 56,
+          "gold_edges": 56,
+          "held_out_las": 100.0,
+          "pass": true,
+          "sample_misses": []
+        },
+        "B06_ADHIKARANA_AND_1_4_46_48": {
+          "description": "1.4.45-1.4.48 Adhikarana subtypes paired with 1.4.46/47/48 Upasarga->Karma",
+          "eval_graphs": 24,
+          "exact_graphs": 24,
+          "matched_edges": 48,
+          "gold_edges": 48,
+          "held_out_las": 100.0,
+          "pass": true,
+          "sample_misses": []
+        },
+        "B07_KARMA_DVIKARMAKA_NIC": {
+          "description": "1.4.49-1.4.55 Ipsitatama, Vidheya Karma, all 16 Dvikarmaka (Kartari+Karmani) & Ric",
+          "eval_graphs": 24,
+          "exact_graphs": 23,
+          "matched_edges": 66,
+          "gold_edges": 68,
+          "held_out_las": 97.06,
+          "pass": true,
+          "sample_misses": [
+            "eval_B07_KARMA_DVIKARMAKA_NIC_0018 (1.4.49_vidheya): MISS (3, 1, 'KARMA') | pred=[(3, 0, 'KARTA'), (3, 1, 'VIDHEYA_KARMA'), (3, 2, 'KARMA')]"
+          ]
+        },
+        "B08_SAMASA_AND_2_2_24_BAHU": {
+          "description": "2.1.4-2.2.29 & 2.4.2-2.4.26 Samasas + Kosha-generalized 2.2.24 Bahuvrihi & copula ca",
+          "eval_graphs": 24,
+          "exact_graphs": 21,
+          "matched_edges": 81,
+          "gold_edges": 84,
+          "held_out_las": 96.43,
+          "pass": true,
+          "sample_misses": [
+            "eval_B08_SAMASA_AND_2_2_24_BAHU_0002 (2.4.17_dvandva): MISS (2, 1, 'KARMA') | pred=[(2, 0, 'KARTA')]",
+            "eval_B08_SAMASA_AND_2_2_24_BAHU_0010 (2.4.17_dvandva): MISS (1, 0, 'KARMA') | pred=[(1, 2, 'KARTA')]",
+            "eval_B08_SAMASA_AND_2_2_24_BAHU_0018 (2.4.17_dvandva): MISS (2, 1, 'KARMA') | pred=[(2, 0, 'KARTA')]"
+          ]
+        },
+        "B09_UPAPADA_APAVARGA_TRTIYA": {
+          "description": "2.3.2-2.3.35 Upapada (saha+3.4.72 kta), Apavarga (2.3.6), Tadarthya, Angavikara, Itthambhuta, Hetu",
+          "eval_graphs": 24,
+          "exact_graphs": 22,
+          "matched_edges": 62,
+          "gold_edges": 64,
+          "held_out_las": 96.88,
+          "pass": true,
+          "sample_misses": [
+            "eval_B09_UPAPADA_APAVARGA_TRTIYA_0009 (2.3.21_itthambhuta): MISS (2, 0, 'KARMA') | pred=[(2, 0, 'VIDHEYA_VISHESHANA'), (2, 1, 'ITTHAMBHUTA_LAKSHANA')]",
+            "eval_B09_UPAPADA_APAVARGA_TRTIYA_0013 (2.3.6_apavarga): MISS (0, 3, 'APAVARGA') | pred=[(0, 1, 'KARMA'), (0, 2, 'KARTA'), (0, 3, 'KARANA')]"
+          ]
+        },
+        "B10_SAPTAMI_NIMITTA_SATI_SAMB": {
+          "description": "2.3.36-2.3.47 Nimitta (2.3.36), Sati-Saptami (2.3.37), Anadara (2.3.38), Nirdharana (2.3.41), Sambodhana",
+          "eval_graphs": 24,
+          "exact_graphs": 23,
+          "matched_edges": 72,
+          "gold_edges": 73,
+          "held_out_las": 98.63,
+          "pass": true,
+          "sample_misses": [
+            "eval_B10_SAPTAMI_NIMITTA_SATI_SAMB_0013 (2.3.41_nirdharana): MISS (0, 1, 'NIRDHARANA') | pred=[(3, 0, 'VIDHEYA_VISHESHANA'), (3, 1, 'NIRDHARANA'), (3, 2, 'KARTA')]"
+          ]
+        },
+        "B11_SHASHTHI_2_3_65_66_LYUT": {
+          "description": "2.3.50-2.3.73 Shesha V6+V6, 2.3.65 Krt, 2.3.66 Ubhayapraptau lyut (V6+V3), 2.3.69, 2.3.71",
+          "eval_graphs": 24,
+          "exact_graphs": 24,
+          "matched_edges": 78,
+          "gold_edges": 78,
+          "held_out_las": 100.0,
+          "pass": true,
+          "sample_misses": []
+        },
+        "B12_KRIDANTA_KRTYA_LUN_SHAH": {
+          "description": "3.1.26-3.4.72 & 7.1.36-7.2.3 Ric, 7.2.3 Lun, all Krtyas, 3.4.70 vs 3.4.72 kta, Satf/ktvA/tumun, -SaH",
+          "eval_graphs": 24,
+          "exact_graphs": 24,
+          "matched_edges": 68,
+          "gold_edges": 68,
+          "held_out_las": 100.0,
+          "pass": true,
+          "sample_misses": []
+        },
+        "B13_CONSONANT_SARVANAMA_ENCLITIC": {
+          "description": "6.4.8-7.1.75 & 8.1.20-23 Consonant stems, 7 Sarvanamas, enclitic V4 vs V6, pronoun+exclusive modifier",
+          "eval_graphs": 24,
+          "exact_graphs": 24,
+          "matched_edges": 66,
+          "gold_edges": 66,
+          "held_out_las": 100.0,
+          "pass": true,
+          "sample_misses": []
+        },
+        "B14_MAHAVAKYA_ELLIPSIS": {
+          "description": "Mahavakya & Ellipsis: multi-interrogative, multi-Lot/VidhiLin, correlatives & contrastive na Anushanga",
+          "eval_graphs": 24,
+          "exact_graphs": 24,
+          "matched_edges": 102,
+          "gold_edges": 102,
+          "held_out_las": 100.0,
+          "pass": true,
+          "sample_misses": []
+        }
+      }
+    }
+  },
+  "elapsed_sec": 1.02
+}

@@ -1193,10 +1193,23 @@ def from_v7_prediction(
     idx_to_nid: Dict[Any, str] = {}
     ki = vki = ei = ai = 1
 
+    # v7.6 Gap 4 (Panini 2.3.65/2.3.66): Nominalized krt_lyut action nouns (paWanam, Bojanam, gamanam)
+    # governing inner KARMA/KARTA arguments become `kriya.sub { manifest: krt_lyut, clause: sub }`!
+    lyut_karaka_govs = {
+        e["src"] for e in raw_edges
+        if isinstance(e.get("src"), int)
+        and str(e.get("label") or "").upper() in ("KARMA", "KARTA", "KARMA_2_3_65", "KARTA_2_3_65")
+    }
+
     for idx, tok in enumerate(tokens):
         cands = tok.get("candidates") or []
         cand = cands[sel_indices[idx]] if idx < len(sel_indices) and sel_indices[idx] < len(cands) else (cands[0] if cands else {})
         kind, mf = _infer_manifest_from_v7_cand(cand, is_primary=(idx == primary_idx))
+        if kind == "entity" and idx in lyut_karaka_govs:
+            ks_ly = ((cand.get("subanta") or {}).get("kridanta_spec") or {})
+            if ks_ly.get("kridanta_class") == "LYUT_GHAN_KTIN" and ks_ly.get("dhatu_id"):
+                kind, mf = "kriya.sub", "krt_lyut"
+                subclause_kriya_indices.add(idx)
         if idx in subclause_kriya_indices and kind == "kriya.visheshana":
             kind = "kriya.sub"
         if kind in ("kriya.primary", "kriya.sub"):
@@ -1272,7 +1285,7 @@ def from_v7_prediction(
 
         nodes.append(VakyaNode(id=nid, kind=kind, props=props))
 
-    # Virtual nodes: v7.4 ISSUE-0004 virtual: arthapatti entities AND v7.5 WS-3D virtual: nitya_adhyahara [asti] kriyas!
+    # Virtual nodes: v7.4 ISSUE-0004 virtual: arthapatti entities AND v7.5/v7.6 virtual kriyas (nitya_adhyahara / anushanga)!
     existing_ids = {n.id for n in nodes}
     for vn in virtual_nodes_raw:
         vkind = str(vn.get("kind") or "entity")
@@ -1292,11 +1305,13 @@ def from_v7_prediction(
                 "dhatu": _strip_id_prefix(str(vn.get("dhatu") or "02.0060"), "DHATU:"),
                 "root": str(vn.get("root") or "as"),
                 "manifest": str(vn.get("manifest") or "tin_kartari"),
-                "lakara": str(vn.get("lakara") or "Lat"),
+                "lakara": LAKARA_UPPER_TO_CANON.get(str(vn.get("lakara") or "Lat").upper(), "Lat"),
                 "purusha": str(vn.get("purusha") or "prathama"),
                 "vacana": _v_vac_map.get(_v_vac_raw, _v_vac_raw if _v_vac_raw in VACANA_TO_IDX else "sg"),
                 "virtual": str(vn.get("virtual") or "nitya_adhyahara"),
             }
+            if vn.get("prefix"):
+                vprops["prefix"] = str(vn["prefix"])
             if vkind == "kriya.sub":
                 vprops["clause"] = str(vn.get("clause") or "sub")
             if vn.get("gloss"):

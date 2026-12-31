@@ -1,0 +1,118 @@
+{
+  "arch_version": "v7.6",
+  "checkpoint": "/home/samarth/AIExp/samskrit-ml/artifacts/runs/paninigraph_v7_6_release/checkpoint_best.pt",
+  "params": {
+    "total": 27150755,
+    "embeddings": 4422144,
+    "non_embeddings": 22728611
+  },
+  "sizes_mb": {
+    "fp32_mb": 108.74,
+    "int8_mb": 34.7,
+    "web_int8_mb": 44.97,
+    "fp16_pt_mb": 54.35
+  },
+  "perf": {
+    "fp32": {
+      "latency_1k_ms": 0.699,
+      "latency_3k_ms": 1.615,
+      "onnx_max_perm_diff": 0.0
+    },
+    "int8": {
+      "latency_1k_ms": 0.71,
+      "latency_3k_ms": 1.626,
+      "onnx_max_perm_diff": 0.0
+    },
+    "web_int8": {
+      "latency_1k_ms": 0.688,
+      "latency_3k_ms": 1.608,
+      "onnx_max_perm_diff": 0.0
+    }
+  },
+  "val_parity": {
+    "fp32": {
+      "h1_yog_acc": 73.037,
+      "h1_role_acc": 74.099,
+      "h2_att_acc": 78.68,
+      "h2_rel_acc": 78.48,
+      "h3_top1_acc": 70.746
+    },
+    "int8": {
+      "h1_yog_acc": 73.062,
+      "h1_role_acc": 74.199,
+      "h2_att_acc": 78.76,
+      "h2_rel_acc": 78.44,
+      "h3_top1_acc": 70.746
+    },
+    "web_int8": {
+      "h1_yog_acc": 73.125,
+      "h1_role_acc": 74.267,
+      "h2_att_acc": 78.72,
+      "h2_rel_acc": 78.44,
+      "h3_top1_acc": 70.746
+    },
+    "delta_int8": {
+      "h1_yog_acc": 0.025,
+      "h1_role_acc": 0.1,
+      "h2_att_acc": 0.08,
+      "h2_rel_acc": -0.04,
+      "h3_top1_acc": 0.0
+    },
+    "delta_web_int8": {
+      "h1_yog_acc": 0.088,
+      "h1_role_acc": 0.168,
+      "h2_att_acc": 0.04,
+      "h2_rel_acc": -0.04,
+      "h3_top1_acc": 0.0
+    },
+    "max_abs_drift_int8_pct": 0.1,
+    "max_abs_drift_web_int8_pct": 0.168
+  },
+  "gates_check": {
+    "V7_1_bitwise_perm_0": true,
+    "V7_6_int8_le_35mb": true,
+    "V7_6_web_le_45mb": true,
+    "V7_6_parity_le_0_30": true,
+    "V7_6_latency_lt_2_5ms": true,
+    "V7_6_latency_lt_3ms": true
+  },
+  "lambda_h3_default": 0.85,
+  "onnx_inputs": [
+    "node_pada_kind",
+    "node_dhatu_id",
+    "node_upasarga_ids",
+    "node_sanadi_id",
+    "node_karmakatva_id",
+    "node_abhihita_id",
+    "node_krt_class_id",
+    "node_prat_id",
+    "node_compound_tail_id",
+    "node_char_ids",
+    "node_ont_mh",
+    "node_vritti_flags",
+    "node_linga_base",
+    "node_linga_used",
+    "node_vibhakti",
+    "node_vacana",
+    "kriya_mask",
+    "h1_kriya_idx",
+    "h1_arg_idx",
+    "h1_role_id",
+    "h2_head_idx",
+    "h2_mod_idx",
+    "h2_compat_flags",
+    "h3_kriya_idx",
+    "h3_arg_idx",
+    "h3_role_id",
+    "h3_slot_mask",
+    "h3_clause_mask"
+  ],
+  "onnx_outputs": [
+    "h1_yogyata_logit",
+    "h1_role_logits",
+    "h2_attach_logit",
+    "h2_mod_rel_logits",
+    "h3_coherence_logits",
+    "node_embs"
+  ]
+}

@@ -312,24 +312,25 @@ def quantize_v7_pair(fp32_onnx: Path, int8_onnx: Path, web_int8_onnx: Path):
     fp16_keys_i8 = fp16_heads
     w8a32_group_i8 = (
         "kriya_in_proj", "arg_in_proj", "h3_clause_pool_proj",
-        "kriya_blocks", "arg_blocks",
         "h3_clause_layers", "h3_cross_layers",
     )
     w8a32_keys_i8 = (
+        "kriya_blocks", "arg_blocks",
         "h1_in_proj", "h1_blocks",
         "h2_in_proj", "h2_blocks",
     )
 
     fp16_keys_web = fp16_heads + (
         "kriya_in_proj", "arg_in_proj", "h3_clause_pool_proj",
-        "kriya_blocks.1",
+        "kriya_blocks.1", "arg_blocks.0",
         "h3_clause_layers", "h3_cross_layers",
     )
     w8a32_group_web = (
-        "kriya_blocks.0", "arg_blocks",
+        "kriya_blocks.0",
         "h1_in_proj",
     )
     w8a32_keys_web = (
+        "arg_blocks.1",
         "h1_blocks",
         "h2_in_proj", "h2_blocks",
     )
@@ -337,12 +338,12 @@ def quantize_v7_pair(fp32_onnx: Path, int8_onnx: Path, web_int8_onnx: Path):
     f32_i8, f16_i8, w8_i8, ex_i8 = _export_hybrid_fp16_int8(
         prep_onnx, int8_onnx, fp16_keys_i8, fp32_micro,
         quantize_gather=False, fp16_gather_keys=("e_prat", "e_dhatu"), w8a32_keys=w8a32_keys_i8,
-        w8a32_group_keys=w8a32_group_i8, w8a32_group_size=32,
+        w8a32_group_keys=w8a32_group_i8, w8a32_group_size=16,
     )
     f32_w, f16_w, w8_w, ex_w = _export_hybrid_fp16_int8(
         prep_onnx, web_int8_onnx, fp16_keys_web, fp32_micro,
         quantize_gather=False, fp16_gather_keys=("e_prat", "e_dhatu"), w8a32_keys=w8a32_keys_web,
-        w8a32_group_keys=w8a32_group_web, w8a32_group_size=32,
+        w8a32_group_keys=w8a32_group_web, w8a32_group_size=16,
     )
     print(
         f"  [V7.5.1 QUANT] INT8 FP32={f32_i8} FP16={f16_i8} W8A32={w8_i8} ({ex_i8} excl, Gather=FP16) | "
@@ -575,7 +576,7 @@ def main():
     # Save compact FP16 PyTorch weights
     fp16_pt = out_dir / "paninigraph_v7_yogyata_fp16.pt"
     sd_fp16 = {k: (v.half() if v.is_floating_point() else v) for k, v in model.state_dict().items()}
-    torch.save({"arch_version": "v7.5.1", "model": sd_fp16, "val_metrics": ck.get("val_metrics", {})}, fp16_pt)
+    torch.save({"arch_version": "v7.6", "model": sd_fp16, "val_metrics": ck.get("val_metrics", {})}, fp16_pt)
 
     # Export FP32 ONNX
     fp32_onnx = out_dir / "paninigraph_v7_yogyata_fp32.onnx"
@@ -629,7 +630,7 @@ def main():
     print(f"Val Parity Web-INT8: {m_web} | delta={drift_web} (max_abs={max_abs_drift_web:.3f}%)", flush=True)
 
     manifest = {
-        "arch_version": "v7.5.1",
+        "arch_version": "v7.6",
         "checkpoint": str(args.checkpoint),
         "params": pstats,
         "sizes_mb": sizes,

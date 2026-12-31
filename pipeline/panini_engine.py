@@ -357,6 +357,14 @@ class PaniniEngine:
             pada_vib = 0 if is_avy else VIBHAKTI_ENUM_TO_INT.get(repr(entry.vibhakti), 1)
             pada_vac = 0 if is_avy else VACANA_ENUM_TO_INT.get(repr(entry.vacana), 1)
             base_linga = "AVY" if is_avy else pmeta["base_linga"]
+            # v7.6: Honor Vidyut Kosha Basic single-gender lingas (N-only / F-only) when prat_meta defaulted to M
+            if not is_avy and not is_krd and hasattr(pe, "lingas"):
+                kosha_lgs = [LINGA_ENUM_TO_CANON.get(repr(x), "") for x in (getattr(pe, "lingas", None) or ())]
+                kosha_lgs = [x for x in kosha_lgs if x]
+                if len(kosha_lgs) == 1 and base_linga not in ("NITYA_N", "NITYA_F", "NITYA_M", "TRI"):
+                    base_linga = kosha_lgs[0]
+                elif len(kosha_lgs) >= 3 and base_linga not in ("NITYA_N", "NITYA_F", "NITYA_M"):
+                    base_linga = "TRI"
             if is_avy:
                 pada_linga = "AVY"
             return {

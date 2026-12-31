@@ -1,0 +1,199 @@
+{
+  "release_version": "v7.6",
+  "release_date": "2026-12-31",
+  "primary_issues": ["ISSUE-0006", "ISSUE-0005"],
+  "issue_status": "FIXED_AI_PENDING_WEB_PORT",
+  "summary": "Exhaustive Ashtadhyayi Sutra Coverage & Training Generalization release: passes strict AST sutra coverage gate (33/33 H1 roles, 11/11 H2 rels, 29/29 sutra blocks, 0 micro-list loops, 0 contradictory supervision), sets new all-time Val Composite record (81.196, +0.653), reaches 100.0%/100.0% 13-Family RAW & 204/204 (100.0%) 204-Perm RAW identically across FP32/INT8/Web-INT8 (0.0 pp divergence), scores 14/14 (99.03% overall) on held-out Ashtadhyayi Sutra Coverage Audit, and delivers 16/16 Exact Match PASS (LAS=1.0000, vidyut_exact=True) across ALL ISSUE-0001..0006 gold .ssl fixtures + Ramayana 1.1.3 single-vakya Mahavakya (vidyut_exact=True).",
+  "architecture": {
+    "name": "PaniniGraph v7.6 (Open-Vocabulary Ashtadhyayi Sutra Coverage, Dynamic Kosha 2.2.24 Bahuvrihi Theorem, Multi-Gender Shadow Lattice, 1.4.38/43/46-48/51-53 Valency, 2.3.66 Lyut + 8.1.20-23 Enclitics, Contrastive Anushanga, Hybrid FP16-Gather + Group-16/32 W8A32 ONNX)",
+    "params_total": 27150755,
+    "params_embeddings": 4422144,
+    "params_non_embeddings": 22728611,
+    "onnx_inputs": 28,
+    "onnx_outputs": 6,
+    "mod_rel_classes": 12,
+    "contract_compatible_with": ["v7.0", "v7.1", "v7.2", "v7.3", "v7.4", "v7.5", "v7.5.1"],
+    "soup_members": ["n_47_35_18"],
+    "soup_recipe": {
+      "all_weights": "0.47 * paninigraph_v7_6_s3/checkpoint_ema.pt + 0.35 * paninigraph_v7_6_s2/checkpoint_ep3_ema.pt + 0.18 * paninigraph_v7_6_s3/checkpoint_best.pt"
+    },
+    "unk_word_dropout": {
+      "p_simple_stem": 0.22,
+      "p_compound_stem": 0.35,
+      "p_compound_both": 0.10,
+      "anneal_final_simple": 0.12
+    },
+    "val_composite_score": 81.196,
+    "val_metrics": {
+      "h1_yog_acc": 81.485,
+      "h1_yog_auc": 91.356,
+      "h1_role_acc": 87.525,
+      "h2_att_acc": 87.399,
+      "h2_rel_acc": 87.009,
+      "h2_pos_rel_acc": 60.622,
+      "h3_top1_acc": 71.180
+    }
+  },
+  "ast_sutra_coverage_gate": {
+    "script": "tools/audit_v7_sutra_training_coverage.py --strict",
+    "verdict": "PASS",
+    "h1_roles_covered": "33/33",
+    "h2_rels_covered": "11/11",
+    "sutra_blocks_fully_covered": "29/29",
+    "sutra_blocks_partial": 0,
+    "sutra_blocks_missing": 0,
+    "micro_list_violations": 0,
+    "contradictory_supervision_violations": 0
+  },
+  "held_out_sutra_coverage_audit": {
+    "blocks_passed": 14,
+    "blocks_total": 14,
+    "train_graphs_total": 5600,
+    "train_graphs_per_block": 400,
+    "eval_graphs_total": 336,
+    "onnx_int8_overall_las_pct": 99.03,
+    "onnx_web_int8_overall_las_pct": 99.03,
+    "min_block_las_pct": 96.43,
+    "blocks_at_100_pct": 9,
+    "threshold_pct": 95.0,
+    "pass": true
+  },
+  "gate_v75_oov": {
+    "mask_rate": 0.30,
+    "seed": 75,
+    "onnx_fp32_max_drop_pct": 1.304,
+    "onnx_int8_drops_pct": {
+      "h1_yog_acc": -0.222,
+      "h1_role_acc": 0.366,
+      "h2_att_acc": 0.160,
+      "h2_rel_acc": 0.360,
+      "h3_top1_acc": 1.159
+    },
+    "onnx_int8_max_drop_pct": 1.159,
+    "onnx_web_int8_drops_pct": {
+      "h1_yog_acc": -0.218,
+      "h1_role_acc": 0.358,
+      "h2_att_acc": 0.200,
+      "h2_rel_acc": 0.360,
+      "h3_top1_acc": 1.304
+    },
+    "onnx_web_int8_max_drop_pct": 1.304,
+    "threshold_pct": 1.50,
+    "pass": true
+  },
+  "artifacts": {
+    "paninigraph_v7_yogyata_int8.onnx": {
+      "size_mb": 34.70,
+      "unique_ops": 37,
+      "has_dequantize_linear": false,
+      "latency_1k_ms": 0.710,
+      "latency_3k_ms": 1.626,
+      "onnx_max_perm_diff": 0.0,
+      "val_max_abs_drift_pct": 0.100,
+      "locked_7split_35of35_max_abs_drift_pct": 0.293
+    },
+    "paninigraph_v7_yogyata_web_int8.onnx": {
+      "size_mb": 44.97,
+      "unique_ops": 37,
+      "has_dequantize_linear": false,
+      "latency_1k_ms": 0.688,
+      "latency_3k_ms": 1.608,
+      "onnx_max_perm_diff": 0.0,
+      "val_max_abs_drift_pct": 0.168,
+      "locked_7split_35of35_max_abs_drift_pct": 0.134
+    },
+    "paninigraph_v7_yogyata_fp32.onnx": {
+      "size_mb": 108.74,
+      "latency_1k_ms": 0.699,
+      "latency_3k_ms": 1.615,
+      "onnx_max_perm_diff": 0.0
+    },
+    "paninigraph_v7_yogyata_fp16.pt": {
+      "size_mb": 54.35
+    },
+    "v7_kosha_fixed_linga.json": {
+      "fixed_gender_stems": 76507
+    }
+  },
+  "dataset": {
+    "ood_works_excluded": 27,
+    "eval_leakage_barrier": "v6 locked splits (0 exact, 0 M<->m)",
+    "bank_version": "v7.6",
+    "h1_train_pairs": 2234747,
+    "h1_bank_pairs": 1570456,
+    "h1_val_pairs": 53296,
+    "h2_train_pairs": 852833,
+    "h2_bank_pairs": 558433,
+    "h2_val_pairs": 24910,
+    "h3_train_examples": 123100,
+    "h3_bank_examples": 16400,
+    "h3_val_examples": 1381,
+    "sutra_train_graphs": 5600
+  },
+  "ontology_purity": {
+    "status": "PASS",
+    "total_stems": 28305,
+    "canonical_passed": 403,
+    "canonical_total": 403,
+    "pass_pct": 100.0,
+    "avg_tags_per_stem": 1.19,
+    "max_tags_per_stem": 2
+  },
+  "benchmarks": {
+    "13_family_unmasked_fixed_ontology": {
+      "total": 130,
+      "int8_raw_pct": 100.0,
+      "int8_canon_raw_pct": 100.0,
+      "int8_scram_raw_pct": 100.0,
+      "int8_full_pct": 100.0,
+      "web_int8_raw_pct": 100.0,
+      "web_int8_canon_raw_pct": 100.0,
+      "web_int8_scram_raw_pct": 100.0,
+      "web_int8_full_pct": 100.0,
+      "int8_vs_web_raw_divergence_pp": 0.0,
+      "perm_violations": 0
+    },
+    "perm_204_live_regression": {
+      "total": 204,
+      "int8_full_pass": 204,
+      "int8_raw_pass": 204,
+      "web_int8_full_pass": 204,
+      "web_int8_raw_pass": 204,
+      "ai_degraded": 0
+    },
+    "unseen_ashtadhyayi_52": {
+      "total": 52,
+      "int8_full_pass": 52,
+      "int8_raw_pass": 49,
+      "web_int8_full_pass": 52,
+      "web_int8_raw_pass": 49
+    },
+    "blind_oov_adversarial_42": {
+      "total": 42,
+      "int8_pass": 42,
+      "web_int8_pass": 42,
+      "ood_dag_cycles": "0/300"
+    },
+    "disjoint_vocab_eval": {
+      "canon_pipe_las_f1": 90.35,
+      "scrambled_pipe_las_f1": 90.35,
+      "perm_drop_pct": 0.0
+    },
+    "gold_ssl_16_vakyas": {
+      "fixtures": ["ISSUE-0001", "ISSUE-0002", "ISSUE-0003", "ISSUE-0004", "ISSUE-0005", "ISSUE-0006"],
+      "int8_exact_match": "16/16",
+      "web_int8_exact_match": "16/16",
+      "enclitic_te_issue6_v4": "EXACT_PASS (INT8 & Web-INT8)",
+      "pure_semantic_vidyut_recompile": "16/16 exact=True"
+    },
+    "ramayana_1_1_3_single_vakya_mahavakya": {
+      "vakyas": 1,
+      "nodes": 20,
+      "edges": 20,
+      "ext_samuccaya": 4,
+      "int8_vidyut_exact": true,
+      "web_int8_vidyut_exact": true
+    },
+    "dsl_unit_tests": "14/14 OK"
+  }
+}

@@ -96,22 +96,52 @@ class DiffReport:
 
 
 def _align_nodes(gold: VakyaGraphDoc, pred: VakyaGraphDoc) -> Tuple[Dict[str, str], Dict[str, str], List[VakyaNode], List[VakyaNode]]:
-    """Align gold nodes to pred nodes by normalized SLP1 surface (with stem/dhatu fallback)."""
+    """Align gold nodes to pred nodes by normalized SLP1 surface (with pure-semantic stem/dhatu fallback)."""
     g_to_p: Dict[str, str] = {}
     p_to_g: Dict[str, str] = {}
     used_p: Set[str] = set()
 
-    # Pass 1: exact normalized surface match
+    # Pass 1: exact normalized surface match (when surface is present on gold, or avyaya)
     for gn in gold.nodes:
+        if gn.kind != "avyaya" and not gn.props.get("surface"):
+            continue
         gk = _node_key(gn)
         for pn in pred.nodes:
             if pn.id in used_p:
                 continue
-            if _node_key(pn) == gk:
+            if _node_key(pn) == gk and bool(gn.props.get("virtual")) == bool(pn.props.get("virtual")):
                 g_to_p[gn.id] = pn.id
                 p_to_g[pn.id] = gn.id
                 used_p.add(pn.id)
                 break
+
+    # Pass 1b: pure-semantic alignment (gold without surface: match stem for entity or dhatu+virtual for kriya!)
+    for gn in gold.nodes:
+        if gn.id in g_to_p or gn.props.get("surface"):
+            continue
+        g_stem = _norm_surface(_to_slp1_safe(str(gn.props.get("stem") or "")))
+        g_dhatu = str(gn.props.get("dhatu") or "")
+        g_virt = bool(gn.props.get("virtual"))
+        best_pn = None
+        best_sc = -1
+        for pn in pred.nodes:
+            if pn.id in used_p:
+                continue
+            p_stem = _norm_surface(_to_slp1_safe(str(pn.props.get("stem") or "")))
+            p_dhatu = str(pn.props.get("dhatu") or "")
+            p_virt = bool(pn.props.get("virtual"))
+            sc = -1
+            if gn.kind == "entity" and g_stem and g_stem == p_stem and pn.kind == "entity":
+                sc = 2000 + (100 if g_virt == p_virt else 0)
+            elif gn.kind.startswith("kriya.") and g_dhatu and g_dhatu == p_dhatu:
+                sc = 1500 + (500 if gn.kind == pn.kind else 0) + (300 if g_virt == p_virt else 0)
+            if sc > best_sc:
+                best_sc = sc
+                best_pn = pn
+        if best_pn is not None:
+            g_to_p[gn.id] = best_pn.id
+            p_to_g[best_pn.id] = gn.id
+            used_p.add(best_pn.id)
 
     # Pass 2: stem / dhatu code / longest substring containment fallback (so svADyAyanirataM beats tapaH!)
     for gn in gold.nodes:
@@ -119,6 +149,7 @@ def _align_nodes(gold: VakyaGraphDoc, pred: VakyaGraphDoc) -> Tuple[Dict[str, st
             continue
         gk = _node_key(gn)
         gd = str(gn.props.get("dhatu") or "")
+        g_virt = bool(gn.props.get("virtual"))
         best_pn = None
         best_score = -1
         for pn in pred.nodes:
@@ -126,8 +157,9 @@ def _align_nodes(gold: VakyaGraphDoc, pred: VakyaGraphDoc) -> Tuple[Dict[str, st
                 continue
             pk = _node_key(pn)
             pd = str(pn.props.get("dhatu") or "")
+            p_virt = bool(pn.props.get("virtual"))
             if gd and gd == pd and gn.kind == pn.kind:
-                score = 1000
+                score = 1000 + (200 if g_virt == p_virt else 0)
             elif len(pk) >= 5 and (pk in gk or gk in pk):
                 score = min(len(pk), len(gk))
             else:
@@ -201,7 +233,7 @@ def diff_docs(gold: VakyaGraphDoc, pred: VakyaGraphDoc, vakya_idx: int = 0) -> D
     # ---- L1: Morphology / Kind / Stem / Vibhakti / Dhatu ----
     for gid, pid in g_to_p.items():
         gn, pn = g_by_id[gid], p_by_id[pid]
-        if _node_key(gn) != _node_key(pn):
+        if gn.props.get("surface") and _node_key(gn) != _node_key(pn):
             faults.append(FaultItem(
                 layer="L0_TOKENIZATION",
                 code="PARTIAL_COMPOUND_BOUNDARY",

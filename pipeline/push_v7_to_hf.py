@@ -41,11 +41,11 @@ def upload_wip_checkpoint(api: HfApi, ckpt_path: Path, remote_name: str):
 
 IMMUTABLE_TAGS = {
     "v3.0", "v4", "v4.0", "v5", "v5.0", "v5.0-rc1", "v5.1",
-    "v6.0", "v6.0-rc1", "v6.0-rc2", "v7.0", "v7.0-rc1", "v7.1", "v7.2", "v7.3", "v7.4", "v7.5",
+    "v6.0", "v6.0-rc1", "v6.0-rc2", "v7.0", "v7.0-rc1", "v7.1", "v7.2", "v7.3", "v7.4", "v7.5", "v7.5.1",
 }
 
 
-def upload_v7_release(api: HfApi, docs_dir: Path, commit_message: str, tags: list, report_subdir: str = "reports/v7.5.1"):
+def upload_v7_release(api: HfApi, docs_dir: Path, commit_message: str, tags: list, report_subdir: str = "reports/v7.6"):
     with tempfile.TemporaryDirectory(prefix="paninigraph_v7_hf_") as tmp:
         stage = Path(tmp)
         rep_dst = stage / report_subdir
@@ -59,6 +59,7 @@ def upload_v7_release(api: HfApi, docs_dir: Path, commit_message: str, tags: lis
             "paninigraph_v7_yogyata_fp16.pt",
             "v7_export_manifest.json",
             "amarakosha_ontology.json",
+            "v7_kosha_fixed_linga.json",
         ]
         for fn in v7_export_files:
             p = EXPORT_DIR / fn
@@ -76,6 +77,9 @@ def upload_v7_release(api: HfApi, docs_dir: Path, commit_message: str, tags: lis
             "v7_factorizer_solver.py",
             "verify_v7_13family.py",
             "verify_v7_blind_oov.py",
+            "sutra_coverage_audit.py",
+            "paninian_sutra_bank_v76.py",
+            "export_kosha_fixed_linga.py",
         ):
             p = Path(fn)
             if p.exists():
@@ -85,14 +89,14 @@ def upload_v7_release(api: HfApi, docs_dir: Path, commit_message: str, tags: lis
         ver_slug = Path(report_subdir).name.lstrip("v").replace(".", "_")
         tech_report_candidates = [
             docs_dir / f"PANINIGRAPH_V{ver_slug}_TECHNICAL_REPORT.md",
+            docs_dir / "PANINIGRAPH_V7_6_TECHNICAL_REPORT.md",
             docs_dir / "PANINIGRAPH_V7_5_1_TECHNICAL_REPORT.md",
-            docs_dir / "PANINIGRAPH_V7_5_TECHNICAL_REPORT.md",
         ]
         tech_report_src = next((p for p in tech_report_candidates if p.exists()), None)
         rel_report_candidates = [
             docs_dir / f"release_report_v{ver_slug}.json",
+            docs_dir / "release_report_v7_6.json",
             docs_dir / "release_report_v7_5_1.json",
-            docs_dir / "release_report_v7_5.json",
         ]
         rel_report_src = next((p for p in rel_report_candidates if p.exists()), None)
 
@@ -107,7 +111,9 @@ def upload_v7_release(api: HfApi, docs_dir: Path, commit_message: str, tags: lis
             (EXPORT_DIR / "v7_13family_fp32.json", rep_dst / "v7_13family_fp32.json"),
             (EXPORT_DIR / f"v{ver_slug}_ontology_purity_audit.json", rep_dst / f"v{ver_slug}_ontology_purity_audit.json"),
             (EXPORT_DIR / f"v{ver_slug}_oov_gate.json", rep_dst / f"v{ver_slug}_oov_gate.json"),
+            (EXPORT_DIR / f"v{ver_slug}_sutra_coverage_audit.json", rep_dst / f"v{ver_slug}_sutra_coverage_audit.json"),
             (V7_DATA_DIR / "v7_dataset_manifest.json", rep_dst / "v7_dataset_manifest.json"),
+            (V7_DATA_DIR / "v7_6_sutra_train_manifest.json", rep_dst / "v7_6_sutra_train_manifest.json"),
         ]
         if tech_report_src is not None:
             copy_pairs.append((tech_report_src, rep_dst / tech_report_src.name))
@@ -149,13 +155,14 @@ def upload_v7_dataset_metadata(api: HfApi, commit_message: str, tags: list):
     with tempfile.TemporaryDirectory(prefix="paninigraph_v7_ds_") as tmp:
         stage = Path(tmp)
         (stage / "v7_tuples").mkdir(parents=True, exist_ok=True)
-        for fn in ("v7_dataset_manifest.json", "h1_val.pt", "h2_val.pt", "h3_val.pt"):
+        for fn in ("v7_dataset_manifest.json", "v7_6_sutra_train_manifest.json", "h1_val.pt", "h2_val.pt", "h3_val.pt"):
             p = V7_DATA_DIR / fn
             if p.exists():
                 shutil.copy2(p, stage / "v7_tuples" / fn)
-        ont_p = EXPORT_DIR / "amarakosha_ontology.json"
-        if ont_p.exists():
-            shutil.copy2(ont_p, stage / "v7_tuples" / "amarakosha_ontology.json")
+        for fn in ("amarakosha_ontology.json", "v7_kosha_fixed_linga.json"):
+            ep = EXPORT_DIR / fn
+            if ep.exists():
+                shutil.copy2(ep, stage / "v7_tuples" / fn)
         commit = api.upload_folder(
             folder_path=str(stage),
             repo_id=DATASET_REPO,
@@ -177,11 +184,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["wip", "release", "dataset"], required=True)
     ap.add_argument("--ckpt", type=str, default=None)
-    ap.add_argument("--remote-name", type=str, default="v7.5.1/paninigraph_v7_5_1_release_checkpoint_best.pt")
+    ap.add_argument("--remote-name", type=str, default="v7.6/paninigraph_v7_6_release_checkpoint_best.pt")
     ap.add_argument("--docs-dir", type=str, default="hf_docs_v7")
-    ap.add_argument("--report-subdir", type=str, default="reports/v7.5.1")
-    ap.add_argument("--commit-message", type=str, default="Release PaniniGraph v7.5.1 (RAW-Accuracy Recovery: 97.9%/97.6% 13-Family RAW & 192/204 Perm RAW identical across FP32/INT8/Web-INT8, Gate V7.5-OOV 0.579%/0.560%, 35/35 <=0.293%/0.066%)")
-    ap.add_argument("--tags", nargs="+", default=["v7.5.1"])
+    ap.add_argument("--report-subdir", type=str, default="reports/v7.6")
+    ap.add_argument("--commit-message", type=str, default="Release PaniniGraph v7.6 (ISSUE-0006 Exhaustive Ashtadhyayi Sutra Coverage & Training Generalization)")
+    ap.add_argument("--tags", nargs="+", default=["v7.6"])
     args = ap.parse_args()
 
     token = os.environ.get("HF_TOKEN")
