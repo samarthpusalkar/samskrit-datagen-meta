@@ -865,6 +865,51 @@ edges:
         vk_node = next(n for n in doc_anush.nodes if n.props.get("virtual") == "anushanga")
         self.assertEqual(vk_node.props.get("lakara"), "Lat")
 
+    def test_v76_review_edge_case_regressions(self) -> None:
+        """Lock in v7.6 review fixes across L1 bridge, featurizer, and L2 solver."""
+        from vakya_ai_bridge import VidyutBridgeEngine
+        sys.path.insert(0, str(REPO_ROOT / "pipeline"))
+        from v7_node_featurizer import featurize_v7_node, LINGA_BASE_TO_ID
+
+        dm_path = Path("/home/samarth/AIExp/samskrit-ml/artifacts/profiles/dhatu_meta.json")
+        ont_path = Path("/home/samarth/AIExp/samskrit-ml/exports/paninigraph-70m/amarakosha_ontology.json")
+        if not (dm_path.exists() and ont_path.exists()):
+            return
+        dm = json.loads(dm_path.read_text(encoding="utf-8"))
+        ont = json.loads(ont_path.read_text(encoding="utf-8"))
+        ve = VidyutBridgeEngine(dhatu_meta=dm, ont_map=ont)
+
+        # 1. rAmaH & asuram must rank basic nominal [0] ahead of rare pur=2/3 TINANTA homographs (rA LAT 1PL, sur LAN 1SG)
+        c_rama = ve.get_candidates("rAmaH", max_cands=6)
+        self.assertEqual(c_rama[0]["pada_kind"], "SUBANTA")
+        self.assertEqual(c_rama[0]["subanta"]["pratipadika_id"], "PRAT:rAma:1")
+        c_asura = ve.get_candidates("asuram", max_cands=6)
+        self.assertEqual(c_asura[0]["pada_kind"], "SUBANTA")
+        self.assertEqual(c_asura[0]["subanta"]["pratipadika_id"], "PRAT:asura:1")
+
+        # 2. SravaRam (Sru + lyu~w) must strip Vidyut tilde & carry Nitya-Napumsaka (3.3.115) base_linga=N
+        c_sru = ve.get_candidates("SravaRam", max_cands=10)
+        lyut_sru = [
+            c for c in c_sru
+            if c.get("pada_kind") == "SUBANTA"
+            and ((c.get("subanta") or {}).get("kridanta_spec") or {}).get("kridanta_class") == "LYUT_GHAN_KTIN"
+            and (c.get("subanta") or {}).get("pada_linga") == "N"
+        ]
+        self.assertTrue(lyut_sru, "SravaRam must expose Neuter LYUT_GHAN_KTIN candidate")
+        self.assertEqual(lyut_sru[0]["subanta"]["pratipadika_linga"], "N")
+        nd_ly = featurize_v7_node({"surface_slp1": "SravaRam"}, lyut_sru[0], {}, {}, ont, dm)
+        self.assertEqual(nd_ly["node_linga_base"], int(LINGA_BASE_TO_ID["N"]))
+
+        # 3. OOV -am dual-gender contract: pratipadika_linga must be TRI so Akarmaka/[asti] selects N.1.1 (zero orphans)
+        c_oov = ve.get_candidates("zyxwvutam", max_cands=6)
+        self.assertTrue(all(c["subanta"]["pratipadika_linga"] == "TRI" for c in c_oov if c.get("pada_kind") == "SUBANTA"))
+
+        # 4. Arsha -ate fallback (jayate <- ji 01.0642) must backfill canonical root_slp1='ji'
+        c_jay = ve.get_candidates("jayate", max_cands=6)
+        t_jay = [c for c in c_jay if c.get("pada_kind") == "TINANTA"]
+        self.assertTrue(t_jay)
+        self.assertEqual(t_jay[0]["tinanta"].get("root_slp1"), "ji")
+
 
 if __name__ == "__main__":
     unittest.main()

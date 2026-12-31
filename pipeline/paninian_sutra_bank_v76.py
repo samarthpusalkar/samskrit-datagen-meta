@@ -909,7 +909,7 @@ def generate_sutra_graphs(
                 toks = [
                     _mk_sub(hm, 1, "M", 1, [hm_ont]),
                     _mk_sub("pARipAda", 2, "N", 1, ["O4_BODY_PART"], is_sam=True, compound_split=["pARi", "pAda"]),
-                    _mk_tin("prakzAlayati", did("kzal", "DHATU:10.0079"), "kzal", dhatu_meta, upas=["pra"]),
+                    _mk_tin("prakzAlayati", "DHATU:10.0086", "kzal", dhatu_meta, upas=["pra"]),
                 ]
                 edges = [(2, 0, "KARTA"), (2, 1, "KARMA")]
             else:

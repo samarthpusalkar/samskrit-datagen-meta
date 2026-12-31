@@ -149,7 +149,7 @@ Micro-List Duplicate Loop Violations   : 0 (max allowed amp ratio = 8.0x)
 Contradictory Supervision Violations   : 0
 AUDIT VERDICT: PASS (exit 0)
 ```
-- **Held-Out 14-Block Ashtadhyayi Sutra Audit (`reports/v7.6/v7_6_sutra_coverage_audit.json`, `5,600` train graphs / `400` per block, `336` lexically-disjoint eval graphs):** **`14/14` PASS (`99.03%` overall, min `96.43%`, `9/14` blocks at `100.00%`)** identically across `onnx_int8` & `onnx_web_int8` (`B01=100%`, `B02=100%`, `B03=97.92%`, `B04=100%`, `B05=100%`, `B06=100%`, `B07=97.06%`, `B08=96.43%`, `B09=96.88%`, `B10=98.63%`, `B11=100%`, `B12=100%`, `B13=100%`, `B14=100%`).
+- **Held-Out 14-Block Ashtadhyayi Sutra Audit (`reports/v7.6/v7_6_sutra_coverage_audit.json`, `5,600` train graphs / `400` per block, `336` lexically-disjoint eval graphs):** **`14/14` PASS (`99.35%` overall, min `96.88%`, `10/14` blocks at `100.00%`)** identically across `onnx_int8` & `onnx_web_int8` (`B01=100%`, `B02=100%`, `B03=97.92%`, `B04=100%`, `B05=100%`, `B06=100%`, `B07=97.06%`, `B08=100%`, `B09=96.88%`, `B10=98.63%`, `B11=100%`, `B12=100%`, `B13=100%`, `B14=100%`).
 
 ### 6.2 Gate #2 & #3 — Verbatim `16 / 16` Gold `.ssl` Exact Match (`ISSUE-0001..0006`) + Pure-Semantic Recompilation (`onnx_int8` & `onnx_web_int8` Identical)
 ```text

@@ -771,6 +771,14 @@ def featurize_v7_node(
     l_used = int(LINGA_USED_TO_ID["AVY"]) if is_avy else int(LINGA_USED_TO_ID.get(sub.get("pada_linga", "M"), 1))
     if is_rudha_adj and not is_avy:
         l_base = int(LINGA_BASE_TO_ID["TRI"])
+    # Panini 3.3.115 (bhAve lyuw): Neuter lyut action nouns (paWanam, SravaRam, gamanam) are Nitya-Napumsaka!
+    if (
+        not is_avy
+        and krt_cls_str == "LYUT_GHAN_KTIN"
+        and l_used == int(LINGA_USED_TO_ID["N"])
+        and str(ks.get("kridanta_pratyaya_slp1") or "").lower().replace("~", "") in ("lyuw", "lyut", "lyu")
+    ):
+        l_base = int(LINGA_BASE_TO_ID["N"])
 
     # v7.6 Universal Panini 2.2.24 vs 2.4.26 Bahuvrihi Theorem (zero static whitelist!):
     # By contrapositive of 2.4.26 (paravalliNgaM dvandvatatpuruzayoH), ANY compound whose Uttarapada

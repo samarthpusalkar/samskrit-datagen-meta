@@ -1080,6 +1080,10 @@ class VidyutBridgeEngine:
             if lat_tins:
                 lat_tins.sort(key=lambda x: x[0])
                 pc_a = json.loads(json.dumps(lat_tins[0][1]))
+                did_a = pc_a["tinanta"].get("dhatu_id", "")
+                rt_a = (self.dhatu_meta.get(did_a) or {}).get("root_slp1", "")
+                if rt_a:
+                    pc_a["tinanta"]["root_slp1"] = rt_a
                 pc_a["tinanta"]["padi"] = "A"
                 pc_a["tinanta"]["abhihita_slot"] = "KARTA"
                 pc_a["tinanta"]["yak_flag"] = False
@@ -1142,17 +1146,25 @@ class VidyutBridgeEngine:
                 vac_c = int(sub.get("pada_vacana") or 0)
                 is_clause_krt = krt_cls in _CLAUSE_KRTS
                 is_trin_nvul = krt_cls == "TRIN_NVUL"
-                is_lyut = (krt_cls == "LYUT_GHAN_KTIN" and str(ks.get("kridanta_pratyaya_slp1") or "").lower() in ("lyuw", "lyut", "lyu"))
+                pr_ly = str(ks.get("kridanta_pratyaya_slp1") or "").lower().replace("~", "")
+                is_lyut = (krt_cls == "LYUT_GHAN_KTIN" and pr_ly in ("lyuw", "lyut", "lyu"))
                 is_other_krit = bool(krt_cls and not is_clause_krt and not is_trin_nvul and not is_lyut and krt_cls not in ("<NA>", "NONE_TINANTA"))
                 is_o1 = "O1_HUMAN_DEVA" in (sub.get("ontology_classes") or [])
                 is_tri_adj = (stem in TRILINGA_BRIDGE_STEMS) or (
+                    stem in ("kim", "tad", "etad", "idam", "yad")
+                ) or (
                     "O10_QUALITY_GUNA" in (sub.get("ontology_classes") or []) and not is_o1
                 )
                 orig_plg = str(sub.get("pratipadika_linga") or "").upper()
-                if is_tri_adj and not is_clause_krt and not is_trin_nvul:
-                    sub["pratipadika_linga"] = "TRI"
-                in_ont = bool(stem and stem in self.ont_map)
                 lg = str(sub.get("pada_linga") or "M").upper()
+                if is_lyut and lg == "N":
+                    sub["pratipadika_linga"] = "N"
+                    orig_plg = "N"
+                elif is_tri_adj and not is_clause_krt and not is_trin_nvul:
+                    sub["pratipadika_linga"] = "TRI"
+                    if stem in ("kim", "tad", "etad", "idam", "yad"):
+                        orig_plg = "TRI"
+                in_ont = bool(stem and stem in self.ont_map)
                 plg = orig_plg or str(sub.get("pratipadika_linga") or lg).upper()
                 lyut_dhatu_rank = 0
                 if is_clause_krt:
@@ -1165,8 +1177,8 @@ class VidyutBridgeEngine:
                     else:
                         krt_tier = 1
                 elif is_lyut and key.endswith(("anam", "anaM", "aRam", "aRaM")) and lg == "N":
-                    # v7.6 Gap 4: Keep nominalized krt_lyut (paWanam, Bojanam, gamanam) alongside basic noun,
-                    # ranking TIER_A_CORE non-Curadi roots (paW 01.0381) ahead of Curadi/sanadi homonyms (paWi)!
+                    # v7.6 Gap 4: Keep nominalized krt_lyut (paWanam, SravaRam, Bojanam, gamanam) alongside basic noun,
+                    # ranking TIER_A_CORE non-Curadi roots (paW 01.0381, Sru 01.1092) ahead of Curadi/sanadi homonyms!
                     did_ly = ks.get("dhatu_id", "")
                     dm_ly = self.dhatu_meta.get(did_ly) or {}
                     is_ta_ly = (dm_ly.get("tier") == "TIER_A_CORE") and int(dm_ly.get("gana") or 1) != 10 and not ks.get("sanadi_chain")
@@ -1215,11 +1227,15 @@ class VidyutBridgeEngine:
                 pur = int(tin.get("purusha") or 1)
                 did_t = tin.get("dhatu_id", "")
                 tier_rank = 0 if (self.dhatu_meta.get(did_t) or {}).get("tier") == "TIER_A_CORE" else 1
-                # v7.5 WS-3C & v7.6 Gap 1/6: Keep LAT 1p/2p (manye, jAne, asmi), LOT 2SG/2PL (vraja, gacCata),
-                # and VIDHILIN 3p (paWet, Bojayet) at tier 0/1; demote genuinely rare homographs (LUT/ASHIRLIN/LRN
-                # and VIDHILIN 2p/3p like SizyAH = SAs 2SG colliding with Sizya m.1.3!) when basic noun exists.
-                is_rare_homograph_tin = (lak in ("LUT", "ASHIRLIN", "LRN") or (lak == "VIDHILIN" and pur in (2, 3)))
-                if has_basic_in_ont and lak in ("LOT", "LAT") and pur in (2, 3):
+                # v7.5 WS-3C & v7.6 Gap 1/6: Keep LOT 2SG/2PL imperatives (vraja, gacCata, paWata) and non-colliding
+                # LAT/VIDHILIN verbs (manye, jAne, asmi, paWet, boDayet) at tier 0/1; demote rare homophonous
+                # TINANTAs (rA LAT 1PL on rAmaH, sur LAN 1SG on asuram, SAs VIDHILIN 2SG on SizyAH, LUT/ASHIRLIN/LRN)
+                # whenever a grounded basic noun exists in ont_map!
+                is_rare_homograph_tin = (lak in ("LUT", "ASHIRLIN", "LRN") or (lak != "LOT" and pur in (2, 3)))
+                if has_basic_in_ont and (
+                    (lak == "LOT" and pur == 2)
+                    or (lak == "LAT" and pur in (2, 3) and tier_rank == 0 and not has_basic_o1)
+                ):
                     tin_tier = 1
                 elif has_basic_in_ont and is_rare_homograph_tin:
                     tin_tier = 3
@@ -1514,7 +1530,10 @@ class VidyutBridgeEngine:
                             "is_taddhitanta": False,
                             "is_samasta_pada": ("H" in stem[:-1] or len(stem) >= 10 or (is_kvip and stem != "vidvas")),
                         },
-                        "pratipadika_linga": "TRI" if is_tri_adj else (nat_lg.upper() if nat_lg else lg.upper()),
+                        "pratipadika_linga": (
+                            "TRI" if (is_tri_adj or (not in_ont and nat_lg is None and key.endswith("am")))
+                            else (nat_lg.upper() if nat_lg else lg.upper())
+                        ),
                         "pada_linga": lg.upper(),
                         "pada_vibhakti": vib,
                         "pada_vacana": vac,
@@ -1566,13 +1585,13 @@ class VidyutBridgeEngine:
                 ont_tags = self._ont_names_for_stem(stem)
                 is_tri_adj = (stem in TRILINGA_BRIDGE_STEMS) or ("O10_QUALITY_GUNA" in ont_tags and "O1_HUMAN_DEVA" not in ont_tags)
                 is_sam = ("H" in stem[:-1] or len(stem) >= 10)
-                for lg_s, vb_s in (("M", 2), ("N", 2), ("N", 1)):
+                for lg_s, vb_s in (("N", 1), ("N", 2), ("M", 2)):
                     push({
                         "pada_kind": "SUBANTA",
                         "subanta": {
                             "pratipadika_id": f"PRAT:{stem}:1",
                             "vritti_flags": {"is_avyaya": False, "is_kridanta": False, "is_taddhitanta": False, "is_samasta_pada": is_sam},
-                            "pratipadika_linga": "TRI" if is_tri_adj else lg_s,
+                            "pratipadika_linga": "TRI",
                             "pada_linga": lg_s,
                             "pada_vibhakti": vb_s,
                             "pada_vacana": 1,
