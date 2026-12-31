@@ -1,0 +1,15 @@
+{
+  "created_at": "2026-12-31 07:24:55",
+  "bank_version": "v7.5.1",
+  "ood_works_excluded": 27,
+  "eval_leakage_barrier": "v6 locked splits (0 exact, 0 M<->m)",
+  "h1_train_pairs": 2234747,
+  "h1_bank_pairs": 1574975,
+  "h1_val_pairs": 53296,
+  "h2_train_pairs": 852833,
+  "h2_bank_pairs": 555074,
+  "h2_val_pairs": 24910,
+  "h3_train_examples": 123100,
+  "h3_bank_examples": 17500,
+  "h3_val_examples": 1381
+}

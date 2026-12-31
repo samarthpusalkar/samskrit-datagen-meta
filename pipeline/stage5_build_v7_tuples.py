@@ -1696,9 +1696,11 @@ def build_paninian_contrastive_banks(
         g_s, p_s = rng.choice(gaunas), rng.choice(prads)
         an_g = make_synth_nom_node(g_s, 2, "F", 1, p_vocab, ont_map)
         an_p = make_synth_nom_node(p_s, 2, "N", 1, p_vocab, ont_map)
-        _add_h1(kn_dv, an_g, "GAUNA_KARMA", 1.0, "GAUNA_KARMA", wt=2.8)
+        _add_h1(kn_dv, an_g, "GAUNA_KARMA", 1.0, "GAUNA_KARMA", wt=3.2)
         _add_h1(kn_dv, an_g, "PRADHANA_KARMA", 0.0, "GAUNA_KARMA", wt=2.8)
-        _add_h1(kn_dv, an_p, "PRADHANA_KARMA", 1.0, "PRADHANA_KARMA", wt=2.8)
+        if vr in ("duh", "yAc", "daRq", "ji"):
+            _add_h1(kn_dv, an_g, "KARMA", 0.0, "GAUNA_KARMA", wt=2.6)
+        _add_h1(kn_dv, an_p, "PRADHANA_KARMA", 1.0, "PRADHANA_KARMA", wt=3.0)
         _add_h1(kn_dv, an_p, "GAUNA_KARMA", 0.0, "PRADHANA_KARMA", wt=2.8)
 
     # ------------------------------------------------------------------
@@ -2944,7 +2946,10 @@ def build_paninian_contrastive_banks(
         f_st, f_lg = rng.choice(V75_FLOWER_VISUAL)
         e_st, e_lg = rng.choice(V75_FRUIT_EDIBLE)
         vb_p = rng.choice([1, 2])
-        vr, vu, vsf = rng.choice([("dfS", [], "paSyati"), ("AnI", [], "Anayati") if "AnI" in dhatu_lookup else ("nI", ["A"], "Anayati"), ("grah", [], "gfhRAti"), ("BU", [], "Bavati")])
+        if vb_p == 2:
+            vr, vu, vsf = rng.choice([("dfS", [], "paSyati"), ("AnI", [], "Anayati") if "AnI" in dhatu_lookup else ("nI", ["A"], "Anayati"), ("grah", [], "gfhRAti")])
+        else:
+            vr, vu, vsf = rng.choice([("dfS", [], "paSyati"), ("AnI", [], "Anayati") if "AnI" in dhatu_lookup else ("nI", ["A"], "Anayati"), ("grah", [], "gfhRAti"), ("BU", [], "Bavati")])
         kn_p = make_synth_kriya_node(_did(vr), d_vocab, dhatu_meta, upasargas=vu, krt_class="NONE_TINANTA", abhihita="KARTA", surf=vsf)
         n_ca = make_synth_nom_node(c_adj, vb_p, f_lg, 1, p_vocab, ont_map, linga_base="TRI")
         n_fl = make_synth_nom_node(f_st, vb_p, f_lg, 1, p_vocab, ont_map)
@@ -2960,8 +2965,10 @@ def build_paninian_contrastive_banks(
         _add_h2(n_ca, n_fl, [kn_p], 0.0, "NO_LINK", wt=5.0)
         _add_h2(n_ta, n_ed, [kn_p], 0.0, "NO_LINK", wt=5.0)
         if vb_p == 2:
-            _add_h1(kn_p, n_fl, "KARMA", 1.0, "KARMA", wt=4.6)
-            _add_h1(kn_p, n_ed, "KARMA", 1.0, "KARMA", wt=4.6)
+            _add_h1(kn_p, n_fl, "KARMA", 1.0, "KARMA", wt=4.0)
+            # v7.5.1: Do not overpower liquid-drinking preference (pA->jala/dugDa/maDu) with dfS->liquid KARMA=1.0
+            if not (vr == "dfS" and e_st in ("jala", "dugDa", "maDu", "anna", "Bojana")):
+                _add_h1(kn_p, n_ed, "KARMA", 1.0, "KARMA", wt=3.6)
             _add_h1(kn_p, n_ca, "KARMA", 0.0, None, wt=4.8)
             _add_h1(kn_p, n_ta, "KARMA", 0.0, None, wt=4.8)
 
@@ -3036,7 +3043,9 @@ def build_paninian_contrastive_banks(
         n_src = make_synth_nom_node(src_st, 5, "N", 1, p_vocab, ont_map)
         n_dst = make_synth_nom_node(dst_st, 2, "N", 1, p_vocab, ont_map)
         _add_h1(kn_gam_nic, n_ma, "PRAYOJYA_KARTA", 1.0, "PRAYOJYA_KARTA", wt=5.4)
+        _add_h1(kn_gam_nic, n_ma, "KARMA", 0.0, "PRAYOJYA_KARTA", wt=4.8)
         _add_h1(kn_gam_nic, n_dst, "KARMA", 1.0, "KARMA", wt=5.2)
+        _add_h1(kn_gam_nic, n_dst, "PRAYOJYA_KARTA", 0.0, "KARMA", wt=4.8)
         _add_h1(kn_gam_nic, n_src, "APADANA", 1.0, "APADANA", wt=5.2)
         # Enclitic te V6 -> aDikAraH
         kn_as = make_synth_kriya_node(d_as2, d_vocab, dhatu_meta, krt_class="NONE_TINANTA", abhihita="KARTA", surf="asti")
@@ -3067,11 +3076,24 @@ def build_paninian_contrastive_banks(
         n_ag3 = make_synth_nom_node(ag_st, 3, "M", 1, p_vocab, ont_map, surf=ag_sf)
         n_gk1 = make_synth_nom_node(gk_st, 1, gk_lg, 1, p_vocab, ont_map, surf=gk_sf)
         n_pk2 = make_synth_nom_node(pk_st, 2, pk_lg, 1, p_vocab, ont_map, surf=pk_sf)
-        _add_h1(kn_dvp, n_ag3, "KARTA", 1.0, "KARTA", wt=5.4)
-        _add_h1(kn_dvp, n_gk1, "GAUNA_KARMA", 1.0, "GAUNA_KARMA", wt=5.6)
-        _add_h1(kn_dvp, n_gk1, "KARMA", 1.0, "GAUNA_KARMA", wt=4.8)
-        _add_h1(kn_dvp, n_pk2, "PRADHANA_KARMA", 1.0, "PRADHANA_KARMA", wt=5.6)
-        _add_h1(kn_dvp, n_pk2, "KARMA", 1.0, "PRADHANA_KARMA", wt=4.8)
+        _add_h1(kn_dvp, n_ag3, "KARTA", 1.0, "KARTA", wt=5.0)
+        # v7.5.1: Clean GAUNA_KARMA vs PRADHANA_KARMA separation (do not suppress active single-object pracC->human KARMA!)
+        _add_h1(kn_dvp, n_gk1, "GAUNA_KARMA", 1.0, "GAUNA_KARMA", wt=4.8)
+        _add_h1(kn_dvp, n_gk1, "PRADHANA_KARMA", 0.0, "GAUNA_KARMA", wt=4.4)
+        if dr != "pracC":
+            _add_h1(kn_dvp, n_gk1, "KARMA", 0.0, "GAUNA_KARMA", wt=3.2)
+        _add_h1(kn_dvp, n_pk2, "PRADHANA_KARMA", 1.0, "PRADHANA_KARMA", wt=4.8)
+        _add_h1(kn_dvp, n_pk2, "GAUNA_KARMA", 0.0, "PRADHANA_KARMA", wt=4.4)
+        _add_h1(kn_dvp, n_pk2, "KARMA", 0.0, "PRADHANA_KARMA", wt=3.0)
+        if dr == "pracC":
+            kn_pr_act = make_synth_kriya_node(did_dv, d_vocab, dhatu_meta, krt_class="NONE_TINANTA", abhihita="KARTA", surf="pfcCati")
+            bad_pr_s = rng.choice(["arTa", "granTa", "pustaka", "jala", "anna", "Pala", "vastra"])
+            n_bad_pr = make_synth_nom_node(bad_pr_s, 2, "M" if bad_pr_s in ("arTa", "granTa") else "N", 1, p_vocab, ont_map)
+            _add_h1(kn_pr_act, n_bad_pr, "PRADHANA_KARMA", 0.0, None, wt=3.6)
+            _add_h1(kn_pr_act, n_bad_pr, "KARMA", 0.0, None, wt=3.2)
+            # Active single-object pracC + human addressee takes KARMA cleanly
+            h_pr = make_synth_nom_node(rng.choice(["guru", "muni", "pitf", "rAjan", "AcArya", "paRqita"]), 2, "M", 1, p_vocab, ont_map)
+            _add_h1(kn_pr_act, h_pr, "KARMA", 1.0, "KARMA", wt=3.6)
 
     # 16D-2: WS-5B General VIDHEYA_KARMA (1.4.49 motion/making/knowing verbs) + Pronoun/Noun Agreement (NO hacks!)
     V75_VIDHEYA_KARMA_SCENES = [
@@ -3186,7 +3208,63 @@ def build_paninian_contrastive_banks(
         _add_h1(kn_kp, n_ka3, "KARTA", 1.0, "KARTA", wt=5.0)
         _add_h1(kn_kp, n_ob1, "KARMA", 1.0, "KARMA", wt=5.0)
 
-    print(f"  Built Open-Vocab Paninian Contrastive Banks (v7.5): H1={len(h1_y):,} | H2={len(h2_att):,} | H3={len(h3_bank):,}!", flush=True)
+    # 16E (v7.5.1): General Non-Finite Kridanta (KTVA_LYAP / TUMUN / V7 Sati-Saptami KTA-SHATRI) vs Tinanta KARMA Balance
+    #   Restores Head 1 non-finite kridanta KARMA calibration against high-weight tinanta rows in Sections 16A-16D.
+    V751_KRD_CLASSES = [
+        ("pA", [], LIQUIDS, ["dfS", "gam", "pracC", "vac"]),
+        ("KAd", [], FOODS, ["dfS", "gam", "pracC", "vac"]),
+        ("paW", [], ["granTa", "pustaka", "SAstra", "kAvya", "veda", "Sloka", "sUtra"], ["pracC", "gam", "dfS"]),
+        ("jYA", [], ["arTa", "satya", "Darma", "mArga", "vidyA", "SAstra", "veda"], ["pracC", "dfS", "gam", "paW"]),
+        ("krI", [], ["pustaka", "granTa", "vastra", "Pala", "puzpa", "ratna", "anna"], ["gam", "pracC"]),
+        ("Sru", [], ["vacana", "vAkya", "gIta", "SAstra", "veda", "satya", "kAvya"], ["gam", "dfS"]),
+        ("gam", [], OUTWARD_PLACES, ["dfS", "pracC", "vac", "paW"]),
+        ("grah", [], ["Pala", "puzpa", "Dana", "pustaka", "vastra", "Sastra"], ["vac", "pracC"]),
+    ]
+    for _ in range(4200):
+        kr_r, kr_u, kr_objs, comp_tins = rng.choice(V751_KRD_CLASSES)
+        k_cls_e = rng.choice(["KTVA_LYAP", "KTVA_LYAP", "TUMUN"])
+        kn_krd_e = make_synth_kriya_node(
+            _did(kr_r), d_vocab, dhatu_meta, upasargas=kr_u,
+            krt_class=k_cls_e, abhihita="KARTA", vibhakti=0,
+            p_vocab=p_vocab, ont_map=ont_map,
+        )
+        obj_e = rng.choice(kr_objs)
+        lg_e = "M" if obj_e in ("granTa", "arTa", "Darma", "mArga", "Sloka", "veda", "parvata", "grAma", "ASrama") else ("F" if obj_e in ("vidyA",) else "N")
+        an_e = make_synth_nom_node(obj_e, 2, lg_e, 1, p_vocab, ont_map)
+        _add_h1(kn_krd_e, an_e, "KARMA", 1.0, "KARMA", wt=4.4)
+        # Competing finite tinanta from a distinct semantic frame should not steal the kridanta's KARMA
+        ct_r = rng.choice(comp_tins)
+        did_ct = "DHATU:06.0149" if ct_r == "pracC" else _did(ct_r)
+        kn_ct = make_synth_kriya_node(did_ct, d_vocab, dhatu_meta, krt_class="NONE_TINANTA", abhihita="KARTA")
+        _add_h1(kn_ct, an_e, "KARMA", 0.0, None, wt=3.8)
+        if ct_r == "pracC":
+            _add_h1(kn_ct, an_e, "PRADHANA_KARMA", 0.0, None, wt=3.8)
+
+    # 16E-2: General V7 Sati-Saptami Transitive KTA / SHATRI Participles (2.3.37 + 3.4.72) taking their own V2 KARMA
+    V751_SATI_TRANS = [
+        ("gam", [], "KTA", OUTWARD_PLACES),
+        ("viS", ["pra"], "KTA", ["vana", "nagara", "grAma", "ASrama", "gfha", "araRya"]),
+        ("Ap", ["pra"], "KTA", ["vana", "nagara", "tIrTa", "ASrama", "svarga", "pada"]),
+        ("paW", [], "SHATRI", ["granTa", "pustaka", "SAstra", "veda", "Sloka"]),
+        ("pA", [], "SHATRI", LIQUIDS),
+        ("KAd", [], "SHATRI", FOODS),
+    ]
+    for _ in range(2400):
+        st_r, st_u, st_cls, st_objs = rng.choice(V751_SATI_TRANS)
+        kn_st7 = make_synth_kriya_node(
+            _did(st_r), d_vocab, dhatu_meta, upasargas=st_u,
+            krt_class=st_cls, abhihita="KARTA", vibhakti=7, vacana=1, linga="M",
+            p_vocab=p_vocab, ont_map=ont_map,
+        )
+        subj7_e = rng.choice(HUMANS[:14])
+        obj7_e = rng.choice(st_objs)
+        lg7_o = "M" if obj7_e in ("grAma", "ASrama", "parvata", "svarga", "granTa", "veda", "Sloka") else "N"
+        an_s7_e = make_synth_nom_node(subj7_e, 7, "M", 1, p_vocab, ont_map)
+        an_o2_e = make_synth_nom_node(obj7_e, 2, lg7_o, 1, p_vocab, ont_map)
+        _add_h1(kn_st7, an_s7_e, "KARTA", 1.0, "KARTA", wt=4.4)
+        _add_h1(kn_st7, an_o2_e, "KARMA", 1.0, "KARMA", wt=4.6)
+
+    print(f"  Built Open-Vocab Paninian Contrastive Banks (v7.5.1): H1={len(h1_y):,} | H2={len(h2_att):,} | H3={len(h3_bank):,}!", flush=True)
     return (
         (h1_k_i, h1_k_f, h1_a_i, h1_a_f, h1_role, h1_y, h1_gold_role, h1_wt),
         (h2_h_i, h2_h_f, h2_m_i, h2_m_f, h2_flags, h2_bok_i, h2_bok_f, h2_att, h2_rel, h2_wt),

@@ -428,3 +428,20 @@ Per Ashtadhyayi integrity rules, we left `issues/fixtures/ISSUE-0005_gold.ssl` *
 - **Edges (LAS):** `3/3` (pred=3, LAS F1=`1.0000`, UAS F1=`1.0000`)
 - **Faults:** None (100% exact graph parity!)
 ```
+
+---
+
+#### [2026-12-31 — `PaniniGraph v7.5.1` RAW-Accuracy Recovery Patch Verification]
+
+- **Root Cause & Fix:** Repaired three Head-1 distortions introduced in `v7.5` `stage5_build_v7_tuples.py` Section 16 (AKARMAKA `BU` & `dfS -> liquids` `KARMA=1.0` in 16B; Dvikarmaka `KARMA=1.0` blurring in 16D; non-finite Kridanta vs Tinanta `KARMA` imbalance -> new open-vocab Section 16E), fine-tuned + souped `soup_40_25_35` (`COMP = 80.543`), and upgraded `stage7_export_v7_onnx.py` to FP16 Gather (`e_prat`, `e_dhatu`) + group-32 W8A32.
+- **Pre-Solver RAW Recovery (Identical across FP32 / `onnx_int8` / `onnx_web_int8`, `0.0 pp` divergence):**
+  - **13-Family RAW:** `93.8%/92.7%` (INT8) & `91.7%/90.2%` (Web-INT8) in `v7.5` -> **`97.9%` canon / `97.6%` scrambled (`97.69%` overall)** on BOTH `onnx_int8` & `onnx_web_int8` (`FULL = 130/130`, `PermViol = 0`).
+  - **204-Perm RAW:** `168/204` (`82.4%`) in `v7.5` -> **`192/204` (`94.1%`)** (`FULL = 204/204`, `0` AI-Degraded).
+- **All `v7.5` Gains Preserved or Strengthened (Verified on BOTH `onnx_int8` `34.54 MB` & `onnx_web_int8` `43.68 MB`):**
+  - **`Gate V7.5-OOV` (30% `<UNK>` masking):** `1.159%` (`v7.5`) -> **`0.579% < 1.50%` PASS**.
+  - **Locked 7-Split 35/35 Quantization Parity:** INT8 **`<= 0.293%`**, Web-INT8 **`<= 0.066%`** (`7/7` H3 `0.00%`), exact 37 ops, `0 DequantizeLinear`, `0.00e+00` bitwise perm diff, `disjoint_vocab_eval = 90.18%` (`0.0000%` drop).
+  - **`ISSUE-0001..0004`:** **`4/4` Exact Match PASS (`LAS F1 = 1.0000`, `vidyut_exact = True`)** on BOTH backends.
+  - **`ISSUE-0005`:** **`6/6` Exact Match PASS (`LAS F1 = 1.0000`, `vidyut_exact = True`)** on Paninian-corrected gold (strict Paninian integrity preserved; `3/6` raw exact `v2, v4, v6`, `v1 & v3` `LAS = 1.0000`).
+  - **Valmiki Ramayana 1.1.3 Single-Vakya Mahavakya:** **`1` vakya, `20` nodes, `20` edges, `4` `ext:samuccaya`, `validate_vkg = OK`, `vidyut_exact = True`**, structurally identical across INT8 & Web-INT8 (`diff_docs exact=True, LAS=1.0`).
+  - **Unseen 52 / Blind OOV 42 / Ontology / DSL:** **`52/52`**, **`42/42` (`0/300` OOD DAG cycles)**, **`403/403` (`100.0%`)**, **`13/13` PASS**.
+

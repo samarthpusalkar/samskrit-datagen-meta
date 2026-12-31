@@ -2024,7 +2024,7 @@ class VakyaAIBridge:
         v7_runner: Any = None,
         v6_pipeline: Any = None,
         vidyut_engine: Optional[VidyutBridgeEngine] = None,
-        v7_revision: str = "v7.5",
+        v7_revision: str = "v7.5.1",
     ):
         self.v7_runner = v7_runner
         self.v6_pipeline = v6_pipeline
@@ -2040,7 +2040,7 @@ class VakyaAIBridge:
     def from_pretrained(
         cls,
         repo_id: str = "CodeIsAbstract/PaniniGraph-70M",
-        v7_revision: str = "v7.5",
+        v7_revision: str = "v7.5.1",
         backend: str = "onnx_int8",
         enable_v6_samasa: bool = False,
         kosha_dir: Optional[Union[str, Path]] = None,
@@ -2198,7 +2198,7 @@ def _cli(argv: Optional[List[str]] = None) -> int:
 
     p_parse = sub.add_parser("parse", help="Parse Sanskrit text via Vidyut + PaniniGraph AI -> .vkg")
     p_parse.add_argument("text", help="Sanskrit text (Devanagari, SLP1, or IAST)")
-    p_parse.add_argument("--revision", default="v7.5", help="HF tag/revision (default: v7.5)")
+    p_parse.add_argument("--revision", default="v7.5.1", help="HF tag/revision (default: v7.5.1)")
     p_parse.add_argument("--backend", default="onnx_int8", choices=["onnx_int8", "onnx_web_int8", "onnx_fp32"])
     p_parse.add_argument("--engine", default="v7", choices=["v7", "v6"])
     p_parse.add_argument("--mode", default="dag", choices=["dag", "full", "raw"])
@@ -2212,7 +2212,7 @@ def _cli(argv: Optional[List[str]] = None) -> int:
 
     p_rec = sub.add_parser("recompile", help="Synthesize Sanskrit sentence(s) from a .vkg file via Python Vidyut")
     p_rec.add_argument("vkg_file", type=Path)
-    p_rec.add_argument("--revision", default="v7.5")
+    p_rec.add_argument("--revision", default="v7.5.1")
     p_rec.add_argument("--script", default="deva", choices=["deva", "slp1"])
     p_rec.add_argument("--trace", action="store_true")
 

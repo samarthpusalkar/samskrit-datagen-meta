@@ -1,10 +1,43 @@
-# Usage Team Update — PaniniGraph `v7.5` LIVE Release (`ISSUE-0005` AI-Side Resolved) + `v7.4` / `v7.3` / `v7.2` / `v7.1` / `v7.0` / `v6.0` Untouched Baselines
+# Usage Team Update — PaniniGraph `v7.5.1` LIVE Release (RAW-Accuracy Recovery + `ISSUE-0005`) + `v7.5` / `v7.4` / `v7.3` / `v7.2` / `v7.1` / `v7.0` / `v6.0` Untouched Baselines
 
-> **[2026-12-31 `v7.5` LIVE RELEASE — DROP-IN UPGRADE OVER `v7.4` | `ISSUE-0005` AI-SIDE RESOLVED]**  
-> **`PaniniGraph v7.5`** (WS-1..WS-5 + WS-3D Single-Vakya Mahavakya, Structural `2.2.24` Bahuvrihi, Uttarapada Qualifier Inheritance, Stochastic `<UNK>` Word-Dropout + `Gate V7.5-OOV` PASS, Cross-POS `Shatri-V7` & `8.1.20` Enclitics, Hard `1.4.101–108` Agreement, `2x2` Adjective Yogyata Pairing, `1.4.51` Dvikarmaka Karmani `V1+V2`, `1.4.49` `Vidheya-Karma`, `2.3.66` `LYUT` `V3+V6`, `27,150,755` params, **exact 28-in / 6-out ONNX contract & 12-class `MOD_REL_LABELS` unchanged from `v7.0..v7.4`**) is **LIVE** on GitHub (`samarthpusalkar/samskrit-datagen-meta`, tag `v7.5`), HF Model (`CodeIsAbstract/PaniniGraph-70M`, tag `v7.5`), and HF Dataset (`CodeIsAbstract/PaniniGraph-Vakya`, tag `v7.5`).  
-> **`v6.0` (`paninigraph_70m_*`) and ALL immutable earlier tags (`v3.0..v7.4`) remain 100% live and untouched.**
+> **[2026-12-31 `v7.5.1` LIVE RELEASE — DROP-IN UPGRADE OVER `v7.5` | 100% RAW-ACCURACY RECOVERY + `0.0 pp` INT8/Web-INT8 DIVERGENCE]**  
+> **`PaniniGraph v7.5.1`** recovers 100% of `v7.4`'s pre-solver RAW neural accuracy (`97.9%` canon / `97.6%` scrambled 13-Family RAW, **`192/204` (`94.1%`) 204-Perm RAW**, identical across FP32 / INT8 / Web-INT8 with **`0.0 pp`** divergence!), cuts **`Gate V7.5-OOV`** 30% `<UNK>` masking max drop nearly in half (**`1.159% -> 0.579% < 1.50%`**), shrinks INT8 to **`34.54 MB`**, tightens Web-INT8 35/35 locked 7-split drift to **`0.066%`** (`43.68 MB`, exact 37 ops, `0 DequantizeLinear`), and preserves **100%** of `v7.5`'s `ISSUE-0001..0005` + Ramayana 1.1.3 single-vakya Mahavakya + strict Paninian integrity gains (`27,150,755` params, **exact 28-in / 6-out ONNX contract & 12-class `MOD_REL_LABELS` unchanged from `v7.0..v7.5`**).  
+> Live on GitHub (`samarthpusalkar/samskrit-datagen-meta`, tag `v7.5.1`), HF Model (`CodeIsAbstract/PaniniGraph-70M`, tag `v7.5.1`), and HF Dataset (`CodeIsAbstract/PaniniGraph-Vakya`, tag `v7.5.1`).  
+> **`v6.0` (`paninigraph_70m_*`) and ALL immutable earlier tags (`v3.0..v7.5`) remain 100% live and untouched.**
 
-## Live `v7.5` Release — Quick Pull & Verified Ship Gates
+## Live `v7.5.1` Release — Quick Pull & Verified Ship Gates
+
+- **Locked ONNX Contract (28-in / 6-out, unchanged):** [`V7_DESIGN_CONFIRMATION.md`](./V7_DESIGN_CONFIRMATION.md)
+- **Full Technical Report, Release JSON & Audits:** [`reports/v7.5.1/PANINIGRAPH_V7_5_1_TECHNICAL_REPORT.md`](./reports/v7.5.1/PANINIGRAPH_V7_5_1_TECHNICAL_REPORT.md) | [`reports/v7.5.1/release_report.json`](./reports/v7.5.1/release_report.json) | [`issues/ISSUE-0005`](./issues/ISSUE-0005_v75_standalone_contract_samasa_oov_homographs_and_valency.md)
+
+```python
+from pipeline.v7_factorizer_solver import PaniniGraphV7Runner
+from tools.vakya_ai_bridge import VakyaAIBridge
+
+# Server/CPU compact INT8 (34.54 MB @ 0.710 ms 1K / 1.651 ms 3K, <=0.293% 35/35 7-split drift, 0 DequantizeLinear, exact 37 ops):
+runner = PaniniGraphV7Runner.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_int8", revision="v7.5.1")
+# Browser WASM / WebGPU-Safe (43.68 MB @ 0.748 ms 1K / 1.639 ms 3K, <=0.066% 35/35 7-split drift, exact 37 ops, 0 DequantizeLinear):
+# runner = PaniniGraphV7Runner.from_pretrained("CodeIsAbstract/PaniniGraph-70M", backend="onnx_web_int8", revision="v7.5.1")
+
+bridge = VakyaAIBridge.from_pretrained(v7_revision="v7.5.1", backend="onnx_int8")
+res = bridge.parse_text(
+    "cAritreRa ca ko yuktaH sarvaBUtezu ko hitaH | vidvAn kaH kaH samarTaSca kaScEkapriyadarSanaH ||",
+    mode="dag", script="slp1", recompile_check=True,
+)
+# CLI: python3 tools/vakya_ai_bridge.py parse --revision v7.5.1 "<sanskrit>"
+```
+
+### What `v7.5.1` Fixed Over `v7.5` (Identical Across FP32, `onnx_int8` & `onnx_web_int8`)
+1. **100% Pre-Solver RAW Accuracy Recovery (`+4.1/+4.9 pp` INT8, `+6.2/+7.4 pp` Web-INT8, `+24` 204-Perm RAW):** Repaired `stage5_build_v7_tuples.py` Section 16B (removed AKARMAKA `BU` & `dfS -> liquids` high-weight `KARMA=1.0`), BANK 7 / Section 16D (clean `GAUNA_KARMA` vs `PRADHANA_KARMA` vs `KARMA` separation without suppressing active single-object `pracC`), Section 16C-2 (`gam+nic` contrastive negatives), and Section 16E (open-vocab non-finite `KTVA_LYAP`/`TUMUN`/`V7` Sati-Saptami `KTA`/`SHATRI` vs Tinanta `KARMA` balance). 13-Family RAW jumps from `93.8%/92.7%` INT8 & `91.7%/90.2%` Web-INT8 -> **`97.9%/97.6%`** (`97.69%` overall) on FP32, INT8, AND Web-INT8 (**`0.0 pp`** divergence), and 204-Perm RAW jumps from `168/204` -> **`192/204` (`94.1%`)**!
+2. **2x Stronger `Gate V7.5-OOV` (`0.579% < 1.50%`) + Tighter Hybrid Quantization (`0.066%` Web-INT8 35/35 Drift):** Soup `soup_40_25_35` (`COMP = 80.543`, `H2 = 87.18%`, `H3 = 69.30%`) achieves **`0.579%`** max drop under `30%` `<UNK>` masking (`H1:-0.448%, H1_role:+0.116%, H2_att:+0.578%, H2_rel:+0.538%, H3:+0.579%`). Keeping `e_prat` + `e_dhatu` Gather tables in FP16 with group-32 W8A32 on remaining encoder/H3 layers achieves **`34.54 MB` INT8 (`<= 0.293%` 35/35)** and **`43.68 MB` Web-INT8 (`<= 0.066%` 35/35, `7/7` H3 `0.00%`)**, exact 37 ops, `0 DequantizeLinear`.
+3. **100% Preservation of Every `v7.5` Gain:** `ISSUE-0001..0004` **`4/4` Exact Match PASS (`LAS=1.0000`, `vidyut_exact=True`)**, `ISSUE-0005` **`6/6` Paninian-Corrected Gold Exact Match PASS** (`3/6` raw exact `v2,v4,v6`; strict Paninian integrity maintained), Ramayana 1.1.3 Single-Vakya Mahavakya PASS (`1` vakya, `20n/20e`, `4` `ext:samuccaya`, `vidyut_exact=True`), `130/130` 13-Family (`PermViol=0`), `204/204` Live Perm (`0` AI-Degraded), `52/52` Unseen, `42/42` Blind OOV (`0/300` DAG cycles), `disjoint_vocab_eval = 90.18%` vs `90.18%` (`0.0000%` drop), `403/403` Ontology Purity, `13/13` `test_vakyagraph_dsl.py`.
+
+---
+
+## Previous `v7.5` Release (Immutable Archive Tag `v7.5`)
+
+> **[2026-12-31 `v7.5` ARCHIVE — `ISSUE-0005` AI-SIDE RESOLVED]**  
+> **`PaniniGraph v7.5`** is preserved immutably on GitHub (`v7.5`), HF Model (`v7.5`), and HF Dataset (`v7.5`).
 
 - **Locked ONNX Contract (28-in / 6-out, unchanged):** [`V7_DESIGN_CONFIRMATION.md`](./V7_DESIGN_CONFIRMATION.md)
 - **Full Technical Report, Release JSON & Audits:** [`reports/v7.5/PANINIGRAPH_V7_5_TECHNICAL_REPORT.md`](./reports/v7.5/PANINIGRAPH_V7_5_TECHNICAL_REPORT.md) | [`reports/v7.5/release_report.json`](./reports/v7.5/release_report.json) | [`issues/ISSUE-0005`](./issues/ISSUE-0005_v75_standalone_contract_samasa_oov_homographs_and_valency.md)

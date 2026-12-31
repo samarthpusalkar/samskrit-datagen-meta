@@ -306,16 +306,13 @@ def quantize_v7_pair(fp32_onnx: Path, int8_onnx: Path, web_int8_onnx: Path):
     fp16_heads = (
         "tail_gate", "h1_yog_mlp.0", "h3_score_head.1",
         "kriya_out", "arg_out", "node_fuse",
-        "h3_kriya_tok_proj", "h3_slot_proj", "h3_clause_pool_proj",
+        "h3_kriya_tok_proj", "h3_slot_proj",
     )
 
-    fp16_keys_i8 = fp16_heads + (
-        "kriya_in_proj", "arg_in_proj", "arg_blocks.1",
-        "h3_clause_layers.0/qkv", "h3_clause_layers.0/out_proj", "h3_clause_layers.0/ffn/w_down",
-        "h3_cross_layers.0/qkv", "h3_cross_layers.0/out_proj", "h3_cross_layers.0/ffn/w_down",
-    )
+    fp16_keys_i8 = fp16_heads
     w8a32_group_i8 = (
-        "kriya_blocks", "arg_blocks.0",
+        "kriya_in_proj", "arg_in_proj", "h3_clause_pool_proj",
+        "kriya_blocks", "arg_blocks",
         "h3_clause_layers", "h3_cross_layers",
     )
     w8a32_keys_i8 = (
@@ -324,36 +321,39 @@ def quantize_v7_pair(fp32_onnx: Path, int8_onnx: Path, web_int8_onnx: Path):
     )
 
     fp16_keys_web = fp16_heads + (
-        "kriya_in_proj", "kriya_blocks.1",
-        "arg_in_proj", "arg_blocks",
+        "kriya_in_proj", "arg_in_proj", "h3_clause_pool_proj",
+        "kriya_blocks.1",
         "h3_clause_layers", "h3_cross_layers",
     )
+    w8a32_group_web = (
+        "kriya_blocks.0", "arg_blocks",
+        "h1_in_proj",
+    )
     w8a32_keys_web = (
-        "kriya_blocks.0",
-        "h1_in_proj", "h1_blocks",
+        "h1_blocks",
         "h2_in_proj", "h2_blocks",
     )
 
     f32_i8, f16_i8, w8_i8, ex_i8 = _export_hybrid_fp16_int8(
         prep_onnx, int8_onnx, fp16_keys_i8, fp32_micro,
-        quantize_gather=False, fp16_gather_keys=("e_dhatu",), w8a32_keys=w8a32_keys_i8,
-        w8a32_gather_keys=("e_prat",), w8a32_group_keys=w8a32_group_i8, w8a32_group_size=32,
+        quantize_gather=False, fp16_gather_keys=("e_prat", "e_dhatu"), w8a32_keys=w8a32_keys_i8,
+        w8a32_group_keys=w8a32_group_i8, w8a32_group_size=32,
     )
     f32_w, f16_w, w8_w, ex_w = _export_hybrid_fp16_int8(
         prep_onnx, web_int8_onnx, fp16_keys_web, fp32_micro,
-        quantize_gather=False, fp16_gather_keys=("e_dhatu",), w8a32_keys=w8a32_keys_web,
-        w8a32_gather_keys=("e_prat",),
+        quantize_gather=False, fp16_gather_keys=("e_prat", "e_dhatu"), w8a32_keys=w8a32_keys_web,
+        w8a32_group_keys=w8a32_group_web, w8a32_group_size=32,
     )
     print(
-        f"  [V7.5 QUANT] INT8 FP32={f32_i8} FP16={f16_i8} W8A32={w8_i8} ({ex_i8} excl, e_prat=W8A32/e_dhatu=FP16) | "
-        f"Web-INT8 FP32={f32_w} FP16={f16_w} W8A32={w8_w} ({ex_w} excl, e_prat=W8A32/e_dhatu=FP16)",
+        f"  [V7.5.1 QUANT] INT8 FP32={f32_i8} FP16={f16_i8} W8A32={w8_i8} ({ex_i8} excl, Gather=FP16) | "
+        f"Web-INT8 FP32={f32_w} FP16={f16_w} W8A32={w8_w} ({ex_w} excl, Gather=FP16)",
         flush=True,
     )
 
     # Hard verification guard: ensure ZERO precision-critical scoring ops were silently quantized!
     for out_p, s_keys in (
         (int8_onnx, fp32_micro + fp16_keys_i8 + w8a32_group_i8 + w8a32_keys_i8),
-        (web_int8_onnx, fp32_micro + fp16_keys_web + w8a32_keys_web),
+        (web_int8_onnx, fp32_micro + fp16_keys_web + w8a32_group_web + w8a32_keys_web),
     ):
         qm = onnx.load(str(out_p), load_external_data=False)
         leaked = [
@@ -575,7 +575,7 @@ def main():
     # Save compact FP16 PyTorch weights
     fp16_pt = out_dir / "paninigraph_v7_yogyata_fp16.pt"
     sd_fp16 = {k: (v.half() if v.is_floating_point() else v) for k, v in model.state_dict().items()}
-    torch.save({"arch_version": "v7.5", "model": sd_fp16, "val_metrics": ck.get("val_metrics", {})}, fp16_pt)
+    torch.save({"arch_version": "v7.5.1", "model": sd_fp16, "val_metrics": ck.get("val_metrics", {})}, fp16_pt)
 
     # Export FP32 ONNX
     fp32_onnx = out_dir / "paninigraph_v7_yogyata_fp32.onnx"
@@ -629,7 +629,7 @@ def main():
     print(f"Val Parity Web-INT8: {m_web} | delta={drift_web} (max_abs={max_abs_drift_web:.3f}%)", flush=True)
 
     manifest = {
-        "arch_version": "v7.5",
+        "arch_version": "v7.5.1",
         "checkpoint": str(args.checkpoint),
         "params": pstats,
         "sizes_mb": sizes,

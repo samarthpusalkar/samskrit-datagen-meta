@@ -518,7 +518,19 @@ def main():
     ap.add_argument("--unk-drop-simple", type=float, default=0.22)
     ap.add_argument("--unk-drop-comp", type=float, default=0.35)
     ap.add_argument("--unk-drop-both", type=float, default=0.10)
+    # v7.5.1: <UNK> dropout annealing over the final N epochs (linear per-step decay of all three
+    # probabilities so that p_simple reaches --unk-anneal-final-simple; ratios between the three are kept).
+    ap.add_argument("--unk-anneal-epochs", type=int, default=0)
+    ap.add_argument("--unk-anneal-final-simple", type=float, default=0.05)
+    # v7.5.1: frozen-teacher logit distillation (teacher sees CLEAN, un-dropped inputs in eval mode).
+    ap.add_argument("--distill-ckpt", type=str, default="")
+    ap.add_argument("--distill-w-h1", type=float, default=0.0)
+    ap.add_argument("--distill-w-h2", type=float, default=0.0)
+    ap.add_argument("--distill-w-h3", type=float, default=0.0)
+    ap.add_argument("--distill-temp", type=float, default=2.0)
+    ap.add_argument("--save-every-epoch", action="store_true", help="Also save checkpoint_ep{N}.pt (model + ema_model) every epoch")
     args = ap.parse_args()
+
 
     random.seed(args.seed)
     np.random.seed(args.seed)
@@ -588,6 +600,28 @@ def main():
     for p in ema_model.parameters():
         p.requires_grad_(False)
 
+    teacher = None
+    if args.distill_ckpt and (args.distill_w_h1 > 0 or args.distill_w_h2 > 0 or args.distill_w_h3 > 0):
+        tck = torch.load(args.distill_ckpt, map_location=device, weights_only=False)
+        teacher = PaniniGraphV7(dropout=0.0).to(device)
+        teacher.load_state_dict(tck["model"])
+        with torch.no_grad():
+            for tb in ("temp_h1_yog", "temp_h1_role", "temp_h2_att", "temp_h2_rel", "temp_h3_coh"):
+                getattr(teacher, tb).fill_(1.0)
+        teacher._unk_dropout_enabled = False
+        teacher.eval()
+        for p in teacher.parameters():
+            p.requires_grad_(False)
+        print(
+            f"Distillation teacher: {args.distill_ckpt} (w_h1={args.distill_w_h1}, w_h2={args.distill_w_h2}, "
+            f"w_h3={args.distill_w_h3}, T={args.distill_temp})",
+            flush=True,
+        )
+    base_unk = (float(args.unk_drop_simple), float(args.unk_drop_comp), float(args.unk_drop_both))
+    anneal_scale_final = (
+        min(1.0, float(args.unk_anneal_final_simple) / base_unk[0]) if (args.unk_anneal_epochs > 0 and base_unk[0] > 0) else 1.0
+    )
+
     # Separate embedding weight decay (0.0) from linear weight decay
     decay_p, no_decay_p = [], []
     for n, p in model.named_parameters():
@@ -652,6 +686,14 @@ def main():
             lr_now = get_lr(global_step)
             for pg in opt.param_groups:
                 pg["lr"] = lr_now
+            if args.unk_anneal_epochs > 0:
+                anneal_start = (args.epochs - args.unk_anneal_epochs) * args.steps_per_epoch
+                anneal_len = max(1, args.unk_anneal_epochs * args.steps_per_epoch - 1)
+                prog_a = min(1.0, max(0.0, (global_step - anneal_start) / anneal_len))
+                sc_a = 1.0 + (anneal_scale_final - 1.0) * prog_a
+                model._unk_drop_simple = base_unk[0] * sc_a
+                model._unk_drop_comp = base_unk[1] * sc_a
+                model._unk_drop_both = base_unk[2] * sc_a
 
             # Slice Head 1 corpus + bank batch
             if p1 + b1_cr_sz > n1_tr:
@@ -749,6 +791,44 @@ def main():
 
                 loss = 1.2 * l_h1_yog + 0.55 * l_h1_role + 1.0 * l_h2_att + 0.85 * l_h2_rel + 0.90 * l_h3
 
+                # v7.5.1: Optional frozen-teacher logit distillation (teacher sees CLEAN un-dropped inputs)
+                if teacher is not None:
+                    T_kd = float(args.distill_temp)
+                    with torch.no_grad():
+                        t_yog1, t_rlog1 = forward_h1_batch(teacher, k_i, k_f, a_i, a_f, rl1) if args.distill_w_h1 > 0 else (None, None)
+                        t_att2, t_rel2 = forward_h2_batch(teacher, h_i, h_f, m_i, m_f, fl2, bi2, bf2) if args.distill_w_h2 > 0 else (None, None)
+                        if args.distill_w_h3 > 0:
+                            t_enc3 = unpack_nodes_to_enc(teacher, ni3, nf3)
+                            t_coh3 = teacher.score_head3(t_enc3, hk3, ha3, hr3, hsm3, hcm3)
+                        else:
+                            t_coh3 = None
+                    if args.distill_w_h1 > 0:
+                        t_py1 = torch.sigmoid(t_yog1 / T_kd)
+                        kd_y1 = F.binary_cross_entropy_with_logits(yog1 / T_kd, t_py1) * (T_kd * T_kd)
+                        kd_r1 = (
+                            F.kl_div(F.log_softmax(rlog1[pm1] / T_kd, dim=-1), F.softmax(t_rlog1[pm1] / T_kd, dim=-1), reduction="batchmean") * (T_kd * T_kd)
+                            if pm1.any() else yog1.sum() * 0.0
+                        )
+                        loss = loss + float(args.distill_w_h1) * (kd_y1 + 0.45 * kd_r1)
+                    if args.distill_w_h2 > 0:
+                        t_pa2 = torch.sigmoid(t_att2 / T_kd)
+                        kd_a2 = F.binary_cross_entropy_with_logits(att_l2 / T_kd, t_pa2) * (T_kd * T_kd)
+                        kd_r2 = F.kl_div(F.log_softmax(rel_l2 / T_kd, dim=-1), F.softmax(t_rel2 / T_kd, dim=-1), reduction="batchmean") * (T_kd * T_kd)
+                        loss = loss + float(args.distill_w_h2) * (kd_a2 + 0.50 * kd_r2)
+                    if args.distill_w_h3 > 0:
+                        kd_h3_terms = []
+                        off_kd = 0
+                        for cnt_kd in ccnts3:
+                            s_sc = coh3[off_kd:off_kd + cnt_kd]
+                            t_sc = t_coh3[off_kd:off_kd + cnt_kd]
+                            off_kd += cnt_kd
+                            if cnt_kd >= 2:
+                                kd_h3_terms.append(
+                                    F.kl_div(F.log_softmax(s_sc / T_kd, dim=0), F.softmax(t_sc / T_kd, dim=0), reduction="sum") * (T_kd * T_kd)
+                                )
+                        if kd_h3_terms:
+                            loss = loss + float(args.distill_w_h3) * torch.stack(kd_h3_terms).mean()
+
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.2)
             opt.step()
@@ -805,6 +885,24 @@ def main():
         }
         atomic_torch_save(ck_latest, latest_p)
         (run_dir / "train_history.json").write_text(json.dumps(history, indent=2), encoding="utf-8")
+
+        if args.save_every_epoch:
+            ep_m = copy.deepcopy(ema_model if use_ema else model)
+            calibrate_temperatures(ep_m, h1_va, h2_va, device)
+            atomic_torch_save(
+                {
+                    "arch_version": "v7",
+                    "epoch": ep,
+                    "global_step": global_step,
+                    "best_score": val_best_ep["composite_score"],
+                    "selected": "ema" if use_ema else "raw",
+                    "model": ep_m.state_dict(),
+                    "ema_model": ema_model.state_dict(),
+                    "val_metrics": val_best_ep,
+                    "args": vars(args),
+                },
+                run_dir / f"checkpoint_ep{ep}.pt",
+            )
 
         if val_best_ep["composite_score"] > best_score:
             best_score = val_best_ep["composite_score"]

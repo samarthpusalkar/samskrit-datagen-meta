@@ -1328,7 +1328,7 @@ def run_v7_audit(runner: PaniniGraphV7Runner, engine: PaniniEngine, tag: str = "
     return {
         "tag": tag,
         "fixed_ontology_no_oracle": True,
-        "overall": {"n": tot_n, "raw_pct": round(ov_raw, 2), "full_pct": round(ov_full, 2), "canon_full_pct": round(ov_cf, 2), "scram_full_pct": round(ov_sf, 2), "perm_violations": perm_invariance_violations},
+        "overall": {"n": tot_n, "raw_pct": round(ov_raw, 2), "full_pct": round(ov_full, 2), "canon_full_pct": round(ov_cf, 2), "scram_full_pct": round(ov_sf, 2), "canon_raw_pct": round(ov_cr, 2), "scram_raw_pct": round(ov_sr, 2), "perm_violations": perm_invariance_violations},
         "perm204": {"pass": p204_pass, "raw_pass": p204_raw_pass, "total": p204_total, "full_pct": round(p204_pct, 2), "raw_pct": round(p204_raw_pct, 2)},
         "v71_unseen_suite": {"pass": v71_full_pass, "raw_pass": v71_raw_pass, "total": v71_total, "full_pct": round(v71_full_pct, 2), "raw_pct": round(v71_raw_pct, 2), "cases": v71_case_results, "failures": v71_failures},
         "families": fam_summary,

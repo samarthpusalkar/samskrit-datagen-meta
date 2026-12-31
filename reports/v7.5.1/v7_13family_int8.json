@@ -1,0 +1,253 @@
+{
+  "tag": "paninigraph_v7_yogyata_int8.onnx",
+  "fixed_ontology_no_oracle": true,
+  "overall": {
+    "n": 130,
+    "raw_pct": 97.69,
+    "full_pct": 100.0,
+    "canon_full_pct": 100.0,
+    "scram_full_pct": 100.0,
+    "canon_raw_pct": 97.92,
+    "scram_raw_pct": 97.56,
+    "perm_violations": 0
+  },
+  "perm204": {
+    "pass": 204,
+    "raw_pass": 192,
+    "total": 204,
+    "full_pct": 100.0,
+    "raw_pct": 94.12
+  },
+  "v71_unseen_suite": {
+    "pass": 52,
+    "raw_pass": 49,
+    "total": 52,
+    "full_pct": 100.0,
+    "raw_pct": 94.23,
+    "cases": {
+      "V71_A02_VIDYALAYAM_GATAH": {
+        "full_pass": true,
+        "raw_pass": true
+      },
+      "V71_B02_SATYAM_VACANAM_FIXED": {
+        "full_pass": true,
+        "raw_pass": true
+      },
+      "V71_B02b_SATYAM_UKTVA_YASHAH": {
+        "full_pass": true,
+        "raw_pass": true
+      },
+      "V71_J03_MAMA_KARYAM_KARTAVYAM": {
+        "full_pass": true,
+        "raw_pass": true
+      },
+      "V71_J03b_TAVA_GRANTHAH_PATHITAVYAH": {
+        "full_pass": true,
+        "raw_pass": true
+      },
+      "V71_J03c_RAMASYA_VACANAM_SHROTAVYAM": {
+        "full_pass": true,
+        "raw_pass": true
+      },
+      "V71_J04_KAVINAM_KALIDASAH_SHRESHTHAH": {
+        "full_pass": true,
+        "raw_pass": true
+      },
+      "V71_L04_NARESHU_RAMAH_UTTAMAH": {
+        "full_pass": true,
+        "raw_pass": true
+      },
+      "V71_L04b_PARVATESHU_HIMALAYAH": {
+        "full_pass": true,
+        "raw_pass": true
+      },
+      "V71_M01_RAMA_RAKSHA_FULL": {
+        "full_pass": true,
+        "raw_pass": true
+      },
+      "V71_3C_4KRIYA_VYADHA_AGAM": {
+        "full_pass": true,
+        "raw_pass": true
+      },
+      "ADV2_5KRIYA_SCALING": {
+        "full_pass": true,
+        "raw_pass": false
+      },
+      "V71_I02_YATRA_DHUMAH_TATRA_VAHNIH": {
+        "full_pass": true,
+        "raw_pass": true
+      },
+      "V71_3D_2_3_21_MUNI_JATABHIH_TAPASAH": {
+        "full_pass": true,
+        "raw_pass": true
+      },
+      "V71_3D_2_3_20_ANGAVIKARA_KANA": {
+        "full_pass": true,
+        "raw_pass": true
+      },
+      "V71_UP4_SHATRI_PATHAN_PATHAM": {
+        "full_pass": true,
+        "raw_pass": true
+      },
+      "V71_UP4_COORD_CA_HARIM_GURUM": {
+        "full_pass": true,
+        "raw_pass": true
+      },
+      "V71_UP1_AKARMAKA_KAMALAM_VIKASATI": {
+        "full_pass": true,
+        "raw_pass": true
+      }
+    },
+    "failures": []
+  },
+  "families": {
+    "A. 0-Tinanta Multi-Kriya": {
+      "n": 12,
+      "raw_pct": 100.0,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    },
+    "B. Polysemous Adj/Adv/Noun": {
+      "n": 15,
+      "raw_pct": 100.0,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    },
+    "C. Same-Verb 2-Kriya": {
+      "n": 9,
+      "raw_pct": 66.7,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    },
+    "D. 3-Kriya Complex": {
+      "n": 9,
+      "raw_pct": 100.0,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    },
+    "E. Passive V3 / Hetu / Upapada": {
+      "n": 15,
+      "raw_pct": 100.0,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    },
+    "F. Visheshana-Krdanta": {
+      "n": 9,
+      "raw_pct": 100.0,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    },
+    "G. True Adj Inside 2-Kriya": {
+      "n": 6,
+      "raw_pct": 100.0,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    },
+    "H. Samasa in Context": {
+      "n": 12,
+      "raw_pct": 100.0,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    },
+    "I. Correlative 2-Tinanta": {
+      "n": 3,
+      "raw_pct": 100.0,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    },
+    "J. 5-Way Shashthi (V6)": {
+      "n": 12,
+      "raw_pct": 100.0,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    },
+    "K. Causative Nic & Dvikarmaka": {
+      "n": 9,
+      "raw_pct": 100.0,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    },
+    "L. 4-Way Saptami (V7)": {
+      "n": 12,
+      "raw_pct": 100.0,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    },
+    "M. Real Classical Shloka/Prose": {
+      "n": 7,
+      "raw_pct": 100.0,
+      "full_pct": 100.0,
+      "canon_pct": 100.0,
+      "scram_pct": 100.0
+    }
+  },
+  "failures_full": [],
+  "failures_raw": [
+    {
+      "id": "C01_RAME_CITRAKUTAM_GATE_DASHARATHA_SVARGAM",
+      "fam": "C. Same-Verb 2-Kriya",
+      "edges": [
+        [
+          "gate",
+          "rAme",
+          "KARTA"
+        ],
+        [
+          "jagAma",
+          "citrakUwaM",
+          "KARMA"
+        ],
+        [
+          "jagAma",
+          "gate",
+          "SATI_SAPTAMI_FRAME"
+        ],
+        [
+          "jagAma",
+          "rAjA",
+          "KARTA"
+        ],
+        [
+          "jagAma",
+          "daSaraTaH",
+          "KARTA"
+        ],
+        [
+          "jagAma",
+          "svargaM",
+          "KARMA"
+        ]
+      ],
+      "missed": [
+        "gate->citrakUwaM:KARMA"
+      ]
+    }
+  ],
+  "gates": {
+    "GATE_V7_1_perm_0pct": true,
+    "GATE_V7_2_famA_ge_95": true,
+    "GATE_V7_3_famD_ge_85": true,
+    "GATE_V7_3_famC_ge_85": true,
+    "GATE_V7_4_famB_ge_90": true,
+    "GATE_V7_4_famG_ge_90": true,
+    "GATE_V7_4_famJ_ge_90": true,
+    "GATE_V7_5_famL_ge_90": true,
+    "GATE_V7_5_famM_raw_ge_95": true,
+    "GATE_V7_6_perm204_100": true,
+    "GATE_V7_1_overall_full_ge_95": true,
+    "GATE_V7_1_overall_raw_ge_85": true,
+    "GATE_V7_1_targets_100": true
+  }
+}

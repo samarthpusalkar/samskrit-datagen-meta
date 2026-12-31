@@ -41,7 +41,7 @@ def upload_wip_checkpoint(api: HfApi, ckpt_path: Path, remote_name: str):
 
 IMMUTABLE_TAGS = {
     "v3.0", "v4", "v4.0", "v5", "v5.0", "v5.0-rc1", "v5.1",
-    "v6.0", "v6.0-rc1", "v6.0-rc2", "v7.0", "v7.0-rc1", "v7.1", "v7.2", "v7.3", "v7.4",
+    "v6.0", "v6.0-rc1", "v6.0-rc2", "v7.0", "v7.0-rc1", "v7.1", "v7.2", "v7.3", "v7.4", "v7.5",
 }
 
 
@@ -85,18 +85,20 @@ def upload_v7_release(api: HfApi, docs_dir: Path, commit_message: str, tags: lis
         for src, dst in [
             (docs_dir / "README.md", stage / "README.md"),
             (docs_dir / "V7_DESIGN_CONFIRMATION.md", stage / "V7_DESIGN_CONFIRMATION.md"),
+            (docs_dir / "PANINIGRAPH_V7_5_1_TECHNICAL_REPORT.md", rep_dst / "PANINIGRAPH_V7_5_1_TECHNICAL_REPORT.md"),
             (docs_dir / "PANINIGRAPH_V7_5_TECHNICAL_REPORT.md", rep_dst / "PANINIGRAPH_V7_5_TECHNICAL_REPORT.md"),
+            (docs_dir / "release_report_v7_5_1.json", rep_dst / "release_report.json"),
             (docs_dir / "release_report_v7_5.json", rep_dst / "release_report.json"),
             (EXPORT_DIR / "v7_export_manifest.json", rep_dst / "v7_export_manifest.json"),
             (EXPORT_DIR / "v7_locked_7split_scorecard.json", rep_dst / "v7_locked_7split_scorecard.json"),
             (EXPORT_DIR / "v7_13family_int8.json", rep_dst / "v7_13family_int8.json"),
             (EXPORT_DIR / "v7_13family_web_int8.json", rep_dst / "v7_13family_web_int8.json"),
             (EXPORT_DIR / "v7_13family_fp32.json", rep_dst / "v7_13family_fp32.json"),
-            (EXPORT_DIR / "v7_5_ontology_purity_audit.json", rep_dst / "v7_5_ontology_purity_audit.json"),
-            (EXPORT_DIR / "v7_5_oov_gate.json", rep_dst / "v7_5_oov_gate.json"),
+            (EXPORT_DIR / "v7_5_1_ontology_purity_audit.json", rep_dst / "v7_5_1_ontology_purity_audit.json"),
+            (EXPORT_DIR / "v7_5_1_oov_gate.json", rep_dst / "v7_5_1_oov_gate.json"),
             (V7_DATA_DIR / "v7_dataset_manifest.json", rep_dst / "v7_dataset_manifest.json"),
         ]:
-            if src.exists():
+            if src.exists() and not dst.exists():
                 shutil.copy2(src, dst)
 
         files = sorted(p.relative_to(stage) for p in stage.rglob("*") if p.is_file())
