@@ -45,7 +45,7 @@ IMMUTABLE_TAGS = {
 }
 
 
-def upload_v7_release(api: HfApi, docs_dir: Path, commit_message: str, tags: list, report_subdir: str = "reports/v7.5"):
+def upload_v7_release(api: HfApi, docs_dir: Path, commit_message: str, tags: list, report_subdir: str = "reports/v7.5.1"):
     with tempfile.TemporaryDirectory(prefix="paninigraph_v7_hf_") as tmp:
         stage = Path(tmp)
         rep_dst = stage / report_subdir
@@ -81,29 +81,45 @@ def upload_v7_release(api: HfApi, docs_dir: Path, commit_message: str, tags: lis
             if p.exists():
                 shutil.copy2(p, stage / fn)
 
+        # Pick ONLY the matching release technical report & release_report JSON (never copy older version reports into rep_dst!)
+        ver_slug = Path(report_subdir).name.lstrip("v").replace(".", "_")
+        tech_report_candidates = [
+            docs_dir / f"PANINIGRAPH_V{ver_slug}_TECHNICAL_REPORT.md",
+            docs_dir / "PANINIGRAPH_V7_5_1_TECHNICAL_REPORT.md",
+            docs_dir / "PANINIGRAPH_V7_5_TECHNICAL_REPORT.md",
+        ]
+        tech_report_src = next((p for p in tech_report_candidates if p.exists()), None)
+        rel_report_candidates = [
+            docs_dir / f"release_report_v{ver_slug}.json",
+            docs_dir / "release_report_v7_5_1.json",
+            docs_dir / "release_report_v7_5.json",
+        ]
+        rel_report_src = next((p for p in rel_report_candidates if p.exists()), None)
+
         # Reports & docs
-        for src, dst in [
+        copy_pairs = [
             (docs_dir / "README.md", stage / "README.md"),
             (docs_dir / "V7_DESIGN_CONFIRMATION.md", stage / "V7_DESIGN_CONFIRMATION.md"),
-            (docs_dir / "PANINIGRAPH_V7_5_1_TECHNICAL_REPORT.md", rep_dst / "PANINIGRAPH_V7_5_1_TECHNICAL_REPORT.md"),
-            (docs_dir / "PANINIGRAPH_V7_5_TECHNICAL_REPORT.md", rep_dst / "PANINIGRAPH_V7_5_TECHNICAL_REPORT.md"),
-            (docs_dir / "release_report_v7_5_1.json", rep_dst / "release_report.json"),
-            (docs_dir / "release_report_v7_5.json", rep_dst / "release_report.json"),
             (EXPORT_DIR / "v7_export_manifest.json", rep_dst / "v7_export_manifest.json"),
             (EXPORT_DIR / "v7_locked_7split_scorecard.json", rep_dst / "v7_locked_7split_scorecard.json"),
             (EXPORT_DIR / "v7_13family_int8.json", rep_dst / "v7_13family_int8.json"),
             (EXPORT_DIR / "v7_13family_web_int8.json", rep_dst / "v7_13family_web_int8.json"),
             (EXPORT_DIR / "v7_13family_fp32.json", rep_dst / "v7_13family_fp32.json"),
-            (EXPORT_DIR / "v7_5_1_ontology_purity_audit.json", rep_dst / "v7_5_1_ontology_purity_audit.json"),
-            (EXPORT_DIR / "v7_5_1_oov_gate.json", rep_dst / "v7_5_1_oov_gate.json"),
+            (EXPORT_DIR / f"v{ver_slug}_ontology_purity_audit.json", rep_dst / f"v{ver_slug}_ontology_purity_audit.json"),
+            (EXPORT_DIR / f"v{ver_slug}_oov_gate.json", rep_dst / f"v{ver_slug}_oov_gate.json"),
             (V7_DATA_DIR / "v7_dataset_manifest.json", rep_dst / "v7_dataset_manifest.json"),
-        ]:
+        ]
+        if tech_report_src is not None:
+            copy_pairs.append((tech_report_src, rep_dst / tech_report_src.name))
+        if rel_report_src is not None:
+            copy_pairs.append((rel_report_src, rep_dst / "release_report.json"))
+        for src, dst in copy_pairs:
             if src.exists() and not dst.exists():
                 shutil.copy2(src, dst)
 
         files = sorted(p.relative_to(stage) for p in stage.rglob("*") if p.is_file())
         tot_mb = sum((stage / f).stat().st_size for f in files) / 1e6
-        print(f"Staging {len(files)} parallel v7.5 files ({tot_mb:.2f} MB) — ZERO v6 files touched:", flush=True)
+        print(f"Staging {len(files)} parallel v7 release files ({tot_mb:.2f} MB) — ZERO v6 files touched:", flush=True)
         for f in files:
             assert "paninigraph_70m_" not in str(f), f"SAFETY VIOLATION: refusing to touch v6 file {f}"
             print(f"  {str(f):52s} {(stage / f).stat().st_size / 1e6:8.2f} MB", flush=True)
@@ -114,7 +130,7 @@ def upload_v7_release(api: HfApi, docs_dir: Path, commit_message: str, tags: lis
             repo_type="model",
             commit_message=commit_message,
         )
-        print(f"[PASS] Uploaded v7.5 model bundle to HF: {commit.commit_url}", flush=True)
+        print(f"[PASS] Uploaded v7 model bundle to HF: {commit.commit_url}", flush=True)
 
         for tag in tags:
             if tag in IMMUTABLE_TAGS:
@@ -129,7 +145,7 @@ def upload_v7_release(api: HfApi, docs_dir: Path, commit_message: str, tags: lis
 
 
 def upload_v7_dataset_metadata(api: HfApi, commit_message: str, tags: list):
-    """Uploads v7.5 tuple dataset manifest + val splits + tag v7.5 to PaniniGraph-Vakya (preserving all earlier tags!)."""
+    """Uploads v7 tuple dataset manifest + val splits + release tag to PaniniGraph-Vakya (preserving all earlier tags!)."""
     with tempfile.TemporaryDirectory(prefix="paninigraph_v7_ds_") as tmp:
         stage = Path(tmp)
         (stage / "v7_tuples").mkdir(parents=True, exist_ok=True)
@@ -146,7 +162,7 @@ def upload_v7_dataset_metadata(api: HfApi, commit_message: str, tags: list):
             repo_type="dataset",
             commit_message=commit_message,
         )
-        print(f"[PASS] Uploaded v7.5 tuple dataset artifacts to HF Dataset: {commit.commit_url}", flush=True)
+        print(f"[PASS] Uploaded v7 tuple dataset artifacts to HF Dataset: {commit.commit_url}", flush=True)
         for tag in tags:
             if tag in IMMUTABLE_TAGS:
                 raise RuntimeError(f"SAFETY VIOLATION: refusing to modify immutable dataset tag {tag}!")
@@ -161,11 +177,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["wip", "release", "dataset"], required=True)
     ap.add_argument("--ckpt", type=str, default=None)
-    ap.add_argument("--remote-name", type=str, default="v7.5/paninigraph_v7_5_release_checkpoint_best.pt")
+    ap.add_argument("--remote-name", type=str, default="v7.5.1/paninigraph_v7_5_1_release_checkpoint_best.pt")
     ap.add_argument("--docs-dir", type=str, default="hf_docs_v7")
-    ap.add_argument("--report-subdir", type=str, default="reports/v7.5")
-    ap.add_argument("--commit-message", type=str, default="Release PaniniGraph v7.5 (ISSUE-0005 WS-1..WS-5 + WS-3D Single-Vakya Mahavakya, <UNK> Word-Dropout & Gate V7.5-OOV, Strict Paninian Integrity)")
-    ap.add_argument("--tags", nargs="+", default=["v7.5"])
+    ap.add_argument("--report-subdir", type=str, default="reports/v7.5.1")
+    ap.add_argument("--commit-message", type=str, default="Release PaniniGraph v7.5.1 (RAW-Accuracy Recovery: 97.9%/97.6% 13-Family RAW & 192/204 Perm RAW identical across FP32/INT8/Web-INT8, Gate V7.5-OOV 0.579%/0.560%, 35/35 <=0.293%/0.066%)")
+    ap.add_argument("--tags", nargs="+", default=["v7.5.1"])
     args = ap.parse_args()
 
     token = os.environ.get("HF_TOKEN")

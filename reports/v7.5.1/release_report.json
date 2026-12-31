@@ -45,6 +45,22 @@
       "h3_top1_acc": 0.579
     },
     "max_drop_pct": 0.579,
+    "onnx_int8_drops_pct": {
+      "h1_yog_acc": -0.435,
+      "h1_role_acc": 0.133,
+      "h2_att_acc": 0.320,
+      "h2_rel_acc": 0.520,
+      "h3_top1_acc": 0.579
+    },
+    "onnx_int8_max_drop_pct": 0.579,
+    "onnx_web_int8_drops_pct": {
+      "h1_yog_acc": -0.428,
+      "h1_role_acc": 0.119,
+      "h2_att_acc": 0.320,
+      "h2_rel_acc": 0.560,
+      "h3_top1_acc": 0.507
+    },
+    "onnx_web_int8_max_drop_pct": 0.560,
     "threshold_pct": 1.50,
     "pass": true
   },
@@ -199,9 +215,12 @@
     "disjoint_vocab_eval_canon_vs_scram": {
       "canon_pipe_las_pct": 90.18,
       "scram_pipe_las_pct": 90.18,
+      "web_int8_canon_pipe_las_pct": 90.18,
+      "web_int8_scram_pipe_las_pct": 90.18,
       "canon_raw_las_pct": 86.29,
       "scram_raw_las_pct": 86.29,
-      "drop_pct": 0.0
+      "drop_pct": 0.0,
+      "web_int8_drop_pct": 0.0
     },
     "test_vakyagraph_dsl_py": {
       "passed": 13,
