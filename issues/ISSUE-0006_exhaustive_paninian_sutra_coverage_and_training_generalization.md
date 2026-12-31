@@ -7,6 +7,7 @@
 - **Baseline Verified:** `PaniniGraph v7.5.1` (`samskrit-meta-data-rules@a790600`, HF `f42cfebd`; `95/100` Public Tier-2 Dev+Blind, `100%` Tier-1 Audit, `10/10` Pure-Semantic Forward Vidyut Recompilation on `ISSUE-0001..0005`)
 - **Primary Layers:** `L3_NEURAL_SEMANTICS`, `L2_VYAKARANA_SOLVER`, `L1_MORPH_ONTOLOGY`
 - **Companion Pure-Semantic Fixture:** [`issues/fixtures/ISSUE-0006_gold.ssl`](./fixtures/ISSUE-0006_gold.ssl) (zero `surface` / `vibhakti` cheat fields — 100% forward-synthesizable via Rust `vidyut.prakriya`)
+- **Enforceable Sutra Registry & CI Pre-Training Gate:** [`registries/ashtadhyayi_sutra_coverage.yaml`](../registries/ashtadhyayi_sutra_coverage.yaml) + [`tools/audit_v7_sutra_training_coverage.py`](../tools/audit_v7_sutra_training_coverage.py) (`--strict` MUST exit `0` before Stage-6 training)
 
 ---
 
@@ -32,7 +33,36 @@ However, deep **pure-semantic forward Vidyut recompilation** (`includeObserved: 
 2. **`ISSUE-0005` Vakya #5 (`sarvaDarmAn parityajya mAm ekaM SaraRaM vraja`, Gita 18.66a) — Open Two-Layer Bug (`L2` Stage-1 + `L3` Head-2):**
    - Classical *Bhashyas* (Shankara, Ramanuja, Shridhara, Madhusudana) unanimously construe `ekam` (*advitIyam*, "alone") with `mAm` (`e2:mAm -[visheshana]-> e3:ekam`).
    - **Layer A (`L2` Stage-1 Gender-Lock Defect):** Stage 1's Neuter `V1/V2` syncretism tie-breaker awards `eka N.2.1` `+5.0` (intended only to beat `eka N.1.1`) while `eka M.2.1` receives `+2.2`, inflating `N.2.1` by `+2.8` over `M.2.1` and pruning `eka M.2.1` **before Head 2 ever scores `(mAm, ekam)`** (`h2_pairs_scored = 2`).
-   - **Layer B (`L3` Neural Head-2 Distribution Gap):** Even when `ekam` is forced to `M.2.1`, `v7.5.1` Head 2 scores `(mAm, ekam) = +0.4322` (`prob = 0.559`) vs `(SaraRam, ekam) = +4.5572` (`prob = 0.933`) because training data over-represents `(common_noun, O14_NUMBER_MEASURE)` relative to `(pronoun [asmad/yuzmad/tad/idam], exclusive modifier [eka/kevala/sarva])`.
+   - **Layer B (`L3` Neural Head-2 Distribution & Contradictory Supervision Bug):** Even when `ekam` is forced to `M.2.1`, `v7.5.1` Head 2 scores `(mAm, ekam) = +0.4322` (`prob = 0.559`) vs `(SaraRam, ekam) = +4.5572` (`prob = 0.933`). Direct inspection of `pipeline/stage5_build_v7_tuples.py` lines `3099–3125` (`V75_VIDHEYA_KARMA_SCENES`) reveals the exact training-data bug: on tuple `("vraj", "vraja", "asmad", "M", "mAm", "SaraRa", "N", "SaraRam")`, both `if t_lg == "M"` (`L3120`) and `if g_lg == "N"` (`L3123`) fire in the **same** `3,000`-iteration loop, teaching Head 2 **both** `_add_h2(mAm, ekam_m, ..., 1.0)` (`L3121`) **and** `_add_h2(SaraRam, ekam_n, ..., 1.0)` (`L3125`) as positive `1.0` attachments simultaneously with **zero** `(SaraRam, ekam) -> 0.0` exclusivity contrast when a personal/demonstrative pronoun target is present!
+
+---
+
+## 2B. Direct Empirical Audit of `pipeline/stage5_build_v7_tuples.py` (Why Edge Sutras Fail at Inference)
+
+Running `python3 tools/audit_v7_sutra_training_coverage.py --strict` against `pipeline/stage5_build_v7_tuples.py` and [`registries/ashtadhyayi_sutra_coverage.yaml`](../registries/ashtadhyayi_sutra_coverage.yaml) (`29` canonical Ashtadhyayi syntactic/semantic blocks covering `65+` sutras) proves that our unseen test failures are **training-data coverage and lexical-entropy deficits** inside `stage5_build_v7_tuples.py`:
+
+1. **`14 / 33` (`42.4%`) of `H1_VALID_ROLES` Have ZERO Positive Contrastive Generators in `build_paninian_contrastive_banks`:**
+   - Completely starved (`0` `_add_h1(..., 1.0)` banks): `PRAYOJAKA_KARTA`, `ADHIKARANA_ABHIVYAPAKA`, `ATYANTASAMYOGA_KALA_ADHVA` (`2.3.5`), `APAVARGA` (`2.3.6`), `SAHAYUKTA` (`2.3.19`), `NIRDHARANA` (`2.3.41` in H1), `ANADARA` (`2.3.38`), `KRIYA_SUBORDINATION_PURVAKALA` (`3.4.21`), `KRIYA_SUBORDINATION_HETU_TUMUN` (`3.3.10`), `KRIYA_SUBORDINATION_SAMAKALA` (`3.2.124`), `NEGATION_PRASAJYA`, `PARTICLE_FOCUS`, `UPAPADA_VIBHAKTI` (`2.3.2/4/16/29/32`), `QUOTATION_ITI`.
+   - *(Note: Relying on `dcs_pretrain_v6_600k.pt` silver trees does NOT cover these roles because silver DCS annotations lack fine-grained Paninian Karaka subtype distinctions and contrastive same-vibhakti hard negatives.)*
+
+2. **`2 / 11` (`18.2%`) of Positive `H2 MOD_REL_LABELS` Have ZERO Positive Contrastive Generators:**
+   - Completely starved (`0` `_add_h2(..., 1.0, rel)` banks): `VIDHEYA_VISHESHANA` (in H2) and `SAMANADHIKARANA_SHARED_ENTITY` (`3.2.124 / 3.4.70`).
+
+3. **`17 / 29` (`58.6%`) Canonical Ashtadhyayi Sutra Blocks Are Completely Absent (`0` Sutras Covered) & `11 / 29` Are Only Partially Covered (`Only 1 / 29 = 3.4% Fully Covered`):**
+   - Completely absent from `stage5_build_v7_tuples.py`: `1.2.64–71` (*Ekashesha* & full *Dvivacana* syncretism), `1.3.12–78 / 3.1.85` (Kartari Atmanepada vs Karmani `-yate` & Upasarga Pada shifts), `2.3.47 / 7.3.108` (`-e/-o` Guna Sambodhana vs `V7 -e`), `1.4.24` (`V5/V6` Apadana vs Shashthi), `1.4.25` (*bhItrArthAnAm bhayahetuH*), `1.4.26–28` (`parA+ji`, `vAraNa`, `antardhi`), `1.4.29–31` (`AkhyAtopayoga`, `janikartuH`, `bhuvaH prabhavaH`), `1.4.32`, `1.4.33` (*rucyarthAnAm prIyamANaH*), `1.4.34–36` (`SlAG`, `DAri`, `spfh` `V4 -eByaH`), **`1.4.37 vs 1.4.38` (`kruD/druh` bare `V4` vs Upasarga `V2` flip)**, `1.4.39–41`, `1.4.42–44` (`div` dual `V3/V2`), `2.3.5 vs 2.3.6` (*atyantasamyoga* vs *apavarga*), `2.3.4/16/29/32` (*upapada vibhakti*), `2.3.50–53` (*karaka-shashthi* `smf/day/IS`), and `3.4.21 / 3.3.10 / 3.3.162 / 7.2.3` (multi-imperative coordination & *anushanga* verb ellipsis).
+   - Partially covered blocks missing critical sister sutras: `2.3.19` (*sahayukta* + active `3.4.72` `kta`), `1.4.47` (`aBiniviS`), `2.3.38` (*anAdara*), `1.4.50` (*anIpsita*), `1.4.51` (only `6` of `16` Dvikarmaka roots in `V75_DVIK_KARMANI`, missing `nI/hf/kfz/vah` passive `praDAne` contrast!), `1.4.52–55` (full `Ric` causative `V2 vs V3` matrix), `2.3.69` & **`8.1.20–23` full enclitics (`mA/me/tvA/te/naH/vaH` `V4 vs V6`)**.
+
+4. **`30` Low-Entropy Micro-List Memorization Loops (`100x–1,800x` Duplicate Copies Instead of Open-Vocab Vidyut + Kosha Sampling):**
+   - Instead of sampling open-vocabulary stems from `kosha_full` (`~34,000` nouns) + `dhatu_meta` (`~2,000` roots) via `vidyut.prakriya`, recent `v7.4 / v7.5` banks repeated tiny hardcoded lists hundreds or thousands of times — causing the 70M model to memorize specific surface stems rather than learning the Paninian rule:
+     - `V75_LYUT_2_3_66` (`L3145->L3151`): **`4` tuples** repeated `1,800x` (**`450.0x` identical duplication**), all with dummy copula `asti` instead of real outer predicates (`svadate`, `rocate`, `varDate`).
+     - `V75_NIMITTA` (`L3162->L3168`): **`4` tuples** repeated `1,800x` (**`450.0x` duplication**).
+     - `V75_SATI_SHATRI_SCENES` (`L3008->L3017`): **`6` tuples** repeated `2,400x` (**`400.0x` duplication**).
+     - `V74_DA_PAIRS` (`L2704->L2712`): **`5` tuples** repeated `2,000x` (**`400.0x` duplication**).
+     - `V75_PLACE_APPOS` (`L2993->L2999`): **`4` tuples** repeated `1,200x` (**`300.0x` duplication**).
+     - **Zero-variance single-tuple `1,200x–1,800x` loops:**
+       - `L3054` (`in loop L3039`): **`1` literal pair `(aDikAraH, te [V6])`** repeated **`1,200x` identically** with **zero `V4 SAMPRADANA` contrast**, directly biasing `te` away from `1.4.33` `V4 SAMPRADANA`!
+       - `L3059–3061` (`in loop L3039`): **`1` literal Ramayana 1.1.3 tuple `(kaH, hitaH, sarvaBUtezu)`** repeated **`1,200x` identically**, rather than general open-vocabulary `[asti] + kaH/saH + ca-coordinated Kosha 2.2.24 Bahuvrihis`!
+       - `L3194–3197` (`in loop L3168`): **`1` literal Gita 6.5 tuple `(udDaret, AtmanA, AtmAnam)`** repeated **`1,800x` identically**!
 
 ---
 
@@ -70,9 +100,9 @@ Do **not** patch the individual examples in `ISSUE-0006_gold.ssl`; address each 
 
 ---
 
-## 4. Mandatory Exhaustive Ashtadhyayi Sutra Coverage Matrix & Training Gate for `v7.6`
+## 4. Mandatory Exhaustive Ashtadhyayi Sutra Coverage Matrix & Open-Vocabulary Training Gate for `v7.6`
 
-Before shipping `PaniniGraph v7.6`, the AI datagen pipeline MUST build an automated **`sutra_coverage_audit.py`** report verifying **`>= 200` lexically-randomized training graphs (and `>= 20` held-out eval graphs) per row** across every family below:
+Before shipping `PaniniGraph v7.6`, `pipeline/stage5_build_v7_tuples.py` MUST replace every hardcoded micro-list with **open-vocabulary Vidyut + Amarakosha generative samplers** driven by [`registries/ashtadhyayi_sutra_coverage.yaml`](../registries/ashtadhyayi_sutra_coverage.yaml) and pass `python3 tools/audit_v7_sutra_training_coverage.py --strict` (`exit 0`, enforcing `>= 250` unique lexical tuples, `>= 60` unique *pratipadikas*, and `<= 8.0x` max duplicate amplification ratio per sutra block):
 
 | Sutra Block | Required Rules & Phenomenon Matrix (Must All Have `>= 200` Diverse Train Graphs) |
 |---|---|
@@ -95,6 +125,9 @@ Before shipping `PaniniGraph v7.6`, the AI datagen pipeline MUST build an automa
 
 ## 5. Acceptance Gates for `PaniniGraph v7.6`
 
-1. **`sutra_coverage_audit.py` Gate:** `100%` of rows in the Section 4 Ashtadhyayi Matrix have `>= 200` training graphs and `>= 95%` held-out LAS **without** sentence-specific solver whitelists.
+1. **`tools/audit_v7_sutra_training_coverage.py --strict` Gate (`exit 0` Mandatory Before Stage-6 Training):**
+   - `0 / 33` starved `H1_VALID_ROLES` and `0 / 11` starved `MOD_REL_LABELS`,
+   - `29 / 29` (`100%`) Ashtadhyayi sutra blocks in [`registries/ashtadhyayi_sutra_coverage.yaml`](../registries/ashtadhyayi_sutra_coverage.yaml) backed by open-vocabulary Vidyut + Kosha samplers (`>= 250` unique lexical tuples & `>= 60` unique *pratipadikas* per block, `>= 95%` held-out per-sutra LAS **without** sentence-specific solver whitelists),
+   - `0` low-entropy micro-list memorization loops (`max_duplicate_amplification_ratio <= 8.0x`) and `0` contradictory symmetric supervision blocks.
 2. **Pure-Semantic `.ssl` Recompilation Gate (`includeObserved: false`):** Every gold and predicted `.ssl` fixture in `issues/fixtures/ISSUE-0001..0006_gold.ssl` validates with `0` errors / `0` warnings and recompiles forward through `VidyutBridgeEngine.recompile_doc` (with `surface` and `vibhakti` stripped!) to `100%` exact Paninian padas.
 3. **Zero Regression Gate:** `ISSUE-0001..0005` (`10/10`, including `ISSUE-0005 #5` `mAm -> ekam` fixed!), `13-Family RAW >= 98%`, `Web-INT8` drift `< 0.15%`, and `0` regressions on the Public Tier-1 (`vakya_audit.mjs`) and Tier-2 (`vakya_benchmark.mjs`, pushing `95/100 -> >= 98/100`) suites.
