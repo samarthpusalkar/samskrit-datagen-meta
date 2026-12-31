@@ -65,7 +65,7 @@ EDGE_SUB_SCHEMAS: Dict[str, Set[str]] = {
     "karta":      {"svatantra", "prayojaka"},
     "karma":      {"ipsitatama", "pradhana", "gauna", "prayojya", "vidheya", "akathita"},
     "karana":     {"sadhakatama", "angavikara", "itthambhuta_lakshana"},
-    "adhikarana": {"aupashleshika", "vaishayika", "abhivyapaka", "kala_adhva", "nirdharana"},
+    "adhikarana": {"aupashleshika", "vaishayika", "abhivyapaka", "kala_adhva", "nirdharana", "nimitta"},
     "sambandha":  {"nirdharana", "sva_svami", "janya_janaka", "avayava_avayavi", "anadara", "shesha", "karyakarana"},
     "visheshana": {"bhedaka", "vidheya", "samana_adhikarana"},
     "upapada":    {"sahayukta", "vibhakti"},
@@ -82,6 +82,7 @@ V7_LABEL_TO_DSL_SUB: Dict[str, str] = {
     "ADHIKARANA_AUPASHLESHIKA": "aupashleshika",
     "ADHIKARANA_VAISHAYIKA": "vaishayika",
     "ADHIKARANA_ABHIVYAPAKA": "abhivyapaka",
+    "NIMITTA": "nimitta",
     "KALA_ADHVA_ATYANTASAMYOGA": "kala_adhva",
     "ATYANTASAMYOGA_KALA_ADHVA": "kala_adhva",
     "NIRDHARANA": "nirdharana",
@@ -177,7 +178,7 @@ ENTITY_OR_AVYAYA: Set[str] = {"entity", "avyaya"}
 ENTITY_ONLY: Set[str] = {"entity"}
 
 EDGE_SCHEMAS: Dict[str, Dict[str, Set[str]]] = {
-    "karta":           {"src": ALL_KRIYA_KINDS, "tgt": ENTITY_OR_AVYAYA},
+    "karta":           {"src": ALL_KRIYA_KINDS, "tgt": {"entity", "avyaya", "kriya.sub"}},
     "karma":           {"src": ALL_KRIYA_KINDS, "tgt": {"entity", "avyaya", "kriya.sub"}},
     "karana":          {"src": ALL_KRIYA_KINDS, "tgt": ENTITY_OR_AVYAYA},
     "sampradana":      {"src": ALL_KRIYA_KINDS, "tgt": ENTITY_OR_AVYAYA},
@@ -1225,13 +1226,20 @@ def from_v7_prediction(
                 props["root"] = root
             upasargas = tin.get("upasargas_slp1") or krt.get("upasargas_slp1") or []
             if upasargas:
-                props["prefix"] = "+".join(upasargas) if isinstance(upasargas, list) else str(upasargas)
+                norm_upas = ["ud" if u == "ut" else u for u in (upasargas if isinstance(upasargas, list) else [str(upasargas)])]
+                props["prefix"] = "+".join(norm_upas)
             props["manifest"] = mf
             if kind == "kriya.sub" and idx in subclause_kriya_indices:
                 props["clause"] = "sub"
             if mf.startswith("tin_") and kind != "kriya.visheshana":
                 lak_raw = str(tin.get("lakara") or "Lat").upper()
                 props["lakara"] = LAKARA_UPPER_TO_CANON.get(lak_raw, "Lat")
+                if mf == "tin_kartari":
+                    padi_raw = str(tin.get("padi") or "").upper()
+                    if padi_raw in ("P", "PARASMAIPADA"):
+                        props["pada"] = "Parasmaipada"
+                    elif padi_raw in ("A", "ATMANEPADA"):
+                        props["pada"] = "Atmanepada"
                 pur = tin.get("purusha")
                 if pur in (1, 2, 3):
                     # pipeline/panini_engine.py: 1=Prathama (saH), 2=Madhyama (tvam), 3=Uttama (aham)

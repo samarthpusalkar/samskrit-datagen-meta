@@ -9,8 +9,8 @@ nodes:
   e1: entity { stem: tad, linga: m, vacana: pl, vibhakti: 6, surface: tezAm }
   e2: entity { stem: nityABiyukta, linga: m, vacana: pl, vibhakti: 6, surface: nityABiyuktAnAm }
     meta: { samasa: "Dvitiya/Karmadharaya-Tatpurusha (nityam aBiyuktAH -> nityABiyuktAH, Uttarapada -aBiyukta = Kta qualifier)" }
-  e3: entity { stem: yogakzema, linga: m, vacana: sg, vibhakti: 2, surface: yogakzemam }
-  k1: kriya.primary { dhatu: "01.1159", root: vah, manifest: tin_kartari, lakara: Lat, purusha: uttama, vacana: sg, surface: vahAmi }
+  e3: entity { stem: yogakzema, linga: n, vacana: sg, vibhakti: 2, surface: yogakzemam }
+  k1: kriya.primary { dhatu: "01.1159", root: vah, manifest: tin_kartari, lakara: Lat, pada: Parasmaipada, purusha: uttama, vacana: sg, surface: vahAmi }
   e4: entity { stem: asmad, linga: m, vacana: sg, vibhakti: 1, surface: aham }
 edges:
   - k1 -[karta @abhihita @verified]-> e4 { sutra: "2.3.46" }
@@ -49,11 +49,11 @@ nodes:
   e1: entity { stem: guru, linga: m, vacana: sg, vibhakti: 7, surface: gurO }
   k1: kriya.sub { dhatu: "01.1137", root: gam, prefix: A, manifest: sati_shatr, surface: AgacCati }
   e2: entity { stem: Sizya, linga: m, vacana: pl, vibhakti: 1, surface: SizyAH }
-  k2: kriya.primary { dhatu: "01.1077", root: sTA, prefix: ut, manifest: tin_kartari, lakara: Lat, purusha: prathama, vacana: pl, surface: uttizWanti }
+  k2: kriya.primary { dhatu: "01.1077", root: sTA, prefix: ud, manifest: tin_kartari, lakara: Lat, pada: Parasmaipada, purusha: prathama, vacana: pl, surface: uttizWanti }
 edges:
   - k2 -[karta @abhihita @verified]-> e2 { sutra: "2.3.46" }
   - k2 -[bhavalakshana @verified]-> k1 { sutra: "2.3.37" }
-  - k1 -[karta @verified]-> e1 { sutra: "2.3.37" }
+  - k1 -[karta @abhihita @verified]-> e1 { sutra: "2.3.37" }
 ---
 ssl: 1
 meta:

@@ -159,9 +159,9 @@ COMMON_AVYAYAS: Dict[str, str] = {
     "alam": "enough", "aBitaH": "around", "paritaH": "around", "prati": "towards",
     "BUyaH": "again", "punaH": "again", "SIram": "quickly", "SIGram": "quickly",
     "SanEH": "slowly", "uccEH": "loudly", "tUzRIm": "silently", "nIcEH": "lowly",
-    "kila": "indeed", "Kalu": "indeed", "nanu": "surely", "aho": "oh", "nUnam": "surely",
+    "kila": "indeed", "Kalu": "indeed", "nanu": "surely", "nu": "interrogative/doubt (1.4.57)", "aho": "oh", "nUnam": "surely",
     "kutaH": "whence?", "ataH": "therefore", "tataH": "thence", "yataH": "whence",
-    "sarvadA": "always", "evam": "thus", "samyak": "properly", "yaTA": "as", "taTA": "so",
+    "sarvadA": "always", "sAmpratam": "now/at present", "evam": "thus", "samyak": "properly", "yaTA": "as", "taTA": "so",
 }
 
 # High-frequency pronouns + 8.1.20-23 enclitics (mA, me, tvA, te, naH, vaH)
@@ -187,6 +187,11 @@ PRONOUN_TABLE: Dict[str, List[Tuple[str, str, int, int]]] = {
     "tAn": [("tad", "m", 2, 3)], "tEH": [("tad", "m", 3, 3)],
     "tezAm": [("tad", "m", 6, 3)],
     "ayam": [("idam", "m", 1, 1)], "iyam": [("idam", "f", 1, 1)], "idam": [("idam", "n", 1, 1), ("idam", "n", 2, 1)],
+    "imam": [("idam", "m", 2, 1)], "imAm": [("idam", "f", 2, 1)], "anena": [("idam", "m", 3, 1), ("idam", "n", 3, 1)],
+    "anayA": [("idam", "f", 3, 1)], "asmE": [("idam", "m", 4, 1), ("idam", "n", 4, 1)],
+    "asmAt": [("idam", "m", 5, 1), ("idam", "n", 5, 1)], "asya": [("idam", "m", 6, 1), ("idam", "n", 6, 1)],
+    "asmin": [("idam", "m", 7, 1), ("idam", "n", 7, 1)], "asyAm": [("idam", "f", 7, 1)],
+    "ezAm": [("idam", "m", 6, 3), ("idam", "n", 6, 3)], "ezu": [("idam", "m", 7, 3), ("idam", "n", 7, 3)],
     "kaH": [("kim", "m", 1, 1)], "kA": [("kim", "f", 1, 1)], "kim": [("kim", "n", 1, 1), ("kim", "n", 2, 1)],
     "kam": [("kim", "m", 2, 1)], "kena": [("kim", "m", 3, 1)], "kasya": [("kim", "m", 6, 1)],
     "yaH": [("yad", "m", 1, 1)], "yA": [("yad", "f", 1, 1)], "yat": [("yad", "n", 1, 1), ("yad", "n", 2, 1)],
@@ -194,7 +199,7 @@ PRONOUN_TABLE: Dict[str, List[Tuple[str, str, int, int]]] = {
 
 UPASARGA_LIST_SLP1: List[str] = [
     "samA", "upA", "prati", "pari", "aBi", "aDi", "ati", "anu", "apa", "ava",
-    "upa", "nir", "nis", "dur", "dus", "sam", "pra", "parA", "vi", "ni", "ut", "ud", "su", "api", "A",
+    "upa", "nir", "nis", "dur", "dus", "sam", "pra", "parA", "vi", "ni", "ud", "ut", "su", "api", "A",
 ]
 
 # Common subanta endings for portable Vidyut-verified stem recovery when Kosha binary is absent
@@ -213,6 +218,7 @@ PORTABLE_SUBANTA_PATTERNS: List[Tuple[str, str, str, int, int]] = [
     ("At", "a", "m", 5, 1), ("At", "a", "n", 5, 1),
     ("asya", "a", "m", 6, 1), ("asya", "a", "n", 6, 1),
     ("e", "a", "m", 7, 1), ("e", "a", "n", 7, 1),
+    ("vAn", "vas", "m", 1, 1), ("vAn", "vat", "m", 1, 1), ("mAn", "mat", "m", 1, 1),
     ("AH", "a", "m", 1, 3), ("An", "a", "m", 2, 3), ("EH", "a", "m", 3, 3),
     ("aH", "a", "m", 1, 1), ("am", "a", "m", 2, 1), ("am", "a", "n", 1, 1), ("am", "a", "n", 2, 1),
     ("Ani", "a", "n", 1, 3), ("Ani", "a", "n", 2, 3),
@@ -226,7 +232,6 @@ PORTABLE_SUBANTA_PATTERNS: List[Tuple[str, str, str, int, int]] = [
     ("oH", "u", "m", 5, 1), ("oH", "u", "m", 6, 1),
     ("uH", "f", "m", 5, 1), ("uH", "f", "m", 6, 1), ("uH", "f", "f", 5, 1), ("uH", "f", "f", 6, 1),
     ("yAH", "I", "f", 5, 1), ("yAH", "I", "f", 6, 1), ("yAm", "I", "f", 7, 1), ("Im", "I", "f", 2, 1), ("I", "I", "f", 1, 1),
-    ("vAn", "vas", "m", 1, 1), ("vAn", "vat", "m", 1, 1),
     ("I", "in", "m", 1, 1), ("inam", "in", "m", 2, 1), ("inA", "in", "m", 3, 1),
     ("jYaH", "jan", "m", 5, 1), ("jYaH", "jan", "m", 6, 1), ("jYAm", "jan", "m", 6, 3),
     ("aH", "an", "m", 5, 1), ("aH", "an", "m", 6, 1), ("A", "an", "m", 1, 1),
@@ -470,14 +475,17 @@ class VidyutBridgeEngine:
         vacana: int = 1,
         upasargas: Optional[List[str]] = None,
         sanadi: Optional[List[str]] = None,
+        pada_pref: Optional[str] = None,
     ) -> List[str]:
         did = self.resolve_dhatu_id(dhatu_id) or dhatu_id
         meta = self.dhatu_meta.get(did)
         if not meta:
             return []
-        upas = tuple(u for u in (upasargas or []) if u)
+        # Panini 1.4.58 prAdayaH: canonical Upasarga is 'ud' (never 'ut'), required for 1.4.59-60 in Vidyut!
+        upas = tuple("ud" if u == "ut" else u for u in (upasargas or []) if u)
         sans = tuple(s for s in (sanadi or []) if s)
-        ckey = ("T", did, abhihita_slot, lakara, purusha, vacana, upas, sans)
+        p_norm = (pada_pref or "").strip().upper()
+        ckey = ("T", did, abhihita_slot, lakara, purusha, vacana, upas, sans, p_norm)
         if ckey in self._derive_cache:
             return self._derive_cache[ckey]
         try:
@@ -491,14 +499,27 @@ class VidyutBridgeEngine:
                 vprak.Prayoga.Kartari if abhihita_slot == "KARTA"
                 else (vprak.Prayoga.Karmani if abhihita_slot == "KARMA" else vprak.Prayoga.Bhave)
             )
-            pada = vprak.Pada.Tinanta(
-                dhatu=d,
-                prayoga=prayoga,
-                lakara=LAKARA_TO_ENUM.get(lakara, vprak.Lakara.Lat),
-                purusha=PUR_INT_TO_ENUM.get(purusha, vprak.Purusha.Prathama),
-                vacana=VAC_INT_TO_ENUM.get(vacana, vprak.Vacana.Eka),
-            )
-            forms = [p.text for p in self.vyakarana.derive(pada)]
+            dp_arg = None
+            if prayoga == vprak.Prayoga.Kartari and p_norm in ("P", "PARASMAIPADA", "A", "ATMANEPADA"):
+                dp_arg = vprak.DhatuPada.Parasmaipada if p_norm in ("P", "PARASMAIPADA") else vprak.DhatuPada.Atmanepada
+            tin_kwargs: Dict[str, Any] = {
+                "dhatu": d,
+                "prayoga": prayoga,
+                "lakara": LAKARA_TO_ENUM.get(lakara, vprak.Lakara.Lat),
+                "purusha": PUR_INT_TO_ENUM.get(purusha, vprak.Purusha.Prathama),
+                "vacana": VAC_INT_TO_ENUM.get(vacana, vprak.Vacana.Eka),
+            }
+            if dp_arg is not None:
+                tin_kwargs["dhatu_pada"] = dp_arg
+            forms = [p.text for p in self.vyakarana.derive(vprak.Pada.Tinanta(**tin_kwargs))]
+            # Arsha 3.1.85 Atmanepada fallback when strict Classical Atmanepada is empty (e.g. jayate <- ji 01.0642)
+            if not forms and dp_arg == vprak.DhatuPada.Atmanepada:
+                tin_kwargs.pop("dhatu_pada", None)
+                par_forms = [p.text for p in self.vyakarana.derive(vprak.Pada.Tinanta(**tin_kwargs))]
+                forms = [(f[:-2] + "te" if f.endswith("ti") else f) for f in par_forms]
+            # Panini 7.1.35 (tuhyos tAtaN ASizi anyatarasyAm) vs 6.4.105: keep standard Lot imperative ahead of optional -tAt/-tAd!
+            if lakara.upper() == "LOT" and len(forms) > 1:
+                forms.sort(key=lambda f: 1 if f.endswith(("tAt", "tAd")) else 0)
         except Exception:
             forms = []
         self._derive_cache[ckey] = forms
@@ -677,10 +698,11 @@ class VidyutBridgeEngine:
             hits = vidx.get(rem, [])
             for h in hits:
                 cand = json.loads(json.dumps(h))
+                norm_upa = "ud" if upa == "ut" else upa
                 if cand["pada_kind"] == "TINANTA":
-                    cand["tinanta"]["upasargas_slp1"] = [upa]
+                    cand["tinanta"]["upasargas_slp1"] = [norm_upa]
                 elif cand.get("subanta", {}).get("kridanta_spec"):
-                    cand["subanta"]["kridanta_spec"]["upasargas_slp1"] = [upa]
+                    cand["subanta"]["kridanta_spec"]["upasargas_slp1"] = [norm_upa]
                 out.append(cand)
             # Also try lyap (`-ya`) directly for prefixed TIER_A roots
             if form.endswith("ya") and not hits:
@@ -1798,6 +1820,9 @@ class VidyutBridgeEngine:
             if src_mf in ("krt_tavyat", "krt_aniyar") and doc.meta.get("krtya_karta_vib") == 6:
                 return 6, "2.3.71 (Krtya Shashthi Karta)"
             if src_mf == "krt_lyut":
+                has_lyut_karma = bool(src and any(e2.source_id == src.id and e2.relation == "karma" for e2 in doc.edges))
+                if has_lyut_karma:
+                    return 3, "2.3.18 / 2.3.66 (Ubhayapraptau Karmani -> Anukta Karta Tritiya)"
                 return 6, "2.3.65 (Krdanta Shashthi Karta)"
             if src_mf.startswith("sati_"):
                 return 7, "2.3.37 (Sati-Saptami Karta)"
@@ -1896,7 +1921,7 @@ class VidyutBridgeEngine:
                                     pur = 3
                                 elif st_slp == "yuzmad":
                                     pur = 2
-                        forms = self.derive_tinanta(did, abhi, lak, pur, vac, upas, sanadi)
+                        forms = self.derive_tinanta(did, abhi, lak, pur, vac, upas, sanadi, pada_pref=str(p.get("pada") or ""))
                         sutra = f"3.4.69 / {lak} ({mf})"
                         if orig_slp1 and orig_slp1 in forms:
                             derived_slp1 = orig_slp1

@@ -1,0 +1,99 @@
+ssl: 1
+meta:
+  script: slp1
+  sample_id: ISSUE-0006_v1_pronoun_exclusivity_vs_neuter_vidheya
+  sutra_family: "Stage-1 M/N Shadow Lattice + Head-2 Pronoun Exclusivity (1.4.49 / 2.3.2)"
+nodes:
+  e1: entity { stem: tad, linga: m, vacana: sg }
+  e2: entity { stem: eka, linga: m, vacana: sg }
+  e3: entity { stem: mitra, linga: n, vacana: sg }
+  k1: kriya.primary { dhatu: "04.0073", root: man, manifest: tin_kartari, lakara: Lat, purusha: uttama, vacana: sg }
+edges:
+  - k1 -[karma @verified]-> e1 { sutra: "2.3.2" }
+  - e1 -[visheshana @verified]-> e2 { sub: bhedaka }
+  - k1 -[karma @verified]-> e3 { sub: vidheya, sutra: "2.3.2" }
+---
+ssl: 1
+meta:
+  script: slp1
+  sample_id: ISSUE-0006_v2_upasarga_valency_override_1_4_38
+  sutra_family: "Panini 1.4.38 (krudhadruhor upasrstayoh karma) vs 1.4.37"
+nodes:
+  e1: entity { stem: nfpa, linga: m, vacana: sg }
+  e2: entity { stem: Satru, linga: m, vacana: sg }
+  k1: kriya.primary { dhatu: "04.0086", root: kruD, prefix: sam, manifest: tin_kartari, lakara: Lat }
+edges:
+  - k1 -[karta @abhihita @verified]-> e1 { sutra: "2.3.46" }
+  - k1 -[karma @verified]-> e2 { sutra: "1.4.38" }
+---
+ssl: 1
+meta:
+  script: slp1
+  sample_id: ISSUE-0006_v3_copula_interrogative_bahuvrihi_coordination
+  sutra_family: "Panini 2.2.24 vs 2.4.26 Dynamic Kosha Bahuvrihi Predicates under Copula + ca"
+nodes:
+  e1: entity { stem: kim, linga: m, vacana: sg }
+  e2: entity { stem: Sucivastra, linga: m, vacana: sg }
+  a1: avyaya { surface: ca }
+  e3: entity { stem: udAracaritra, linga: m, vacana: sg }
+  a2: avyaya { surface: ca }
+  e4: entity { stem: dakza, linga: m, vacana: sg }
+  k1: kriya.primary { dhatu: "02.0060", root: as, manifest: tin_kartari, lakara: Lat, virtual: nitya_adhyahara }
+edges:
+  - k1 -[karta @abhihita @verified]-> e1 { sutra: "2.3.46" }
+  - k1 -[visheshana @verified]-> e2 { sub: vidheya, sutra: "2.2.24" }
+  - k1 -[avyaya @verified]-> a1
+  - k1 -[visheshana @verified]-> e3 { sub: vidheya, sutra: "2.2.24" }
+  - k1 -[avyaya @verified]-> a2
+  - k1 -[visheshana @verified]-> e4 { sub: vidheya }
+---
+ssl: 1
+meta:
+  script: slp1
+  sample_id: ISSUE-0006_v4_ubhayapraptau_lyut_and_enclitic_v4_8_1_22
+  sutra_family: "Panini 2.3.66 (ubhayapraptau karmani) + 1.4.33 + 8.1.22 Enclitic V4 vs V6"
+nodes:
+  k1: kriya.primary { dhatu: "01.0018", root: svad, manifest: tin_kartari, lakara: Lat, purusha: prathama, vacana: sg }
+  e1: entity { stem: yuzmad, linga: m, vacana: sg }
+  e2: entity { stem: granTa, linga: m, vacana: sg }
+  k2: kriya.sub { dhatu: "01.0381", root: paW, manifest: krt_lyut, clause: sub }
+  e3: entity { stem: CAtra, linga: m, vacana: sg }
+edges:
+  - k1 -[karta @abhihita @verified]-> k2 { sutra: "2.3.46" }
+  - k1 -[sampradana @verified]-> e1 { sutra: "1.4.33" }
+  - k2 -[karma @verified]-> e2 { sutra: "2.3.66" }
+  - k2 -[karta @verified]-> e3 { sutra: "2.3.18" }
+---
+ssl: 1
+meta:
+  script: slp1
+  sample_id: ISSUE-0006_v5_nimitta_saptami_2_3_36_varttika
+  sutra_family: "Panini 2.3.36 Katyayana Varttika (nimittat karmayoge)"
+nodes:
+  e1: entity { stem: kirAta, linga: m, vacana: sg }
+  e2: entity { stem: vizARa, linga: n, vacana: pl }
+  e3: entity { stem: kuYjara, linga: m, vacana: sg }
+  k1: kriya.primary { dhatu: "02.0002", root: han, manifest: tin_kartari, lakara: Lat }
+edges:
+  - k1 -[karta @abhihita @verified]-> e1 { sutra: "2.3.46" }
+  - k1 -[karma @verified]-> e3 { sutra: "2.3.2" }
+  - k1 -[adhikarana @verified]-> e2 { sub: nimitta, sutra: "2.3.36" }
+---
+ssl: 1
+meta:
+  script: slp1
+  sample_id: ISSUE-0006_v6_contrastive_negation_anushanga_ellipsis
+  sutra_family: "1-Vakya Contrastive Negation Verb Ellipsis (virtual: anushanga)"
+nodes:
+  e1: entity { stem: Darma, linga: m, vacana: sg }
+  a1: avyaya { surface: eva }
+  k1: kriya.sub { dhatu: "01.0863", root: vfD, manifest: tin_kartari, lakara: Lat, clause: sub }
+  a2: avyaya { surface: na }
+  e2: entity { stem: aDarma, linga: m, vacana: sg }
+  k2: kriya.primary { dhatu: "01.0863", root: vfD, manifest: tin_kartari, lakara: Lat, virtual: anushanga }
+edges:
+  - k2 -[ext:samuccaya]-> k1
+  - k1 -[karta @abhihita @verified]-> e1 { sutra: "2.3.46" }
+  - e1 -[avyaya @verified]-> a1
+  - k2 -[karta @abhihita @verified]-> e2 { sutra: "2.3.46" }
+  - k2 -[avyaya @verified]-> a2
